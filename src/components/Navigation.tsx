@@ -1,0 +1,140 @@
+import {
+  CalendarCheck2,
+  Gamepad2,
+  Home,
+  ShieldCheck,
+  ShoppingBag,
+  Swords,
+  User,
+} from 'lucide-react';
+import { PlayerAvatar } from './PlayerAvatar';
+import { useApp } from '../context/AppContext';
+import type { NavTab } from '../types/app';
+
+const BASE_DESKTOP_LINKS: Array<{ id: NavTab; label: string }> = [
+  { id: 'home', label: 'Home' },
+  { id: 'games', label: 'Games' },
+  { id: 'daily', label: 'Daily' },
+  { id: 'arena', label: 'Arena' },
+  { id: 'shop', label: 'Shop' },
+];
+
+export function TopHeader() {
+  const { activeTab, setActiveTab, user, isAdmin } = useApp();
+
+  const links = isAdmin
+    ? [...BASE_DESKTOP_LINKS, { id: 'admin' as NavTab, label: 'Admin' }]
+    : BASE_DESKTOP_LINKS;
+
+  return (
+    <header className="bm-header sticky top-0 z-30 border-b backdrop-blur-md">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-8">
+        {/* Zone 1: Single text element wordmark */}
+        <button
+          type="button"
+          onClick={() => setActiveTab('home')}
+          className="font-display text-xl font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer"
+          style={{ color: 'var(--bm-text)' }}
+        >
+          BrightMind
+        </button>
+
+        {/* Zone 2: Concise single-line text nav links */}
+        <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
+          {links.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`whitespace-nowrap shrink-0 py-1 transition cursor-pointer ${
+                  active
+                    ? 'underline decoration-2 underline-offset-8 font-bold'
+                    : 'opacity-75 hover:opacity-100'
+                }`}
+                style={{
+                  color: 'var(--bm-text)',
+                  ...(active ? { textDecorationColor: 'var(--bm-accent)' } : {}),
+                }}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Zone 3: 1 primary action */}
+        <div className="shrink-0">
+          {user.authProvider === 'guest' ? (
+            <button
+              type="button"
+              onClick={() => setActiveTab(activeTab === 'login' ? 'signup' : 'login')}
+              className="bm-btn-accent px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+            >
+              {activeTab === 'login' ? 'Sign Up' : 'Log In'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setActiveTab('profile')}
+              className="bm-btn-accent px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer min-h-[40px] max-w-[175px] inline-flex items-center gap-2"
+            >
+              <PlayerAvatar
+                profilePicture={user.profilePicture}
+                displayName={user.displayName}
+                size="xs"
+              />
+              <span className="truncate">{user.displayName}</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+export function MobileBottomNav() {
+  const { activeTab, setActiveTab, isAdmin } = useApp();
+  const tabs: Array<{ id: NavTab; label: string; icon: typeof Home }> = isAdmin
+    ? [
+        { id: 'home', label: 'Home', icon: Home },
+        { id: 'games', label: 'Games', icon: Gamepad2 },
+        { id: 'arena', label: 'Arena', icon: Swords },
+        { id: 'shop', label: 'Shop', icon: ShoppingBag },
+        { id: 'profile', label: 'Profile', icon: User },
+        { id: 'admin', label: 'Admin', icon: ShieldCheck },
+      ]
+    : [
+        { id: 'home', label: 'Home', icon: Home },
+        { id: 'games', label: 'Games', icon: Gamepad2 },
+        { id: 'daily', label: 'Daily', icon: CalendarCheck2 },
+        { id: 'arena', label: 'Arena', icon: Swords },
+        { id: 'shop', label: 'Shop', icon: ShoppingBag },
+        { id: 'profile', label: 'Profile', icon: User },
+      ];
+
+  return (
+    <nav
+      aria-label="Mobile Navigation"
+      className="bm-bottom-nav md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 border-t backdrop-blur-md grid grid-cols-6 items-center"
+    >
+      {tabs.map((tab) => {
+        const Icon = tab.icon;
+        const active = activeTab === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className="h-full flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+            style={active ? { color: 'var(--bm-accent)' } : { color: 'var(--bm-muted)' }}
+          >
+            <Icon className="w-5 h-5" />
+            <span className="text-[10px] font-medium tracking-tight">{tab.label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}

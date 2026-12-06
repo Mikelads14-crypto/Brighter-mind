@@ -1,0 +1,620 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  Ban,
+  CheckCircle2,
+  Coins,
+  Crown,
+  Gamepad2,
+  Palette,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Users,
+  Wifi,
+} from 'lucide-react';
+import { PlayerAvatar } from './PlayerAvatar';
+import { useApp } from '../context/AppContext';
+import { ADMIN_EMAIL, EXECUTIVE_ADMIN_EMAILS, auth, fetchAdminFirestoreOverview } from '../firebase';
+import type { ActivityLogItem, AdminAccountSummary } from '../types/app';
+
+interface OnlinePlayerInfo {
+  clientId: string;
+  displayName: string;
+  profilePicture?: string;
+  theme: string;
+  xp: number;
+  roomCode: string | null;
+}
+
+interface ActiveRoomInfo {
+  code: string;
+  mode: string;
+  status: string;
+  players: Array<{ displayName: string; score: number }>;
+}
+
+function isProtectedAdminAccount(email?: string): boolean {
+  if (!email) return false;
+  const clean = email.trim().toLowerCase();
+  return clean === ADMIN_EMAIL || EXECUTIVE_ADMIN_EMAILS.includes(clean);
+}
+
+export function AdminDashboard() {
+  const {
+    user,
+    isOnline,
+    isAdmin,
+    isSuperAdmin,
+    isExecutiveAdmin,
+    setActiveTab,
+    launchGame,
+    adminSetUserPro,
+    adminSetUserStopped,
+  } = useApp();
+  const [accounts, setAccounts] = useState<AdminAccountSummary[]>([]);
+  const [activities, setActivities] = useState<ActivityLogItem[]>([]);
+  const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayerInfo[]>([]);
+  const [activeRooms, setActiveRooms] = useState<ActiveRoomInfo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyUid, setBusyUid] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<'activity' | 'accounts' | 'online'>('accounts');
+  const [queryText, setQueryText] = useState('');
+
+  const showActionMsg = (msg: string) => {
+    setActionMsg(msg);
+    setTimeout(() => setActionMsg(null), 3200);
+  };
+
+  const loadData = useCallback(async () => {
+    if (!isAdmin || !auth.currentUser) return;
+    if (!isOnline) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      const [fsData, serverResp] = await Promise.all([
+        fetchAdminFirestoreOverview(),
+        fetch('/api/admin/overview', {
+          headers: { Authorization: `Bearer ${idToken}` },
+        }).then(async (r) => {
+          if (!r.ok) {
+            const body = await r.json().catch(() => ({}));
+            throw new Error(body.error || 'Failed to fetch server admin feed.');
+          }
+          return r.json() as Promise<{
+            backendAccounts: AdminAccountSummary[];
+            onlinePlayers: OnlinePlayerInfo[];
+            activeRooms: ActiveRoomInfo[];
+            serverActivity: ActivityLogItem[];
+          }>;
+        }),
+      ]);
+
+      const mergedAccounts = new Map<string, AdminAccountSummary>();
+      for (const acc of fsData.googleAccounts) {
+        mergedAccounts.set(`g:${acc.uid}`, acc);
+      }
+      for (const acc of serverResp.backendAccounts) {
+        mergedAccounts.set(`b:${acc.uid}`, acc);
+      }
+      setAccounts(Array.from(mergedAccounts.values()).sort((a, b) => b.xp - a.xp));
+
+      const combinedActivity = [...fsData.googleActivity, ...serverResp.serverActivity].sort(
+        (a, b) => b.timestamp - a.timestamp,
+      );
+      setActivities(combinedActivity);
+      setOnlinePlayers(serverResp.onlinePlayers || []);
+      setActiveRooms(serverResp.activeRooms || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load admin overview.');
+    } finally {
+      setLoading(false);
+    }
+  }, [isAdmin, isOnline]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleTogglePro = async (acc: AdminAccountSummary) => {
+    setBusyUid(acc.uid);
+    const nextPro = !acc.isPro;
+    const res = await adminSetUserPro(
+      acc.provider,
+      acc.uid,
+      nextPro,
+      acc.coins,
+      Boolean(acc.proCoinsClaimed),
+    );
+    setBusyUid(null);
+    if (!res.ok) {
+      showActionMsg(res.error || 'Unable to update Pro status.');
+      return;
+    }
+    setAccounts((prev) =>
+      prev.map((item) =>
+        item.uid === acc.uid && item.provider === acc.provider
+          ? {
+              ...item,
+              isPro: nextPro,
+              proCoinsClaimed: item.proCoinsClaimed || nextPro,
+              coins: item.coins + (res.coinsAdded || 0),
+            }
+          : item,
+      ),
+    );
+    showActionMsg(
+      nextPro
+        ? `${acc.displayName} is now Pro${res.coinsAdded ? ' (+10,000 Coins granted)' : ''}!`
+        : `Updated Pro status for ${acc.displayName}.`,
+    );
+  };
+
+  const handleToggleStop = async (acc: AdminAccountSummary) => {
+    setBusyUid(acc.uid);
+    const nextStopped = !acc.accountStopped;
+    const res = await adminSetUserStopped(acc.provider, acc.uid, nextStopped);
+    setBusyUid(null);
+    if (!res.ok) {
+      showActionMsg(res.error || 'Unable to update account status.');
+      return;
+    }
+    setAccounts((prev) =>
+      prev.map((item) =>
+        item.uid === acc.uid && item.provider === acc.provider
+          ? { ...item, accountStopped: nextStopped }
+          : item,
+      ),
+    );
+    showActionMsg(
+      nextStopped
+        ? `Account ${acc.displayName} has been stopped.`
+        : `Account ${acc.displayName} has been reactivated.`,
+    );
+  };
+
+  const filteredAccounts = useMemo(() => {
+    const q = queryText.trim().toLowerCase();
+    if (!q) return accounts;
+    return accounts.filter(
+      (a) =>
+        a.displayName.toLowerCase().includes(q) ||
+        (a.email || '').toLowerCase().includes(q) ||
+        a.provider.toLowerCase().includes(q),
+    );
+  }, [accounts, queryText]);
+
+  const filteredActivities = useMemo(() => {
+    const q = queryText.trim().toLowerCase();
+    if (!q) return activities;
+    return activities.filter(
+      (a) =>
+        a.actorName.toLowerCase().includes(q) ||
+        (a.actorEmail || '').toLowerCase().includes(q) ||
+        a.detail.toLowerCase().includes(q) ||
+        a.actionType.toLowerCase().includes(q),
+    );
+  }, [activities, queryText]);
+
+  if (!isAdmin) {
+    return (
+      <div className="max-w-lg mx-auto bm-card rounded-3xl p-8 text-center space-y-4">
+        <ShieldCheck className="w-10 h-10 mx-auto" style={{ color: 'var(--bm-coin-color)' }} />
+        <h1 className="font-display text-2xl font-extrabold">Admin Console Restricted</h1>
+        <p className="text-sm opacity-80">
+          Sign in with an authorized administrator Google account to inspect signed-in players and app-wide activity.
+        </p>
+        <button
+          type="button"
+          onClick={() => setActiveTab('home')}
+          className="bm-btn-accent min-h-[44px] px-6 py-2.5 rounded-xl text-sm font-bold cursor-pointer"
+        >
+          Return Home
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 pb-10">
+      {/* Header */}
+      <section className="bm-card rounded-3xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-wider opacity-85">
+            <ShieldCheck className="w-4 h-4" style={{ color: 'var(--bm-success-color)' }} />
+            <span>
+              {isSuperAdmin
+                ? `Verified Super Admin · ${user.email || 'mikelads14@gmail.com'}`
+                : isExecutiveAdmin
+                  ? `Verified Executive Admin · ${user.email || 'amarads13@gmail.com'}`
+                  : 'Verified Admin'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1 font-semibold" style={{ color: 'var(--bm-coin-color)' }}>
+              <Coins className="w-3.5 h-3.5" /> +1,000 Coins Daily Refresh Active
+            </span>
+          </div>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
+            App Operations & Account Controls
+          </h1>
+          <p className="text-sm opacity-80">
+            {isSuperAdmin
+              ? 'Full oversight active: put any user on Pro (+10,000 Coins & 4K backgrounds), stop/reactivate accounts, and access all 11 themes, 16 scenes, 10 runners, and 1,000 levels.'
+              : 'Executive Admin oversight active: view all signed-in user accounts, stop or reactivate non-admin accounts, inspect app-wide activity, and enjoy 4K Pro visuals.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => loadData()}
+            disabled={loading || !isOnline}
+            className="bm-control min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh Data</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => launchGame('word-swipe')}
+            className="bm-btn-accent min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+          >
+            <Gamepad2 className="w-4 h-4" />
+            <span>Play Games</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('shop')}
+            className="bm-control min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+          >
+            <Palette className="w-4 h-4" />
+            <span>{isSuperAdmin ? 'All Shop Items' : 'Shop & Themes'}</span>
+          </button>
+        </div>
+      </section>
+
+      {!isOnline && (
+        <div className="bm-card-solid rounded-2xl px-4 py-3 text-sm font-medium">
+          Offline Mode — Reconnect to sync Google/backend user accounts or apply Pro and Stop account actions.
+        </div>
+      )}
+
+      {/* Summary KPIs */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bm-card rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-xs opacity-75">
+            <Users className="w-4 h-4" style={{ color: 'var(--bm-accent)' }} />
+            <span>Signed-In Accounts</span>
+          </div>
+          <p className="font-mono-num text-2xl sm:text-3xl font-extrabold mt-2">{accounts.length}</p>
+          <p className="text-xs opacity-70 mt-1">
+            {accounts.filter((a) => a.isPro).length} Pro ·{' '}
+            {accounts.filter((a) => a.accountStopped).length} Stopped
+          </p>
+        </div>
+
+        <div className="bm-card rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-xs opacity-75">
+            <Wifi className="w-4 h-4" style={{ color: 'var(--bm-success-color)' }} />
+            <span>Live Online Now</span>
+          </div>
+          <p className="font-mono-num text-2xl sm:text-3xl font-extrabold mt-2">
+            {onlinePlayers.length}
+          </p>
+          <p className="text-xs opacity-70 mt-1">{activeRooms.length} Active Arena Room(s)</p>
+        </div>
+
+        <div className="bm-card rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-xs opacity-75">
+            <Activity className="w-4 h-4" style={{ color: 'var(--bm-gem-color)' }} />
+            <span>Logged App Events</span>
+          </div>
+          <p className="font-mono-num text-2xl sm:text-3xl font-extrabold mt-2">
+            {activities.length}
+          </p>
+          <p className="text-xs opacity-70 mt-1">Logins, games, unlocks & admin</p>
+        </div>
+
+        <div className="bm-card rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-xs opacity-75">
+            <Crown className="w-4 h-4" style={{ color: 'var(--bm-coin-color)' }} />
+            <span>{isSuperAdmin ? 'Super Admin' : 'Executive Admin'}</span>
+          </div>
+          <p className="font-display text-lg sm:text-xl font-extrabold mt-2">
+            4K Ultra +1,000/d
+          </p>
+          <p className="text-xs opacity-70 mt-1">
+            {isSuperAdmin ? '11/11 themes · Grant Pro' : '9/11 themes · Stop accounts'}
+          </p>
+        </div>
+      </section>
+
+      {actionMsg && (
+        <div role="status" className="bm-card-solid rounded-xl px-4 py-3 text-sm font-semibold text-center">
+          {actionMsg}
+        </div>
+      )}
+
+      {error && (
+        <div role="alert" className="bm-error-box rounded-xl px-4 py-3 text-sm">
+          {error}
+        </div>
+      )}
+
+      {/* Filter Toolbar */}
+      <div className="bm-card rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setView('accounts')}
+            className={`min-h-[40px] px-4 rounded-xl text-xs font-bold cursor-pointer transition ${
+              view === 'accounts' ? 'bm-btn-accent' : 'bm-control'
+            }`}
+          >
+            All Accounts ({accounts.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('activity')}
+            className={`min-h-[40px] px-4 rounded-xl text-xs font-bold cursor-pointer transition ${
+              view === 'activity' ? 'bm-btn-accent' : 'bm-control'
+            }`}
+          >
+            Whole App Activity ({activities.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('online')}
+            className={`min-h-[40px] px-4 rounded-xl text-xs font-bold cursor-pointer transition ${
+              view === 'online' ? 'bm-btn-accent' : 'bm-control'
+            }`}
+          >
+            Live Online ({onlinePlayers.length})
+          </button>
+        </div>
+
+        {view !== 'online' && (
+          <div className="relative w-full sm:w-64">
+            <Search className="w-4 h-4 opacity-60 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={queryText}
+              onChange={(e) => setQueryText(e.target.value)}
+              placeholder="Filter name, email, or action..."
+              className="bm-input w-full min-h-[40px] pl-9 pr-3 rounded-xl text-xs focus:outline-none"
+            />
+          </div>
+        )}
+      </div>
+
+      {/* View Content */}
+      {view === 'accounts' && (
+        <section className="bm-card rounded-3xl p-5 sm:p-6 overflow-x-auto">
+          <table className="w-full text-left border-collapse min-w-[820px]">
+            <thead>
+              <tr className="border-b bm-border-hairline text-xs uppercase tracking-wider opacity-70">
+                <th className="py-3 pr-4">Player</th>
+                <th className="py-3 px-3">Email</th>
+                <th className="py-3 px-3">Status</th>
+                <th className="py-3 px-3 text-right">Coins</th>
+                <th className="py-3 px-3 text-right">XP</th>
+                <th className="py-3 px-3 text-right">Games (Won)</th>
+                <th className="py-3 pl-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="bm-divide-hairline text-sm">
+              {filteredAccounts.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center opacity-70 text-xs">
+                    {loading ? 'Loading signed-in accounts...' : 'No accounts match your filter.'}
+                  </td>
+                </tr>
+              ) : (
+                filteredAccounts.map((acc) => {
+                  const protectedAdmin = acc.uid === user.uid || isProtectedAdminAccount(acc.email);
+                  const isBusy = busyUid === acc.uid;
+                  return (
+                    <tr key={`${acc.provider}-${acc.uid}`} className="transition">
+                      <td className="py-3 pr-4 font-semibold">
+                        <div className="flex items-center gap-2.5">
+                          <PlayerAvatar
+                            profilePicture={acc.profilePicture}
+                            displayName={acc.displayName}
+                            size="sm"
+                          />
+                          <div>
+                            <p>{acc.displayName}</p>
+                            <p className="text-[11px] opacity-65">
+                              {acc.provider === 'google' ? 'Google' : 'Email'}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-xs opacity-85">
+                        {acc.email || 'Not recorded'}
+                      </td>
+                      <td className="py-3 px-3 text-xs font-semibold">
+                        {acc.accountStopped ? (
+                          <span className="text-red-400">Stopped</span>
+                        ) : acc.isPro || protectedAdmin ? (
+                          <span style={{ color: 'var(--bm-coin-color)' }}>Pro 4K</span>
+                        ) : (
+                          <span className="opacity-70">Standard</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono-num">{acc.coins}</td>
+                      <td className="py-3 px-3 text-right font-mono-num font-bold">{acc.xp}</td>
+                      <td className="py-3 px-3 text-right font-mono-num">
+                        {acc.gamesPlayed} ({acc.gamesWon})
+                      </td>
+                      <td className="py-3 pl-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {isSuperAdmin && !protectedAdmin && (
+                            <button
+                              type="button"
+                              disabled={isBusy || !isOnline}
+                              onClick={() => handleTogglePro(acc)}
+                              className={`min-h-[36px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                                acc.isPro ? 'bm-control' : 'bm-btn-accent'
+                              }`}
+                            >
+                              <Crown className="w-3.5 h-3.5" />
+                              <span>
+                                {acc.isPro
+                                  ? 'Pro Active'
+                                  : acc.proCoinsClaimed
+                                    ? 'Restore Pro'
+                                    : 'Put on Pro (+10k)'}
+                              </span>
+                            </button>
+                          )}
+
+                          {!protectedAdmin && (
+                            <button
+                              type="button"
+                              disabled={isBusy || !isOnline}
+                              onClick={() => handleToggleStop(acc)}
+                              className={`min-h-[36px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                                acc.accountStopped
+                                  ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                                  : 'bg-red-600/85 text-white hover:bg-red-500'
+                              }`}
+                            >
+                              {acc.accountStopped ? (
+                                <>
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Reactivate</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Ban className="w-3.5 h-3.5" />
+                                  <span>Stop Account</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+
+                          {protectedAdmin && (
+                            <span className="text-xs opacity-60">Protected Admin</span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {view === 'activity' && (
+        <section className="bm-card rounded-3xl p-5 sm:p-6 space-y-3">
+          {filteredActivities.length === 0 ? (
+            <p className="text-center py-8 text-xs opacity-70">
+              {loading ? 'Loading app activity...' : 'No activity recorded yet.'}
+            </p>
+          ) : (
+            <div className="bm-divide-hairline">
+              {filteredActivities.map((act) => (
+                <div
+                  key={`${act.source}-${act.id}`}
+                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="font-bold">{act.actorName}</span>
+                      {act.actorEmail && (
+                        <span className="text-xs opacity-70">({act.actorEmail})</span>
+                      )}
+                      <span aria-hidden="true">·</span>
+                      <span className="text-xs uppercase tracking-wider opacity-75">
+                        {act.actionType}
+                      </span>
+                    </div>
+                    <p className="text-xs opacity-90">{act.detail}</p>
+                  </div>
+
+                  <div className="flex items-center gap-4 text-xs font-mono-num opacity-80 shrink-0">
+                    {(act.coinsDelta !== 0 || act.gemsDelta !== 0) && (
+                      <span>
+                        {act.coinsDelta >= 0 ? `+${act.coinsDelta}` : act.coinsDelta}c ·{' '}
+                        {act.gemsDelta >= 0 ? `+${act.gemsDelta}` : act.gemsDelta}g
+                      </span>
+                    )}
+                    <span>{new Date(act.timestamp).toLocaleString()}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {view === 'online' && (
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="bm-card rounded-3xl p-5 sm:p-6 space-y-4">
+            <h2 className="font-display text-lg font-bold">
+              Connected WebSocket Players ({onlinePlayers.length})
+            </h2>
+            {onlinePlayers.length === 0 ? (
+              <p className="text-xs opacity-70">No active WebSocket clients right now.</p>
+            ) : (
+              <div className="bm-divide-hairline">
+                {onlinePlayers.map((p) => (
+                  <div key={p.clientId} className="py-2.5 flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2.5">
+                      <PlayerAvatar
+                        profilePicture={p.profilePicture}
+                        displayName={p.displayName}
+                        size="sm"
+                      />
+                      <div>
+                        <p className="font-semibold">{p.displayName}</p>
+                        <p className="text-xs opacity-70">
+                          Theme: {p.theme} · {p.roomCode ? `In Room ${p.roomCode}` : 'Lobby'}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="font-mono-num text-xs font-bold">{p.xp} XP</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bm-card rounded-3xl p-5 sm:p-6 space-y-4">
+            <h2 className="font-display text-lg font-bold">
+              Active 2-Player Rooms ({activeRooms.length})
+            </h2>
+            {activeRooms.length === 0 ? (
+              <p className="text-xs opacity-70">No active 2-player rooms open.</p>
+            ) : (
+              <div className="bm-divide-hairline">
+                {activeRooms.map((r) => (
+                  <div key={r.code} className="py-3 space-y-1 text-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono-num font-bold">Room {r.code}</span>
+                      <span className="text-xs uppercase opacity-75">
+                        {r.mode} · {r.status}
+                      </span>
+                    </div>
+                    <p className="text-xs opacity-85">
+                      {r.players.map((pl) => `${pl.displayName} (${pl.score} pts)`).join(' vs ')}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

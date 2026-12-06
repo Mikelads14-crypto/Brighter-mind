@@ -1,0 +1,372 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'mikelads14@gmail.com';
+    }
+
+    function isExecutiveAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in ['amarads13@gmail.com', 'amaraads13@gmail.com'];
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || isExecutiveAdmin();
+    }
+
+    function isNotStopped(data) {
+      return !('accountStopped' in data) || data.accountStopped == false;
+    }
+
+    function isValidTheme(theme) {
+      return theme is string && theme in [
+        'purple-gold',
+        'frost',
+        'halloween',
+        'christmas',
+        'ocean-blue',
+        'sunset-amber',
+        'emerald-aurora',
+        'cyber-cherry',
+        'sahara-dusk',
+        'lavender-cloud',
+        'midnight-carbon'
+      ];
+    }
+
+    function isValidBackground(bg) {
+      return bg is string && bg in [
+        'purple-gold-geo',
+        'frost-glacier',
+        'halloween-manor',
+        'christmas-wonderland',
+        'ocean-reef',
+        'aurora-night',
+        'paris-eiffel',
+        'santorini-greece',
+        'machu-picchu',
+        'kyoto-sakura',
+        'colosseum-rome',
+        'taj-mahal',
+        'cosmic-nebula',
+        'sahara-dunes',
+        'tokyo-lanterns',
+        'clean-surface'
+      ];
+    }
+
+    function isValidRunner(runner) {
+      return runner is string && runner in [
+        'volt-sprinter',
+        'frost-knight',
+        'pumpkin-phantom',
+        'santa-dash',
+        'cyber-fox',
+        'samurai-blade',
+        'astro-explorer',
+        'ocean-diver',
+        'emerald-ninja',
+        'royal-phoenix'
+      ];
+    }
+
+    function isValidProfilePicture(pic) {
+      return pic is string
+        && pic.size() >= 1
+        && pic.size() <= 300
+        && (
+          pic.matches('^avatar:[a-z0-9\\-]+$')
+          || pic.matches('^/api/avatars/[a-zA-Z0-9_\\-]+\\.(png|jpg|webp)$')
+          || pic.matches('^https://.*$')
+        );
+    }
+
+    function isValidGameLevels(levels) {
+      return levels is map
+        && levels.keys().hasAll(['puzzles', 'riddles', 'math', 'science', 'word-swipe', 'vocabulary', 'quizzes', 'unscramble'])
+        && levels.keys().hasOnly(['puzzles', 'riddles', 'math', 'science', 'word-swipe', 'vocabulary', 'quizzes', 'unscramble', 'color-check', 'runner'])
+        && levels.puzzles is int && levels.puzzles >= 1 && levels.puzzles <= 1000
+        && levels.riddles is int && levels.riddles >= 1 && levels.riddles <= 1000
+        && levels.math is int && levels.math >= 1 && levels.math <= 1000
+        && levels.science is int && levels.science >= 1 && levels.science <= 1000
+        && levels['word-swipe'] is int && levels['word-swipe'] >= 1 && levels['word-swipe'] <= 1000
+        && levels.vocabulary is int && levels.vocabulary >= 1 && levels.vocabulary <= 1000
+        && levels.quizzes is int && levels.quizzes >= 1 && levels.quizzes <= 1000
+        && levels.unscramble is int && levels.unscramble >= 1 && levels.unscramble <= 1000
+        && (!('color-check' in levels) || (levels['color-check'] is int && levels['color-check'] >= 1 && levels['color-check'] <= 1000))
+        && (!('runner' in levels) || (levels.runner is int && levels.runner >= 1 && levels.runner <= 1000));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'coins', 'gems', 'xp', 'streakDays',
+        'dailyCompleted', 'gamesPlayed', 'gamesWon',
+        'activeTheme', 'activeBackground', 'unlockedThemes', 'unlockedBackgrounds',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'displayName', 'email', 'profilePicture', 'lastDailyDate', 'coins', 'gems', 'xp', 'streakDays',
+        'dailyCompleted', 'gamesPlayed', 'gamesWon', 'gameLevels',
+        'activeTheme', 'colorMode', 'activeBackground', 'activeRunner',
+        'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners',
+        'isPro', 'proCoinsClaimed', 'accountStopped', 'lastAdminBonusDate',
+        'createdAt', 'updatedAt'
+      ])
+      && data.uid is string && data.uid == userId
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+      && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+      && (!('profilePicture' in data) || isValidProfilePicture(data.profilePicture))
+      && (!('lastDailyDate' in data) || (data.lastDailyDate is string && data.lastDailyDate.size() <= 20))
+      && (!('lastAdminBonusDate' in data) || (data.lastAdminBonusDate is string && data.lastAdminBonusDate.size() <= 20))
+      && (!('gameLevels' in data) || isValidGameLevels(data.gameLevels))
+      && (!('colorMode' in data) || (data.colorMode is string && data.colorMode in ['dark', 'light']))
+      && (!('activeRunner' in data) || isValidRunner(data.activeRunner))
+      && (!('isPro' in data) || data.isPro is bool)
+      && (!('proCoinsClaimed' in data) || data.proCoinsClaimed is bool)
+      && (!('accountStopped' in data) || data.accountStopped is bool)
+      && data.coins is int && data.coins >= 0 && data.coins <= 10000000
+      && data.gems is int && data.gems >= 0 && data.gems <= 1000000
+      && data.xp is int && data.xp >= 0 && data.xp <= 10000000
+      && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 36500
+      && data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 1000000
+      && data.gamesWon is int && data.gamesWon >= 0 && data.gamesWon <= 1000000
+      && isValidTheme(data.activeTheme)
+      && isValidBackground(data.activeBackground)
+      && data.unlockedThemes is list && data.unlockedThemes.size() >= 1 && data.unlockedThemes.size() <= 20
+      && data.unlockedThemes[0] is string
+      && data.unlockedThemes.hasOnly([
+        'purple-gold',
+        'frost',
+        'halloween',
+        'christmas',
+        'ocean-blue',
+        'sunset-amber',
+        'emerald-aurora',
+        'cyber-cherry',
+        'sahara-dusk',
+        'lavender-cloud',
+        'midnight-carbon'
+      ])
+      && data.unlockedBackgrounds is list && data.unlockedBackgrounds.size() >= 1 && data.unlockedBackgrounds.size() <= 25
+      && data.unlockedBackgrounds[0] is string
+      && data.unlockedBackgrounds.hasOnly([
+        'purple-gold-geo',
+        'frost-glacier',
+        'halloween-manor',
+        'christmas-wonderland',
+        'ocean-reef',
+        'aurora-night',
+        'paris-eiffel',
+        'santorini-greece',
+        'machu-picchu',
+        'kyoto-sakura',
+        'colosseum-rome',
+        'taj-mahal',
+        'cosmic-nebula',
+        'sahara-dunes',
+        'tokyo-lanterns',
+        'clean-surface'
+      ])
+      && (!('unlockedRunners' in data) || (
+        data.unlockedRunners is list && data.unlockedRunners.size() >= 1 && data.unlockedRunners.size() <= 15
+        && data.unlockedRunners[0] is string
+        && data.unlockedRunners.hasOnly([
+          'volt-sprinter',
+          'frost-knight',
+          'pumpkin-phantom',
+          'santa-dash',
+          'cyber-fox',
+          'samurai-blade',
+          'astro-explorer',
+          'ocean-diver',
+          'emerald-ninja',
+          'royal-phoenix'
+        ])
+      ))
+      && data.dailyCompleted is list && data.dailyCompleted.size() <= 10
+      && (data.dailyCompleted.size() == 0 || data.dailyCompleted[0] is string)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidProgressEntry(data, userId) {
+      return data.keys().hasAll(['uid', 'gameType', 'score', 'coinsEarned', 'gemsEarned', 'dateKey', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'gameType', 'score', 'coinsEarned', 'gemsEarned', 'dateKey', 'createdAt'])
+      && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+      && data.gameType is string && data.gameType.size() >= 1 && data.gameType.size() <= 32
+      && data.score is int && data.score >= 0 && data.score <= 1000000
+      && data.coinsEarned is int && data.coinsEarned >= 0 && data.coinsEarned <= 10000
+      && data.gemsEarned is int && data.gemsEarned >= 0 && data.gemsEarned <= 1000
+      && data.dateKey is string && data.dateKey.size() >= 8 && data.dateKey.size() <= 20
+      && data.createdAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, entryId) {
+      return data.keys().hasAll(['uid', 'displayName', 'xp', 'coins', 'gems', 'gamesWon', 'isPublic', 'updatedAt'])
+      && data.keys().hasOnly(['uid', 'displayName', 'profilePicture', 'xp', 'coins', 'gems', 'gamesWon', 'isPro', 'isPublic', 'updatedAt'])
+      && data.uid is string && data.uid == entryId && data.uid == request.auth.uid
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+      && (!('profilePicture' in data) || isValidProfilePicture(data.profilePicture))
+      && (!('isPro' in data) || data.isPro is bool)
+      && data.xp is int && data.xp >= 0 && data.xp <= 10000000
+      && data.coins is int && data.coins >= 0 && data.coins <= 10000000
+      && data.gems is int && data.gems >= 0 && data.gems <= 1000000
+      && data.gamesWon is int && data.gamesWon >= 0 && data.gamesWon <= 1000000
+      && data.isPublic is bool
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['uid', 'actorName', 'actionType', 'detail', 'coinsDelta', 'gemsDelta', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'actorName', 'actorEmail', 'actionType', 'detail', 'coinsDelta', 'gemsDelta', 'createdAt'])
+      && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+      && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 40
+      && (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 120 && data.actorEmail.lower() == request.auth.token.email.lower()))
+      && data.actionType is string && data.actionType in ['login', 'signup', 'game', 'unlock', 'daily', 'admin']
+      && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 200
+      && data.coinsDelta is int && data.coinsDelta >= -10000 && data.coinsDelta <= 10000
+      && data.gemsDelta is int && data.gemsDelta >= -1000 && data.gemsDelta <= 1000
+      && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && (!('email' in incoming()) || incoming().email.lower() == request.auth.token.email.lower())
+        && (!('isPro' in incoming()) || incoming().isPro == false || isAdmin())
+        && (!('proCoinsClaimed' in incoming()) || incoming().proCoinsClaimed == false)
+        && (!('accountStopped' in incoming()) || incoming().accountStopped == false)
+        && !('lastAdminBonusDate' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (!('uid' in existing()) || incoming().uid == existing().uid)
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().updatedAt == request.time
+        && (
+          (
+            request.auth.uid == userId
+            && (isAdmin() || isNotStopped(existing()))
+            && (!('email' in incoming()) || incoming().email.lower() == request.auth.token.email.lower())
+            && (
+              // Action: Update profile, avatar, email sync, color mode, or equipped customization
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'profilePicture', 'activeTheme', 'colorMode', 'activeBackground', 'activeRunner', 'updatedAt'])
+              ||
+              // Action: Unlock theme, background, or runner character with coins/gems
+              incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'gems', 'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners', 'activeTheme', 'activeBackground', 'activeRunner', 'updatedAt'])
+              ||
+              // Action: Record game or daily challenge progress
+              incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'gems', 'xp', 'streakDays', 'lastDailyDate', 'dailyCompleted', 'gamesPlayed', 'gamesWon', 'gameLevels', 'updatedAt'])
+              ||
+              // Action: Repair legacy profile missing required schema fields without altering protected privileges or balances
+              (
+                !existing().keys().hasAll([
+                  'uid', 'displayName', 'coins', 'gems', 'xp', 'streakDays',
+                  'dailyCompleted', 'gamesPlayed', 'gamesWon',
+                  'activeTheme', 'activeBackground', 'unlockedThemes', 'unlockedBackgrounds',
+                  'createdAt', 'updatedAt'
+                ])
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'uid', 'displayName', 'email', 'profilePicture', 'lastDailyDate',
+                  'dailyCompleted', 'gamesPlayed', 'gamesWon', 'gameLevels',
+                  'activeTheme', 'colorMode', 'activeBackground', 'activeRunner',
+                  'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners',
+                  'createdAt', 'updatedAt'
+                ])
+              )
+            )
+          )
+          ||
+          (
+            // Action: Super Admin grants/revokes Pro (plus +10,000 coins on Pro grant) or suspends/reactivates account
+            isSuperAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['isPro', 'proCoinsClaimed', 'coins', 'accountStopped', 'updatedAt'])
+            && incoming().coins >= existing().coins
+            && incoming().coins <= existing().coins + 10000
+          )
+          ||
+          (
+            // Action: Executive Admin stops/reactivates a non-admin account
+            isExecutiveAdmin()
+            && (!('email' in existing()) || !(existing().email.lower() in ['mikelads14@gmail.com', 'amarads13@gmail.com', 'amaraads13@gmail.com']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['accountStopped', 'updatedAt'])
+          )
+          ||
+          (
+            // Action: Admin claims daily +1,000 coins stipend once per calendar day
+            isAdmin()
+            && request.auth.uid == userId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'lastAdminBonusDate', 'updatedAt'])
+            && incoming().lastAdminBonusDate is string
+            && incoming().lastAdminBonusDate.size() >= 8
+            && incoming().lastAdminBonusDate.size() <= 20
+            && (!('lastAdminBonusDate' in existing()) || incoming().lastAdminBonusDate != existing().lastAdminBonusDate)
+            && (
+              incoming().coins == existing().coins + 1000
+              || (existing().coins > 9999000 && incoming().coins == 10000000)
+            )
+          )
+        );
+
+      match /progress/{progressId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(progressId) && (request.auth.uid == userId || isAdmin());
+        allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+        allow create: if isVerifiedUser() && isValidId(userId) && isValidId(progressId) && request.auth.uid == userId
+          && isValidProgressEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+      }
+    }
+
+    match /leaderboard/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (resource.data.isPublic == true || resource.data.uid == request.auth.uid);
+      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow create: if isVerifiedUser() && isValidId(entryId) && request.auth.uid == entryId
+        && isValidLeaderboardEntry(incoming(), entryId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(entryId) && request.auth.uid == entryId
+        && isValidLeaderboardEntry(incoming(), entryId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'profilePicture', 'xp', 'coins', 'gems', 'gamesWon', 'isPro', 'isPublic', 'updatedAt']);
+    }
+
+    match /activity/{activityId} {
+      allow get, list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(activityId)
+        && isValidActivityLog(incoming())
+        && incoming().createdAt == request.time;
+    }
+  }
+}

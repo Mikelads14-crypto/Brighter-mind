@@ -1,0 +1,430 @@
+import type { BackgroundId, RunnerId, ThemeId } from '../types/app';
+
+export interface ThemeOption {
+  id: ThemeId;
+  name: string;
+  subtitle: string;
+  swatches: [string, string, string];
+  priceCoins: number;
+  priceGems: number;
+  isLightDefault?: boolean;
+}
+
+export interface BackgroundOption {
+  id: BackgroundId;
+  name: string;
+  subtitle: string;
+  category: 'Signature' | 'Seasonal' | 'Tourist Attraction' | 'Cosmic';
+  imagePath: string | null;
+  fallbackGradient: string;
+  priceCoins: number;
+  priceGems: number;
+  hasSnowEffect?: boolean;
+}
+
+export interface RunnerCharacterOption {
+  id: RunnerId;
+  name: string;
+  subtitle: string;
+  rarity: 'Starter' | 'Rare' | 'Epic' | 'Legendary';
+  bodyColor: string;
+  trimColor: string;
+  visorColor: string;
+  trailColor: string;
+  accessory: 'headband' | 'crown' | 'pumpkin' | 'santa' | 'ears' | 'samurai' | 'helmet' | 'goggles' | 'ninja' | 'wings';
+  priceCoins: number;
+  priceGems: number;
+}
+
+export const HERO_ARTWORK_PATH = '/src/assets/images/hero_puzzle_arena_1796563701646.jpg';
+
+export const THEME_OPTIONS: ThemeOption[] = [
+  {
+    id: 'purple-gold',
+    name: 'Royal Purple & Yellow',
+    subtitle: 'Signature BrightMind violet and sunlit gold',
+    swatches: ['#17092b', '#4f1d86', '#facc15'],
+    priceCoins: 0,
+    priceGems: 0,
+  },
+  {
+    id: 'frost',
+    name: 'Frost: White & Blue',
+    subtitle: 'Crisp snow white surfaces with glacial sapphire accents',
+    swatches: ['#f8fcff', '#bae6fd', '#0284c7'],
+    priceCoins: 90,
+    priceGems: 4,
+    isLightDefault: true,
+  },
+  {
+    id: 'halloween',
+    name: 'Halloween Midnight',
+    subtitle: 'Obsidian dusk plum with jack-o’-lantern orange and witch violet',
+    swatches: ['#140b18', '#3b1548', '#f97316'],
+    priceCoins: 120,
+    priceGems: 5,
+  },
+  {
+    id: 'christmas',
+    name: 'Christmas Green & Red',
+    subtitle: 'Festive evergreen, holly red, and warm gold',
+    swatches: ['#082317', '#114029', '#ef4444'],
+    priceCoins: 120,
+    priceGems: 5,
+  },
+  {
+    id: 'ocean-blue',
+    name: 'Ocean Blue',
+    subtitle: 'Deep abyssal navy with luminous turquoise',
+    swatches: ['#05192d', '#0b3358', '#22d3ee'],
+    priceCoins: 100,
+    priceGems: 4,
+  },
+  {
+    id: 'sunset-amber',
+    name: 'Sunset Gradient',
+    subtitle: 'Warm dusk plum blended into amber glow',
+    swatches: ['#240d24', '#581c3e', '#fb923c'],
+    priceCoins: 140,
+    priceGems: 6,
+  },
+  {
+    id: 'emerald-aurora',
+    name: 'Emerald Aurora',
+    subtitle: 'Northern lights teal and deep midnight pine',
+    swatches: ['#071e1b', '#0d3b34', '#34d399'],
+    priceCoins: 160,
+    priceGems: 8,
+  },
+  {
+    id: 'cyber-cherry',
+    name: 'Cyber Cherry Neon',
+    subtitle: 'Electric crimson sakura over midnight indigo',
+    swatches: ['#1c0918', '#6b1239', '#fb7185'],
+    priceCoins: 150,
+    priceGems: 6,
+  },
+  {
+    id: 'sahara-dusk',
+    name: 'Sahara Sandstone',
+    subtitle: 'Warm desert bronze, terracotta, and sunlit dune gold',
+    swatches: ['#23150b', '#6b3a17', '#fbbf24'],
+    priceCoins: 130,
+    priceGems: 5,
+  },
+  {
+    id: 'lavender-cloud',
+    name: 'Lavender Daylight',
+    subtitle: 'Soft sunlit lavender mist and indigo ink contrast',
+    swatches: ['#f5f3ff', '#ddd6fe', '#6d28d9'],
+    priceCoins: 110,
+    priceGems: 4,
+    isLightDefault: true,
+  },
+  {
+    id: 'midnight-carbon',
+    name: 'Midnight Carbon',
+    subtitle: 'Stealth obsidian graphite with electric lime velocity',
+    swatches: ['#090d14', '#1e293b', '#84cc16'],
+    priceCoins: 170,
+    priceGems: 7,
+  },
+];
+
+export const BACKGROUND_OPTIONS: BackgroundOption[] = [
+  {
+    id: 'purple-gold-geo',
+    name: 'Royal Geometric Mosaic',
+    subtitle: 'Gold lattice over deep purple velvet',
+    category: 'Signature',
+    imagePath: '/src/assets/images/bg_purple_gold_1796563699806.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #17092b 0%, #341160 55%, #4f1d86 100%)',
+    priceCoins: 0,
+    priceGems: 0,
+  },
+  {
+    id: 'frost-glacier',
+    name: 'Frost Glacier Peaks',
+    subtitle: 'Sunlit snow-capped alpine peaks and clear ice ridges',
+    category: 'Seasonal',
+    imagePath: '/src/assets/images/bg_frost_glacier_1796583641948.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #e0f2fe 0%, #bae6fd 52%, #7dd3fc 100%)',
+    priceCoins: 110,
+    priceGems: 4,
+    hasSnowEffect: true,
+  },
+  {
+    id: 'halloween-manor',
+    name: 'Halloween Lantern Manor',
+    subtitle: 'Moonlit autumn manor surrounded by glowing jack-o’-lanterns',
+    category: 'Seasonal',
+    imagePath: '/src/assets/images/bg_halloween_manor_1796583641124.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #140b18 0%, #2f1438 55%, #7c2d12 100%)',
+    priceCoins: 140,
+    priceGems: 6,
+  },
+  {
+    id: 'christmas-wonderland',
+    name: 'Christmas Winter Forest',
+    subtitle: 'Snowy pines, ornaments, and drifting snow',
+    category: 'Seasonal',
+    imagePath: '/src/assets/images/bg_christmas_wonderland_1796563701277.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #072216 0%, #114029 55%, #5c141c 100%)',
+    priceCoins: 150,
+    priceGems: 6,
+    hasSnowEffect: true,
+  },
+  {
+    id: 'paris-eiffel',
+    name: 'Eiffel Tower · Paris',
+    subtitle: 'Golden twilight over the Eiffel Tower and Champ de Mars gardens',
+    category: 'Tourist Attraction',
+    imagePath: '/src/assets/images/bg_eiffel_paris_1796583641251.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #1e1b4b 0%, #581c87 50%, #c2410c 100%)',
+    priceCoins: 140,
+    priceGems: 6,
+  },
+  {
+    id: 'santorini-greece',
+    name: 'Santorini Cliffs · Greece',
+    subtitle: 'Whitewashed Aegean domes overlooking sparkling cobalt water',
+    category: 'Tourist Attraction',
+    imagePath: '/src/assets/images/bg_santorini_greece_1796583642384.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #0c4a6e 0%, #0284c7 55%, #e0f2fe 100%)',
+    priceCoins: 150,
+    priceGems: 6,
+  },
+  {
+    id: 'machu-picchu',
+    name: 'Machu Picchu · Peru',
+    subtitle: 'Ancient terraced citadel framed by misty green Andean peaks',
+    category: 'Tourist Attraction',
+    imagePath: '/src/assets/images/bg_machu_picchu_1796583641091.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #064e3b 0%, #0f766e 55%, #1e3a8a 100%)',
+    priceCoins: 160,
+    priceGems: 7,
+  },
+  {
+    id: 'kyoto-sakura',
+    name: 'Kyoto Pagoda & Sakura · Japan',
+    subtitle: 'Sunlit cherry blossoms framing a classic five-story wooden pagoda',
+    category: 'Tourist Attraction',
+    imagePath: '/src/assets/images/bg_kyoto_sakura_1796584507992.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #4a1942 0%, #9d174d 50%, #fbcfe8 100%)',
+    priceCoins: 170,
+    priceGems: 7,
+  },
+  {
+    id: 'colosseum-rome',
+    name: 'Roman Colosseum · Italy',
+    subtitle: 'Golden sunset light washing across travertine stone arches',
+    category: 'Tourist Attraction',
+    imagePath: '/src/assets/images/bg_colosseum_rome_1796584508465.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #431407 0%, #9a3412 50%, #fdba74 100%)',
+    priceCoins: 180,
+    priceGems: 8,
+  },
+  {
+    id: 'taj-mahal',
+    name: 'Taj Mahal Reflections · India',
+    subtitle: 'Ivory marble domes glowing over tranquil reflecting pools at dawn',
+    category: 'Tourist Attraction',
+    imagePath: '/src/assets/images/bg_taj_mahal_1796584508982.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #312e81 0%, #be185d 52%, #fde68a 100%)',
+    priceCoins: 190,
+    priceGems: 8,
+  },
+  {
+    id: 'tokyo-lanterns',
+    name: 'Tokyo Neon Alley · Japan',
+    subtitle: 'Rain-slicked evening avenue illuminated by crimson paper lanterns',
+    category: 'Tourist Attraction',
+    imagePath: '/src/assets/images/bg_tokyo_lanterns_1796584508341.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #090d1f 0%, #4c1d95 50%, #e11d48 100%)',
+    priceCoins: 200,
+    priceGems: 9,
+  },
+  {
+    id: 'sahara-dunes',
+    name: 'Sahara Starlight Dunes',
+    subtitle: 'Sweeping crimson desert ridges under a crisp twilight canopy',
+    category: 'Tourist Attraction',
+    imagePath: '/src/assets/images/bg_sahara_dunes_1796584508020.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #271206 0%, #9a3412 52%, #f59e0b 100%)',
+    priceCoins: 150,
+    priceGems: 6,
+  },
+  {
+    id: 'cosmic-nebula',
+    name: 'Cosmic Nebula Horizon',
+    subtitle: 'Deep space stardust clouds and luminous sapphire spiral stars',
+    category: 'Cosmic',
+    imagePath: '/src/assets/images/bg_cosmic_nebula_1796584509006.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #040718 0%, #312e81 50%, #0ea5e9 100%)',
+    priceCoins: 220,
+    priceGems: 10,
+  },
+  {
+    id: 'ocean-reef',
+    name: 'Ocean Light Rays',
+    subtitle: 'Sunlit coral silhouettes beneath turquoise water',
+    category: 'Signature',
+    imagePath: '/src/assets/images/bg_ocean_blue_1796563700860.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #041629 0%, #0b3358 55%, #0e5a7a 100%)',
+    priceCoins: 130,
+    priceGems: 5,
+  },
+  {
+    id: 'aurora-night',
+    name: 'Aurora Mountain Gradient',
+    subtitle: 'Violet, amber, and teal ribbons over peaks',
+    category: 'Signature',
+    imagePath: '/src/assets/images/bg_aurora_gradient_1796563701273.jpg',
+    fallbackGradient: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 48%, #0f766e 100%)',
+    priceCoins: 180,
+    priceGems: 8,
+  },
+  {
+    id: 'clean-surface',
+    name: 'Minimalist Theme Gradient',
+    subtitle: 'Smooth distraction-free color gradient',
+    category: 'Signature',
+    imagePath: null,
+    fallbackGradient: 'var(--bm-gradient)',
+    priceCoins: 0,
+    priceGems: 0,
+  },
+];
+
+export const RUNNER_CHARACTERS: RunnerCharacterOption[] = [
+  {
+    id: 'volt-sprinter',
+    name: 'Volt Sprinter',
+    subtitle: 'Agile cyan dasher with a sunlit yellow headband',
+    rarity: 'Starter',
+    bodyColor: '#38bdf8',
+    trimColor: '#facc15',
+    visorColor: '#0f172a',
+    trailColor: 'rgba(56, 189, 248, 0.45)',
+    accessory: 'headband',
+    priceCoins: 0,
+    priceGems: 0,
+  },
+  {
+    id: 'frost-knight',
+    name: 'Frost Knight',
+    subtitle: 'Glacial paladin with an ice-silver crest and sapphire visor',
+    rarity: 'Rare',
+    bodyColor: '#e0f2fe',
+    trimColor: '#0284c7',
+    visorColor: '#0c4a6e',
+    trailColor: 'rgba(186, 230, 253, 0.55)',
+    accessory: 'crown',
+    priceCoins: 100,
+    priceGems: 4,
+  },
+  {
+    id: 'pumpkin-phantom',
+    name: 'Pumpkin Phantom',
+    subtitle: 'Spooky harvest runner with glowing lantern eyes and vine cap',
+    rarity: 'Rare',
+    bodyColor: '#f97316',
+    trimColor: '#7c2d12',
+    visorColor: '#fef08a',
+    trailColor: 'rgba(249, 115, 22, 0.5)',
+    accessory: 'pumpkin',
+    priceCoins: 130,
+    priceGems: 5,
+  },
+  {
+    id: 'santa-dash',
+    name: 'Holiday Sprinter',
+    subtitle: 'Festive red and snow-trimmed runner leaving frost sparkles',
+    rarity: 'Rare',
+    bodyColor: '#dc2626',
+    trimColor: '#f8fafc',
+    visorColor: '#1e293b',
+    trailColor: 'rgba(248, 113, 113, 0.48)',
+    accessory: 'santa',
+    priceCoins: 140,
+    priceGems: 6,
+  },
+  {
+    id: 'ocean-diver',
+    name: 'Reef Explorer',
+    subtitle: 'Deep-sea explorer with coral fins and aqua dive goggles',
+    rarity: 'Rare',
+    bodyColor: '#0d9488',
+    trimColor: '#22d3ee',
+    visorColor: '#ecfeff',
+    trailColor: 'rgba(34, 211, 238, 0.48)',
+    accessory: 'goggles',
+    priceCoins: 150,
+    priceGems: 6,
+  },
+  {
+    id: 'cyber-fox',
+    name: 'Cyber Fox',
+    subtitle: 'Neon magenta street fox with glowing holographic ears',
+    rarity: 'Epic',
+    bodyColor: '#db2777',
+    trimColor: '#22d3ee',
+    visorColor: '#090d1f',
+    trailColor: 'rgba(244, 114, 182, 0.55)',
+    accessory: 'ears',
+    priceCoins: 180,
+    priceGems: 8,
+  },
+  {
+    id: 'samurai-blade',
+    name: 'Kyoto Samurai',
+    subtitle: 'Crimson lacquer armor crowned with golden kabuto horns',
+    rarity: 'Epic',
+    bodyColor: '#991b1b',
+    trimColor: '#fbbf24',
+    visorColor: '#18181b',
+    trailColor: 'rgba(251, 191, 36, 0.48)',
+    accessory: 'samurai',
+    priceCoins: 200,
+    priceGems: 9,
+  },
+  {
+    id: 'emerald-ninja',
+    name: 'Emerald Shadow',
+    subtitle: 'Stealth jade ninja leaving crisp aurora ribbons',
+    rarity: 'Epic',
+    bodyColor: '#065f46',
+    trimColor: '#34d399',
+    visorColor: '#ecfdf5',
+    trailColor: 'rgba(52, 211, 153, 0.52)',
+    accessory: 'ninja',
+    priceCoins: 220,
+    priceGems: 9,
+  },
+  {
+    id: 'astro-explorer',
+    name: 'Starlight Astronaut',
+    subtitle: 'Orbital explorer wearing a tinted gold-reflective space visor',
+    rarity: 'Epic',
+    bodyColor: '#f1f5f9',
+    trimColor: '#6366f1',
+    visorColor: '#f59e0b',
+    trailColor: 'rgba(129, 140, 248, 0.55)',
+    accessory: 'helmet',
+    priceCoins: 240,
+    priceGems: 10,
+  },
+  {
+    id: 'royal-phoenix',
+    name: 'Solar Phoenix',
+    subtitle: 'Mythic royal violet & gold runner with blazing sunburst wings',
+    rarity: 'Legendary',
+    bodyColor: '#6d28d9',
+    trimColor: '#facc15',
+    visorColor: '#fef08a',
+    trailColor: 'rgba(250, 204, 21, 0.65)',
+    accessory: 'wings',
+    priceCoins: 350,
+    priceGems: 15,
+  },
+];

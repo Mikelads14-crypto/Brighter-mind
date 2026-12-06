@@ -1,0 +1,339 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player profile, currency balances, Pro status, account state, theme/mode preferences, runners, and daily progress.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "profilePicture": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Preset avatar key (avatar:*), uploaded server avatar path, or HTTPS photo URL."
+        },
+        "coins": {
+          "type": "integer"
+        },
+        "gems": {
+          "type": "integer"
+        },
+        "xp": {
+          "type": "integer"
+        },
+        "streakDays": {
+          "type": "integer"
+        },
+        "lastDailyDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "dailyCompleted": {
+          "type": "array",
+          "description": "Completed daily challenge IDs for the current date."
+        },
+        "gamesPlayed": {
+          "type": "integer"
+        },
+        "gamesWon": {
+          "type": "integer"
+        },
+        "gameLevels": {
+          "type": "object",
+          "description": "Highest unlocked level (1-1000) across all 10 game modes."
+        },
+        "activeTheme": {
+          "type": "string",
+          "enum": [
+            "purple-gold",
+            "frost",
+            "halloween",
+            "christmas",
+            "ocean-blue",
+            "sunset-amber",
+            "emerald-aurora",
+            "cyber-cherry",
+            "sahara-dusk",
+            "lavender-cloud",
+            "midnight-carbon"
+          ]
+        },
+        "colorMode": {
+          "type": "string",
+          "enum": ["dark", "light"]
+        },
+        "activeBackground": {
+          "type": "string",
+          "enum": [
+            "purple-gold-geo",
+            "frost-glacier",
+            "halloween-manor",
+            "christmas-wonderland",
+            "ocean-reef",
+            "aurora-night",
+            "paris-eiffel",
+            "santorini-greece",
+            "machu-picchu",
+            "kyoto-sakura",
+            "colosseum-rome",
+            "taj-mahal",
+            "cosmic-nebula",
+            "sahara-dunes",
+            "tokyo-lanterns",
+            "clean-surface"
+          ]
+        },
+        "activeRunner": {
+          "type": "string",
+          "enum": [
+            "volt-sprinter",
+            "frost-knight",
+            "pumpkin-phantom",
+            "santa-dash",
+            "cyber-fox",
+            "samurai-blade",
+            "astro-explorer",
+            "ocean-diver",
+            "emerald-ninja",
+            "royal-phoenix"
+          ]
+        },
+        "unlockedThemes": {
+          "type": "array"
+        },
+        "unlockedBackgrounds": {
+          "type": "array"
+        },
+        "unlockedRunners": {
+          "type": "array"
+        },
+        "isPro": {
+          "type": "boolean"
+        },
+        "proCoinsClaimed": {
+          "type": "boolean"
+        },
+        "accountStopped": {
+          "type": "boolean"
+        },
+        "lastAdminBonusDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "coins",
+        "gems",
+        "xp",
+        "streakDays",
+        "dailyCompleted",
+        "gamesPlayed",
+        "gamesWon",
+        "activeTheme",
+        "activeBackground",
+        "unlockedThemes",
+        "unlockedBackgrounds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProgressEntry": {
+      "title": "ProgressEntry",
+      "description": "Individual game completion or daily challenge record under a user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "score": {
+          "type": "integer"
+        },
+        "coinsEarned": {
+          "type": "integer"
+        },
+        "gemsEarned": {
+          "type": "integer"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "gameType",
+        "score",
+        "coinsEarned",
+        "gemsEarned",
+        "dateKey",
+        "createdAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII player standing for community leaderboards.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "profilePicture": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "xp": {
+          "type": "integer"
+        },
+        "coins": {
+          "type": "integer"
+        },
+        "gems": {
+          "type": "integer"
+        },
+        "gamesWon": {
+          "type": "integer"
+        },
+        "isPro": {
+          "type": "boolean"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "xp",
+        "coins",
+        "gems",
+        "gamesWon",
+        "isPublic",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "App activity log entries readable by verified admin accounts.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "actorEmail": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "actionType": {
+          "type": "string",
+          "enum": ["login", "signup", "game", "unlock", "daily", "admin"]
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "coinsDelta": {
+          "type": "integer"
+        },
+        "gemsDelta": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "actorName",
+        "actionType",
+        "detail",
+        "coinsDelta",
+        "gemsDelta",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private player profile, wallet, Pro status, account state, customization, and daily streak tracking."
+    },
+    "/users/{userId}/progress/{progressId}": {
+      "schema": {
+        "$ref": "#/entities/ProgressEntry"
+      },
+      "description": "History of completed games and daily challenges owned by the user."
+    },
+    "/leaderboard/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Public non-PII standings visible to authenticated players."
+    },
+    "/activity/{activityId}": {
+      "schema": {
+        "$ref": "#/entities/ActivityLog"
+      },
+      "description": "Chronological app activity feed visible to verified admin accounts."
+    }
+  }
+}

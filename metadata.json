@@ -1,0 +1,6 @@
+{
+  "name": "BrightMind",
+  "description": "Play puzzles, riddles, math, science, word swipe, vocabulary quizzes, daily challenges, and live two-player brain games online.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
