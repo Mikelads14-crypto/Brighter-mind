@@ -1,19 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown,
   ArrowLeft,
   ArrowRight,
-  ArrowUp,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Coins,
   Gem,
-  Heart,
   HelpCircle,
   Lock,
-  Play,
   RotateCcw,
   Shuffle,
   Sparkles,
@@ -21,14 +17,12 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { RUNNER_CHARACTERS } from '../data/themes';
-import { drawRunnerCharacter } from './RunnerCharacterPreview';
+import { BrightRunDash3D } from './BrightRunDash3D';
 import { isSoundEnabled, playSound, setSoundEnabled } from '../data/gamesContent';
 import {
   generateChoiceLevel,
   generateColorCheckLevel,
   generateMathLevel,
-  generateRunnerLevel,
   generateSlidingPuzzleLevel,
   generateUnscrambleLevel,
   generateWordSwipeLevel,
@@ -49,9 +43,9 @@ const MODE_LABELS: Record<GameModeId, { title: string; short: string; subtitle: 
     subtitle: 'Sharpen perception across 1,000 levels of Stroop ink vs. word checks and odd-shade grids.',
   },
   runner: {
-    title: 'BrightRun Dash',
-    short: 'Running Game',
-    subtitle: 'Jump, double-jump, and slide past obstacles while collecting coins and gems to reach the target distance.',
+    title: 'BrightRun Dash 3D',
+    short: '3D Runner',
+    subtitle: '3D 3-lane endless runner — dodge hurdles, switch lanes, collect coins & gems, and trigger unique runner powers.',
   },
   puzzles: {
     title: 'Sliding Tile Puzzle',
@@ -466,7 +460,7 @@ export function SoloGamesView() {
             onComplete={handleFinish}
           />
         ) : mode === 'runner' ? (
-          <RunnerGame
+          <BrightRunDash3D
             key={`run-${selectedLevel}-${runKey}`}
             level={selectedLevel}
             onComplete={handleFinish}
@@ -1147,496 +1141,7 @@ function ColorCheckGame({
   );
 }
 
-// ---------------------------------------------------------------------------
-// 3. BrightRun Dash — Interactive 60fps Canvas Running Game (1,000 Levels)
-// ---------------------------------------------------------------------------
-
-interface RunnerObstacle {
-  x: number;
-  w: number;
-  h: number;
-  yOffset: number; // 0 for ground, > 0 for flying
-  kind: 'ground' | 'flying';
-}
-
-interface RunnerCoinPickup {
-  x: number;
-  yOffset: number;
-  isGem: boolean;
-  collected: boolean;
-}
-
-function RunnerGame({
-  level,
-  onComplete,
-}: {
-  level: number;
-  onComplete: (
-    gameType: string,
-    score: number,
-    won: boolean,
-    coins: number,
-    gems: number,
-    xp: number,
-    label: string,
-  ) => void;
-}) {
-  const { user, setActiveTab } = useApp();
-  const activeRunnerId = user.activeRunner || 'volt-sprinter';
-  const activeRunnerObj =
-    RUNNER_CHARACTERS.find((c) => c.id === activeRunnerId) || RUNNER_CHARACTERS[0];
-  const levelData = useMemo(() => generateRunnerLevel(level), [level]);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [phase, setPhase] = useState<'ready' | 'playing'>('ready');
-  const [hud, setHud] = useState({
-    distance: 0,
-    hearts: 3,
-    coinsCollected: 0,
-    gemsCollected: 0,
-  });
-
-  const stateRef = useRef({
-    running: false,
-    playerY: 0,
-    vy: 0,
-    jumpsUsed: 0,
-    slideTimer: 0,
-    invulnTimer: 0,
-    distance: 0,
-    hearts: 3,
-    coinsCollected: 0,
-    gemsCollected: 0,
-    obstacles: [] as RunnerObstacle[],
-    pickups: [] as RunnerCoinPickup[],
-    spawnTimer: 600,
-    pickupTimer: 400,
-    ended: false,
-  });
-
-  const triggerJump = () => {
-    const s = stateRef.current;
-    if (!s.running || s.ended) return;
-    if (s.jumpsUsed < 2) {
-      s.vy = s.jumpsUsed === 0 ? 540 : 470;
-      s.jumpsUsed += 1;
-      s.slideTimer = 0;
-      playSound('tap');
-    }
-  };
-
-  const triggerSlide = () => {
-    const s = stateRef.current;
-    if (!s.running || s.ended) return;
-    if (s.playerY > 4) {
-      s.vy = Math.min(s.vy, -360);
-    }
-    s.slideTimer = 0.55;
-  };
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!stateRef.current.running) return;
-      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
-        e.preventDefault();
-        triggerJump();
-      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-        e.preventDefault();
-        triggerSlide();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  useEffect(() => {
-    if (phase !== 'playing') return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const s = stateRef.current;
-    s.running = true;
-    s.playerY = 0;
-    s.vy = 0;
-    s.jumpsUsed = 0;
-    s.slideTimer = 0;
-    s.invulnTimer = 0;
-    s.distance = 0;
-    s.hearts = 3;
-    s.coinsCollected = 0;
-    s.gemsCollected = 0;
-    s.obstacles = [];
-    s.pickups = [];
-    s.spawnTimer = 650;
-    s.pickupTimer = 350;
-    s.ended = false;
-
-    const W = 720;
-    const H = 290;
-    const groundY = 236;
-    const playerX = 96;
-
-    let rafId = 0;
-    let lastTs = performance.now();
-    let hudTick = 0;
-
-    const step = (now: number) => {
-      const dt = Math.min(0.045, Math.max(0.005, (now - lastTs) / 1000));
-      lastTs = now;
-
-      // Physics
-      s.vy -= 1480 * dt;
-      s.playerY += s.vy * dt;
-      if (s.playerY <= 0) {
-        s.playerY = 0;
-        s.vy = 0;
-        s.jumpsUsed = 0;
-      }
-      if (s.slideTimer > 0) s.slideTimer = Math.max(0, s.slideTimer - dt);
-      if (s.invulnTimer > 0) s.invulnTimer = Math.max(0, s.invulnTimer - dt);
-
-      const speed = levelData.baseSpeed + Math.min(90, s.distance * 0.14);
-      s.distance += (speed * dt) / 28;
-
-      // Spawn obstacles
-      s.spawnTimer -= dt * 1000;
-      if (s.spawnTimer <= 0) {
-        s.spawnTimer = levelData.spawnIntervalMs * (0.78 + Math.random() * 0.44);
-        const flying = levelData.allowFlying && Math.random() < 0.34;
-        if (flying) {
-          s.obstacles.push({
-            x: W + 40,
-            w: 44,
-            h: 28,
-            yOffset: 42,
-            kind: 'flying',
-          });
-        } else {
-          const tall = Math.random() < 0.45;
-          s.obstacles.push({
-            x: W + 40,
-            w: levelData.allowDouble && Math.random() < 0.3 ? 46 : 30,
-            h: tall ? 52 : 36,
-            yOffset: 0,
-            kind: 'ground',
-          });
-        }
-      }
-
-      // Spawn Coins & Gems
-      s.pickupTimer -= dt * 1000;
-      if (s.pickupTimer <= 0) {
-        s.pickupTimer = 700 + Math.random() * 550;
-        const isGem = Math.random() < 0.18;
-        s.pickups.push({
-          x: W + 30,
-          yOffset: Math.random() < 0.5 ? 24 : 84,
-          isGem,
-          collected: false,
-        });
-      }
-
-      const playerH = s.slideTimer > 0 ? 28 : 50;
-      const playerW = s.slideTimer > 0 ? 40 : 30;
-      const pLeft = playerX + 4;
-      const pRight = playerX + playerW - 4;
-      const pBottom = groundY - s.playerY;
-      const pTop = pBottom - playerH;
-
-      // Move obstacles & check collisions
-      for (const obs of s.obstacles) {
-        obs.x -= speed * dt;
-        const oLeft = obs.x + 3;
-        const oRight = obs.x + obs.w - 3;
-        const oBottom = groundY - obs.yOffset;
-        const oTop = oBottom - obs.h;
-
-        if (
-          s.invulnTimer <= 0 &&
-          pRight > oLeft &&
-          pLeft < oRight &&
-          pBottom > oTop &&
-          pTop < oBottom
-        ) {
-          s.hearts -= 1;
-          s.invulnTimer = 1.05;
-          playSound('error');
-          if (s.hearts <= 0 && !s.ended) {
-            s.ended = true;
-            s.running = false;
-            setHud({
-              distance: Math.floor(s.distance),
-              hearts: 0,
-              coinsCollected: s.coinsCollected,
-              gemsCollected: s.gemsCollected,
-            });
-            onComplete(
-              'runner',
-              Math.floor(s.distance) * 3 + s.coinsCollected * 15,
-              false,
-              10 + s.coinsCollected,
-              s.gemsCollected,
-              30,
-              `Out of Hearts at ${Math.floor(s.distance)}m (Target: ${levelData.targetDistance}m)`,
-            );
-            return;
-          }
-        }
-      }
-      s.obstacles = s.obstacles.filter((o) => o.x + o.w > -20);
-
-      // Move pickups & collect
-      for (const pk of s.pickups) {
-        pk.x -= speed * dt;
-        if (!pk.collected) {
-          const pkY = groundY - pk.yOffset;
-          const distSq =
-            (pk.x - (playerX + playerW / 2)) ** 2 + (pkY - (pTop + playerH / 2)) ** 2;
-          if (distSq < 34 * 34) {
-            pk.collected = true;
-            playSound('success');
-            if (pk.isGem) s.gemsCollected += 1;
-            else s.coinsCollected += 1;
-          }
-        }
-      }
-      s.pickups = s.pickups.filter((p) => !p.collected && p.x > -20);
-
-      // Check win target
-      if (s.distance >= levelData.targetDistance && !s.ended) {
-        s.ended = true;
-        s.running = false;
-        const totalCoins = levelData.tier.coinReward + s.coinsCollected * 2;
-        const totalGems = levelData.tier.gemReward + s.gemsCollected;
-        const finalScore =
-          levelData.targetDistance * 4 + s.coinsCollected * 20 + s.gemsCollected * 50 + s.hearts * 60;
-        onComplete(
-          'runner',
-          finalScore,
-          true,
-          totalCoins,
-          totalGems,
-          levelData.tier.xpReward,
-          `Level ${level} Finish Reached (${levelData.targetDistance}m)!`,
-        );
-        return;
-      }
-
-      // Draw Sky
-      const grad = ctx.createLinearGradient(0, 0, 0, groundY);
-      grad.addColorStop(0, levelData.skyTop);
-      grad.addColorStop(1, levelData.skyBottom);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
-
-      // Parallax Distant Peaks
-      const shift = (s.distance * 8) % 240;
-      ctx.fillStyle = 'rgba(255,255,255,0.14)';
-      for (let mx = -shift; mx < W + 240; mx += 240) {
-        ctx.beginPath();
-        ctx.moveTo(mx, groundY);
-        ctx.lineTo(mx + 120, groundY - 95);
-        ctx.lineTo(mx + 240, groundY);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Ground
-      ctx.fillStyle = levelData.groundColor;
-      ctx.fillRect(0, groundY, W, H - groundY);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
-      ctx.fillRect(0, groundY, W, 5);
-
-      // Finish line marker as player approaches target
-      const metersRemaining = levelData.targetDistance - s.distance;
-      if (metersRemaining < 22) {
-        const finishX = playerX + metersRemaining * 28;
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(finishX, groundY - 120, 8, 120);
-        ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 12px sans-serif';
-        ctx.fillText('FINISH', finishX - 18, groundY - 128);
-      }
-
-      // Pickups
-      for (const pk of s.pickups) {
-        const py = groundY - pk.yOffset;
-        ctx.beginPath();
-        ctx.arc(pk.x, py, 10, 0, Math.PI * 2);
-        ctx.fillStyle = pk.isGem ? '#22d3ee' : '#facc15';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#ffffff';
-        ctx.stroke();
-      }
-
-      // Obstacles
-      for (const obs of s.obstacles) {
-        const oy = groundY - obs.yOffset - obs.h;
-        ctx.fillStyle = obs.kind === 'flying' ? '#f97316' : '#ef4444';
-        ctx.beginPath();
-        ctx.roundRect(obs.x, oy, obs.w, obs.h, 6);
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-
-      // Player Character (equipped Shop runner sprite)
-      const blinkSkip = s.invulnTimer > 0 && Math.floor(s.invulnTimer * 14) % 2 === 0;
-      if (!blinkSkip) {
-        drawRunnerCharacter(
-          ctx,
-          activeRunnerId,
-          playerX,
-          pTop,
-          playerW,
-          playerH,
-          s.slideTimer > 0,
-          s.distance * 1.4,
-        );
-      }
-
-      hudTick += 1;
-      if (hudTick % 4 === 0) {
-        setHud({
-          distance: Math.floor(s.distance),
-          hearts: s.hearts,
-          coinsCollected: s.coinsCollected,
-          gemsCollected: s.gemsCollected,
-        });
-      }
-
-      rafId = requestAnimationFrame(step);
-    };
-
-    rafId = requestAnimationFrame(step);
-    return () => {
-      cancelAnimationFrame(rafId);
-      s.running = false;
-    };
-  }, [activeRunnerId, level, levelData, onComplete, phase]);
-
-  const progressPct = Math.min(100, Math.round((hud.distance / levelData.targetDistance) * 100));
-
-  return (
-    <div className="space-y-5 max-w-3xl mx-auto">
-      {/* HUD Row */}
-      <div className="flex flex-wrap items-center justify-between gap-4 text-xs sm:text-sm">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="font-semibold">{levelData.trackName}</span>
-          <span aria-hidden="true">·</span>
-          <span className="opacity-80">{activeRunnerObj.name}</span>
-          <button
-            type="button"
-            onClick={() => setActiveTab('shop')}
-            className="text-xs font-semibold underline underline-offset-4 opacity-85 hover:opacity-100 cursor-pointer"
-          >
-            Shop Characters
-          </button>
-          <span className="inline-flex items-center gap-1" aria-label={`${hud.hearts} hearts remaining`}>
-            {[0, 1, 2].map((i) => (
-              <Heart
-                key={i}
-                className={`w-4 h-4 ${i < hud.hearts ? 'fill-red-500 text-red-500' : 'opacity-25'}`}
-              />
-            ))}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-4 font-mono-num">
-          <span>
-            {hud.distance}m / {levelData.targetDistance}m
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Coins className="w-4 h-4" style={{ color: 'var(--bm-coin-color)' }} />+{hud.coinsCollected}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Gem className="w-4 h-4" style={{ color: 'var(--bm-gem-color)' }} />+{hud.gemsCollected}
-          </span>
-        </div>
-      </div>
-
-      {/* Distance Bar */}
-      <div className="h-2.5 rounded-full bm-well overflow-hidden">
-        <div
-          className="h-full transition-all duration-150"
-          style={{ width: `${progressPct}%`, backgroundColor: 'var(--bm-accent)' }}
-        />
-      </div>
-
-      {/* Canvas Viewport */}
-      <div className="relative rounded-2xl overflow-hidden border bm-border-hairline shadow-lg bg-slate-950">
-        <canvas
-          ref={canvasRef}
-          width={720}
-          height={290}
-          onClick={() => {
-            if (phase === 'playing') triggerJump();
-          }}
-          className="w-full h-auto block touch-manipulation cursor-pointer"
-        />
-
-        {phase === 'ready' && (
-          <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center text-white space-y-4">
-            <h2 className="font-display text-2xl sm:text-3xl font-extrabold">
-              {levelData.trackName} · Lv.{level}
-            </h2>
-            <p className="text-xs sm:text-sm text-white/85 max-w-md">
-              Sprint {levelData.targetDistance}m as <strong>{activeRunnerObj.name}</strong> while jumping (double-jump enabled!) and sliding past obstacles. Press <strong>Space / Up</strong> to Jump and <strong>Down</strong> to Slide.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setPhase('playing')}
-                className="bm-btn-accent min-h-[48px] px-7 py-3 rounded-xl font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Play className="w-4 h-4" />
-                <span>Start Run</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('shop')}
-                className="px-5 min-h-[48px] rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-sm transition cursor-pointer"
-              >
-                Switch Runner
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Mobile & Touch Controls */}
-      <div className="grid grid-cols-2 gap-3 max-w-md mx-auto">
-        <button
-          type="button"
-          disabled={phase !== 'playing'}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            triggerJump();
-          }}
-          className="min-h-[52px] rounded-xl bm-btn-accent font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 touch-manipulation"
-        >
-          <ArrowUp className="w-4 h-4" />
-          <span>Jump / Double Jump</span>
-        </button>
-        <button
-          type="button"
-          disabled={phase !== 'playing'}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            triggerSlide();
-          }}
-          className="min-h-[52px] rounded-xl bm-control font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 touch-manipulation"
-        >
-          <ArrowDown className="w-4 h-4" />
-          <span>Slide / Duck</span>
-        </button>
-      </div>
-    </div>
-  );
-}
+// 3D BrightRun Dash rendered by ./BrightRunDash3D.tsx
 
 // ---------------------------------------------------------------------------
 // 4. Sliding Puzzle (3x3, 4x4, 5x5 across 1,000 levels)
@@ -2001,7 +1506,7 @@ function MathSprintGame({
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        {question.options.map((opt) => {
+        {question.options.map((opt, optIdx) => {
           const isPicked = picked === opt;
           const isRight = opt === question.answer;
           let cls = 'bm-control';
@@ -2011,7 +1516,7 @@ function MathSprintGame({
           }
           return (
             <button
-              key={opt}
+              key={`mopt-${round}-${optIdx}-${opt}`}
               type="button"
               onClick={() => chooseOption(opt)}
               className={`min-h-[56px] rounded-xl font-mono-num text-xl font-bold border transition cursor-pointer ${cls}`}

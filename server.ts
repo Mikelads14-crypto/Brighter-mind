@@ -21,6 +21,7 @@ const STORE_PATH = path.resolve(DATA_DIR, 'users.json');
 const ACTIVITY_PATH = path.resolve(DATA_DIR, 'activity.json');
 const SUPER_ADMIN_EMAIL = 'mikelads14@gmail.com';
 const EXECUTIVE_ADMIN_EMAILS = new Set(['amarads13@gmail.com', 'amaraads13@gmail.com']);
+const AUTO_PLUS_EMAIL = 'kevinled243@gmail.com';
 
 let FIREBASE_PROJECT_ID = '';
 try {
@@ -34,6 +35,7 @@ try {
 }
 
 type ColorMode = 'dark' | 'light';
+type SubscriptionTier = 'free' | 'plus' | 'pro' | 'ultra';
 type ThemeId =
   | 'purple-gold'
   | 'frost'
@@ -45,7 +47,37 @@ type ThemeId =
   | 'cyber-cherry'
   | 'sahara-dusk'
   | 'lavender-cloud'
-  | 'midnight-carbon';
+  | 'midnight-carbon'
+  | 'arctic-mint'
+  | 'royal-sapphire'
+  | 'crimson-velvet'
+  | 'solar-eclipse'
+  | 'matcha-zen'
+  | 'cobalt-volt'
+  | 'rose-quartz'
+  | 'volcanic-ash'
+  | 'northern-violet'
+  | 'golden-ivory'
+  | 'deep-amethyst'
+  | 'coral-lagoon'
+  | 'nordic-slate'
+  | 'synthwave-dusk'
+  | 'forest-moss'
+  | 'honeycomb-gold'
+  | 'cherry-blossom'
+  | 'starlight-indigo'
+  | 'bronze-steampunk'
+  | 'glacier-cyan'
+  | 'plum-berry'
+  | 'turquoise-mirage'
+  | 'obsidian-ruby'
+  | 'mocha-cream'
+  | 'citrine-splash'
+  | 'plasma-teal'
+  | 'peony-blush'
+  | 'copper-canyon'
+  | 'titanium-mist'
+  | 'nebula-ultraviolet';
 type BackgroundId =
   | 'purple-gold-geo'
   | 'frost-glacier'
@@ -111,6 +143,7 @@ interface ServerUserRecord {
   salt: string;
   coins: number;
   gems: number;
+  frostCoins?: number;
   xp: number;
   streakDays: number;
   lastDailyDate: string;
@@ -125,10 +158,13 @@ interface ServerUserRecord {
   unlockedThemes: ThemeId[];
   unlockedBackgrounds: BackgroundId[];
   unlockedRunners?: RunnerId[];
+  tier?: SubscriptionTier;
   isPro?: boolean;
   proCoinsClaimed?: boolean;
   accountStopped?: boolean;
   lastAdminBonusDate?: string;
+  lastDailyTierDate?: string;
+  lastMonthlyFrostDate?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -145,7 +181,45 @@ const VALID_THEMES: ThemeId[] = [
   'sahara-dusk',
   'lavender-cloud',
   'midnight-carbon',
+  'arctic-mint',
+  'royal-sapphire',
+  'crimson-velvet',
+  'solar-eclipse',
+  'matcha-zen',
+  'cobalt-volt',
+  'rose-quartz',
+  'volcanic-ash',
+  'northern-violet',
+  'golden-ivory',
+  'deep-amethyst',
+  'coral-lagoon',
+  'nordic-slate',
+  'synthwave-dusk',
+  'forest-moss',
+  'honeycomb-gold',
+  'cherry-blossom',
+  'starlight-indigo',
+  'bronze-steampunk',
+  'glacier-cyan',
+  'plum-berry',
+  'turquoise-mirage',
+  'obsidian-ruby',
+  'mocha-cream',
+  'citrine-splash',
+  'plasma-teal',
+  'peony-blush',
+  'copper-canyon',
+  'titanium-mist',
+  'nebula-ultraviolet',
 ];
+
+const PLUS_DEFAULT_THEMES: ThemeId[] = [
+  'purple-gold',
+  'frost',
+  'ocean-blue',
+  'emerald-aurora',
+];
+
 const VALID_BACKGROUNDS: BackgroundId[] = [
   'purple-gold-geo',
   'frost-glacier',
@@ -177,50 +251,80 @@ const VALID_RUNNERS: RunnerId[] = [
   'royal-phoenix',
 ];
 
-const THEME_PRICES: Record<ThemeId, { coins: number; gems: number }> = {
-  'purple-gold': { coins: 0, gems: 0 },
-  'frost': { coins: 90, gems: 4 },
-  'halloween': { coins: 120, gems: 5 },
-  'christmas': { coins: 120, gems: 5 },
-  'ocean-blue': { coins: 100, gems: 4 },
-  'sunset-amber': { coins: 140, gems: 6 },
-  'emerald-aurora': { coins: 160, gems: 8 },
-  'cyber-cherry': { coins: 150, gems: 6 },
-  'sahara-dusk': { coins: 130, gems: 5 },
-  'lavender-cloud': { coins: 110, gems: 4 },
-  'midnight-carbon': { coins: 170, gems: 7 },
+const THEME_PRICES: Record<ThemeId, { coins: number; gems: number; frostCoins: number }> = {
+  'purple-gold': { coins: 0, gems: 0, frostCoins: 0 },
+  'frost': { coins: 90, gems: 4, frostCoins: 2 },
+  'halloween': { coins: 120, gems: 5, frostCoins: 3 },
+  'christmas': { coins: 120, gems: 5, frostCoins: 3 },
+  'ocean-blue': { coins: 100, gems: 4, frostCoins: 2 },
+  'sunset-amber': { coins: 140, gems: 6, frostCoins: 3 },
+  'emerald-aurora': { coins: 160, gems: 8, frostCoins: 4 },
+  'cyber-cherry': { coins: 150, gems: 6, frostCoins: 4 },
+  'sahara-dusk': { coins: 130, gems: 5, frostCoins: 3 },
+  'lavender-cloud': { coins: 110, gems: 4, frostCoins: 2 },
+  'midnight-carbon': { coins: 170, gems: 7, frostCoins: 4 },
+  'arctic-mint': { coins: 130, gems: 5, frostCoins: 3 },
+  'royal-sapphire': { coins: 160, gems: 7, frostCoins: 4 },
+  'crimson-velvet': { coins: 180, gems: 8, frostCoins: 4 },
+  'solar-eclipse': { coins: 190, gems: 8, frostCoins: 5 },
+  'matcha-zen': { coins: 145, gems: 6, frostCoins: 3 },
+  'cobalt-volt': { coins: 175, gems: 7, frostCoins: 4 },
+  'rose-quartz': { coins: 150, gems: 6, frostCoins: 3 },
+  'volcanic-ash': { coins: 185, gems: 8, frostCoins: 4 },
+  'northern-violet': { coins: 165, gems: 7, frostCoins: 4 },
+  'golden-ivory': { coins: 155, gems: 6, frostCoins: 3 },
+  'deep-amethyst': { coins: 195, gems: 8, frostCoins: 5 },
+  'coral-lagoon': { coins: 170, gems: 7, frostCoins: 4 },
+  'nordic-slate': { coins: 140, gems: 6, frostCoins: 3 },
+  'synthwave-dusk': { coins: 210, gems: 9, frostCoins: 5 },
+  'forest-moss': { coins: 150, gems: 6, frostCoins: 3 },
+  'honeycomb-gold': { coins: 165, gems: 7, frostCoins: 4 },
+  'cherry-blossom': { coins: 180, gems: 7, frostCoins: 4 },
+  'starlight-indigo': { coins: 200, gems: 9, frostCoins: 5 },
+  'bronze-steampunk': { coins: 175, gems: 7, frostCoins: 4 },
+  'glacier-cyan': { coins: 185, gems: 8, frostCoins: 4 },
+  'plum-berry': { coins: 160, gems: 6, frostCoins: 4 },
+  'turquoise-mirage': { coins: 155, gems: 6, frostCoins: 4 },
+  'obsidian-ruby': { coins: 215, gems: 9, frostCoins: 5 },
+  'mocha-cream': { coins: 145, gems: 6, frostCoins: 3 },
+  'citrine-splash': { coins: 150, gems: 6, frostCoins: 3 },
+  'plasma-teal': { coins: 205, gems: 9, frostCoins: 5 },
+  'peony-blush': { coins: 170, gems: 7, frostCoins: 4 },
+  'copper-canyon': { coins: 180, gems: 7, frostCoins: 4 },
+  'titanium-mist': { coins: 175, gems: 7, frostCoins: 4 },
+  'nebula-ultraviolet': { coins: 240, gems: 10, frostCoins: 6 },
 };
 
-const BACKGROUND_PRICES: Record<BackgroundId, { coins: number; gems: number }> = {
-  'purple-gold-geo': { coins: 0, gems: 0 },
-  'frost-glacier': { coins: 110, gems: 4 },
-  'halloween-manor': { coins: 140, gems: 6 },
-  'christmas-wonderland': { coins: 150, gems: 6 },
-  'ocean-reef': { coins: 130, gems: 5 },
-  'aurora-night': { coins: 180, gems: 8 },
-  'paris-eiffel': { coins: 140, gems: 6 },
-  'santorini-greece': { coins: 150, gems: 6 },
-  'machu-picchu': { coins: 160, gems: 7 },
-  'kyoto-sakura': { coins: 170, gems: 7 },
-  'colosseum-rome': { coins: 180, gems: 8 },
-  'taj-mahal': { coins: 190, gems: 8 },
-  'cosmic-nebula': { coins: 220, gems: 10 },
-  'sahara-dunes': { coins: 150, gems: 6 },
-  'tokyo-lanterns': { coins: 200, gems: 9 },
-  'clean-surface': { coins: 0, gems: 0 },
+const BACKGROUND_PRICES: Record<BackgroundId, { coins: number; gems: number; frostCoins: number }> = {
+  'purple-gold-geo': { coins: 0, gems: 0, frostCoins: 0 },
+  'frost-glacier': { coins: 110, gems: 4, frostCoins: 3 },
+  'halloween-manor': { coins: 140, gems: 6, frostCoins: 3 },
+  'christmas-wonderland': { coins: 150, gems: 6, frostCoins: 4 },
+  'ocean-reef': { coins: 130, gems: 5, frostCoins: 3 },
+  'aurora-night': { coins: 180, gems: 8, frostCoins: 4 },
+  'paris-eiffel': { coins: 140, gems: 6, frostCoins: 3 },
+  'santorini-greece': { coins: 150, gems: 6, frostCoins: 4 },
+  'machu-picchu': { coins: 160, gems: 7, frostCoins: 4 },
+  'kyoto-sakura': { coins: 170, gems: 7, frostCoins: 4 },
+  'colosseum-rome': { coins: 180, gems: 8, frostCoins: 4 },
+  'taj-mahal': { coins: 190, gems: 8, frostCoins: 5 },
+  'cosmic-nebula': { coins: 220, gems: 10, frostCoins: 6 },
+  'sahara-dunes': { coins: 150, gems: 6, frostCoins: 4 },
+  'tokyo-lanterns': { coins: 200, gems: 9, frostCoins: 5 },
+  'clean-surface': { coins: 0, gems: 0, frostCoins: 0 },
 };
 
-const RUNNER_PRICES: Record<RunnerId, { coins: number; gems: number }> = {
-  'volt-sprinter': { coins: 0, gems: 0 },
-  'frost-knight': { coins: 100, gems: 4 },
-  'pumpkin-phantom': { coins: 130, gems: 5 },
-  'santa-dash': { coins: 140, gems: 6 },
-  'cyber-fox': { coins: 180, gems: 8 },
-  'samurai-blade': { coins: 200, gems: 9 },
-  'astro-explorer': { coins: 240, gems: 10 },
-  'ocean-diver': { coins: 150, gems: 6 },
-  'emerald-ninja': { coins: 220, gems: 9 },
-  'royal-phoenix': { coins: 350, gems: 15 },
+const RUNNER_PRICES: Record<RunnerId, { coins: number; gems: number; frostCoins: number }> = {
+  'volt-sprinter': { coins: 0, gems: 0, frostCoins: 0 },
+  'frost-knight': { coins: 100, gems: 4, frostCoins: 3 },
+  'pumpkin-phantom': { coins: 130, gems: 5, frostCoins: 3 },
+  'santa-dash': { coins: 140, gems: 6, frostCoins: 4 },
+  'cyber-fox': { coins: 180, gems: 8, frostCoins: 5 },
+  'samurai-blade': { coins: 200, gems: 9, frostCoins: 5 },
+  'astro-explorer': { coins: 240, gems: 10, frostCoins: 6 },
+  'ocean-diver': { coins: 150, gems: 6, frostCoins: 4 },
+  'emerald-ninja': { coins: 220, gems: 9, frostCoins: 6 },
+  'royal-phoenix': { coins: 350, gems: 15, frostCoins: 8 },
 };
 
 function isValidProfilePicture(pic: unknown): pic is string {
@@ -319,7 +423,121 @@ function recordServerActivity(entry: Omit<ServerActivityRecord, 'id' | 'timestam
 
 loadStore();
 
+function resolveTier(u: ServerUserRecord): SubscriptionTier {
+  const email = (u.email || '').toLowerCase();
+  if (email === SUPER_ADMIN_EMAIL) return 'ultra';
+  if (EXECUTIVE_ADMIN_EMAILS.has(email)) return 'pro';
+  if (u.tier === 'plus' || u.tier === 'pro' || u.tier === 'ultra' || u.tier === 'free') {
+    if (email === AUTO_PLUS_EMAIL && u.tier === 'free') return 'plus';
+    return u.tier;
+  }
+  if (u.isPro) return 'pro';
+  if (email === AUTO_PLUS_EMAIL) return 'plus';
+  return 'free';
+}
+
+function getTodayKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getMonthKey(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function applyTierAndAdminRewards(u: ServerUserRecord): string | null {
+  const today = getTodayKey();
+  const month = getMonthKey();
+  const lower = (u.email || '').toLowerCase();
+  const tier = resolveTier(u);
+  let changed = false;
+
+  if (u.tier !== tier) {
+    u.tier = tier;
+    changed = true;
+  }
+  const shouldBePro = tier === 'pro' || tier === 'ultra';
+  if (Boolean(u.isPro) !== shouldBePro) {
+    u.isPro = shouldBePro;
+    changed = true;
+  }
+  if (typeof u.frostCoins !== 'number') {
+    u.frostCoins = 0;
+    changed = true;
+  }
+
+  if (lower === SUPER_ADMIN_EMAIL) {
+    if (u.unlockedThemes.length < VALID_THEMES.length) {
+      u.unlockedThemes = [...VALID_THEMES];
+      changed = true;
+    }
+    if (u.unlockedBackgrounds.length < VALID_BACKGROUNDS.length) {
+      u.unlockedBackgrounds = [...VALID_BACKGROUNDS];
+      changed = true;
+    }
+    if ((u.unlockedRunners?.length ?? 0) < VALID_RUNNERS.length) {
+      u.unlockedRunners = [...VALID_RUNNERS];
+      changed = true;
+    }
+  } else if (tier === 'plus' || lower === AUTO_PLUS_EMAIL) {
+    const merged = Array.from(new Set([...u.unlockedThemes, ...PLUS_DEFAULT_THEMES]));
+    if (merged.length > u.unlockedThemes.length) {
+      u.unlockedThemes = merged as ThemeId[];
+      changed = true;
+    }
+  }
+
+  const parts: string[] = [];
+  if (u.lastDailyTierDate !== today) {
+    let dailyCoins = 0;
+    let dailyGems = 0;
+    let dailyFrost = 0;
+    if (lower === SUPER_ADMIN_EMAIL) {
+      dailyCoins = 5000;
+      dailyFrost = 50;
+    } else if (EXECUTIVE_ADMIN_EMAILS.has(lower)) {
+      dailyCoins = 1000;
+      dailyFrost = 25;
+    } else if (tier === 'ultra') {
+      dailyFrost = 50;
+    } else if (tier === 'pro') {
+      dailyFrost = 25;
+    } else if (tier === 'plus') {
+      dailyCoins = 500;
+      dailyGems = 50;
+    }
+    if (dailyCoins > 0) {
+      u.coins = Math.min(10000000, u.coins + dailyCoins);
+      parts.push(`+${dailyCoins.toLocaleString()} Coins`);
+    }
+    if (dailyGems > 0) {
+      u.gems = Math.min(1000000, u.gems + dailyGems);
+      parts.push(`+${dailyGems} Gems`);
+    }
+    if (dailyFrost > 0) {
+      u.frostCoins = Math.min(1000000, (u.frostCoins ?? 0) + dailyFrost);
+      parts.push(`+${dailyFrost} Frost Coins`);
+    }
+    u.lastDailyTierDate = today;
+    u.lastAdminBonusDate = today;
+    changed = true;
+  }
+
+  if (tier === 'plus' && u.lastMonthlyFrostDate !== month) {
+    u.frostCoins = Math.min(1000000, (u.frostCoins ?? 0) + 2);
+    u.lastMonthlyFrostDate = month;
+    parts.push('+2 Monthly Frost Coins');
+    changed = true;
+  }
+
+  if (changed) {
+    u.updatedAt = new Date().toISOString();
+    saveStore();
+  }
+  return parts.length > 0 ? `Daily & Tier Perks Claimed: ${parts.join(' & ')}!` : null;
+}
+
 function sanitizeUser(u: ServerUserRecord) {
+  const tier = resolveTier(u);
   return {
     uid: u.uid,
     displayName: u.displayName,
@@ -327,6 +545,7 @@ function sanitizeUser(u: ServerUserRecord) {
     profilePicture: u.profilePicture,
     coins: u.coins,
     gems: u.gems,
+    frostCoins: u.frostCoins ?? 0,
     xp: u.xp,
     streakDays: u.streakDays,
     lastDailyDate: u.lastDailyDate,
@@ -341,10 +560,13 @@ function sanitizeUser(u: ServerUserRecord) {
     unlockedThemes: u.unlockedThemes,
     unlockedBackgrounds: u.unlockedBackgrounds,
     unlockedRunners: u.unlockedRunners?.length ? u.unlockedRunners : (['volt-sprinter'] as RunnerId[]),
-    isPro: Boolean(u.isPro),
+    tier,
+    isPro: tier === 'pro' || tier === 'ultra',
     proCoinsClaimed: Boolean(u.proCoinsClaimed),
     accountStopped: Boolean(u.accountStopped),
     lastAdminBonusDate: u.lastAdminBonusDate || '',
+    lastDailyTierDate: u.lastDailyTierDate || '',
+    lastMonthlyFrostDate: u.lastMonthlyFrostDate || '',
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
     authProvider: 'backend' as const,
@@ -390,9 +612,7 @@ function verifyToken(token: string): string | null {
   }
 }
 
-function getTodayKey(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+// getTodayKey defined above near applyTierAndAdminRewards
 
 function requireAuth(
   req: express.Request,
@@ -656,6 +876,7 @@ app.post('/api/auth/signup', (req, res) => {
   const passwordHash = hashPassword(password, salt);
   const now = new Date().toISOString();
 
+  const isAutoPlus = cleanEmail === AUTO_PLUS_EMAIL;
   const record: ServerUserRecord = {
     uid,
     displayName: cleanName,
@@ -664,6 +885,7 @@ app.post('/api/auth/signup', (req, res) => {
     salt,
     coins: 200,
     gems: 20,
+    frostCoins: 0,
     xp: 0,
     streakDays: 1,
     lastDailyDate: '',
@@ -675,9 +897,10 @@ app.post('/api/auth/signup', (req, res) => {
     colorMode: 'dark',
     activeBackground: 'purple-gold-geo',
     activeRunner: 'volt-sprinter',
-    unlockedThemes: ['purple-gold'],
+    unlockedThemes: isAutoPlus ? [...PLUS_DEFAULT_THEMES] : ['purple-gold'],
     unlockedBackgrounds: ['purple-gold-geo', 'clean-surface'],
     unlockedRunners: ['volt-sprinter'],
+    tier: isAutoPlus ? 'plus' : 'free',
     isPro: false,
     proCoinsClaimed: false,
     accountStopped: false,
@@ -686,6 +909,7 @@ app.post('/api/auth/signup', (req, res) => {
     updatedAt: now,
   };
 
+  const dailyNotice = applyTierAndAdminRewards(record);
   usersById.set(uid, record);
   userIdByEmail.set(cleanEmail, uid);
   saveStore();
@@ -695,13 +919,13 @@ app.post('/api/auth/signup', (req, res) => {
     actorName: cleanName,
     actorEmail: cleanEmail,
     actionType: 'signup',
-    detail: 'Created email account',
+    detail: `Created email account (${record.tier})`,
     coinsDelta: 200,
     gemsDelta: 20,
   });
 
   const token = createToken(uid);
-  res.status(201).json({ token, user: sanitizeUser(record) });
+  res.status(201).json({ token, user: sanitizeUser(record), dailyNotice });
 });
 
 app.post('/api/auth/login', (req, res) => {
@@ -721,6 +945,7 @@ app.post('/api/auth/login', (req, res) => {
     res.status(403).json({ error: 'This account has been stopped by an administrator.' });
     return;
   }
+  const dailyNotice = applyTierAndAdminRewards(user);
   recordServerActivity({
     source: 'server',
     uid: user.uid,
@@ -732,7 +957,7 @@ app.post('/api/auth/login', (req, res) => {
     gemsDelta: 0,
   });
   const token = createToken(user.uid);
-  res.json({ token, user: sanitizeUser(user) });
+  res.json({ token, user: sanitizeUser(user), dailyNotice });
 });
 
 app.get('/api/profile', requireAuth, (req, res) => {
@@ -741,7 +966,8 @@ app.get('/api/profile', requireAuth, (req, res) => {
   if (user.lastDailyDate && user.lastDailyDate !== today) {
     user.dailyCompleted = [];
   }
-  res.json({ user: sanitizeUser(user) });
+  const dailyNotice = applyTierAndAdminRewards(user);
+  res.json({ user: sanitizeUser(user), dailyNotice });
 });
 
 app.patch('/api/profile', requireAuth, (req, res) => {
@@ -803,6 +1029,13 @@ app.post('/api/profile/unlock', requireAuth, (req, res) => {
         return;
       }
       user.gems -= price.gems;
+    } else if (currency === 'frostCoins') {
+      const curFrost = user.frostCoins ?? 0;
+      if (curFrost < price.frostCoins) {
+        res.status(400).json({ error: 'Not enough Frost Coins to unlock this theme.' });
+        return;
+      }
+      user.frostCoins = curFrost - price.frostCoins;
     } else {
       if (user.coins < price.coins) {
         res.status(400).json({ error: 'Not enough coins to unlock this theme.' });
@@ -843,6 +1076,13 @@ app.post('/api/profile/unlock', requireAuth, (req, res) => {
         return;
       }
       user.gems -= price.gems;
+    } else if (currency === 'frostCoins') {
+      const curFrost = user.frostCoins ?? 0;
+      if (curFrost < price.frostCoins) {
+        res.status(400).json({ error: 'Not enough Frost Coins to unlock this background.' });
+        return;
+      }
+      user.frostCoins = curFrost - price.frostCoins;
     } else {
       if (user.coins < price.coins) {
         res.status(400).json({ error: 'Not enough coins to unlock this background.' });
@@ -886,6 +1126,13 @@ app.post('/api/profile/unlock', requireAuth, (req, res) => {
         return;
       }
       user.gems -= price.gems;
+    } else if (currency === 'frostCoins') {
+      const curFrost = user.frostCoins ?? 0;
+      if (curFrost < price.frostCoins) {
+        res.status(400).json({ error: 'Not enough Frost Coins to unlock this runner character.' });
+        return;
+      }
+      user.frostCoins = curFrost - price.frostCoins;
     } else {
       if (user.coins < price.coins) {
         res.status(400).json({ error: 'Not enough coins to unlock this runner character.' });
@@ -991,25 +1238,30 @@ app.get('/api/admin/overview', async (req, res) => {
       return;
     }
 
-    const backendAccounts = Array.from(usersById.values()).map((u) => ({
-      uid: u.uid,
-      displayName: u.displayName,
-      email: u.email,
-      profilePicture: u.profilePicture,
-      provider: 'backend' as const,
-      coins: u.coins,
-      gems: u.gems,
-      xp: u.xp,
-      gamesPlayed: u.gamesPlayed,
-      gamesWon: u.gamesWon,
-      streakDays: u.streakDays,
-      activeTheme: u.activeTheme,
-      activeBackground: u.activeBackground,
-      isPro: Boolean(u.isPro),
-      proCoinsClaimed: Boolean(u.proCoinsClaimed),
-      accountStopped: Boolean(u.accountStopped),
-      updatedAt: u.updatedAt,
-    }));
+    const backendAccounts = Array.from(usersById.values()).map((u) => {
+      const tier = resolveTier(u);
+      return {
+        uid: u.uid,
+        displayName: u.displayName,
+        email: u.email,
+        profilePicture: u.profilePicture,
+        provider: 'backend' as const,
+        coins: u.coins,
+        gems: u.gems,
+        frostCoins: u.frostCoins ?? 0,
+        xp: u.xp,
+        gamesPlayed: u.gamesPlayed,
+        gamesWon: u.gamesWon,
+        streakDays: u.streakDays,
+        activeTheme: u.activeTheme,
+        activeBackground: u.activeBackground,
+        tier,
+        isPro: tier === 'pro' || tier === 'ultra',
+        proCoinsClaimed: Boolean(u.proCoinsClaimed),
+        accountStopped: Boolean(u.accountStopped),
+        updatedAt: u.updatedAt,
+      };
+    });
 
     const onlinePlayers = Array.from(onlineClients.values()).map((c) => ({
       clientId: c.clientId,
@@ -1042,6 +1294,59 @@ app.get('/api/admin/overview', async (req, res) => {
   }
 });
 
+app.post('/api/admin/users/:uid/tier', async (req, res) => {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Admin authorization token required.' });
+    return;
+  }
+  try {
+    const idToken = header.slice('Bearer '.length).trim();
+    const verified = await verifyFirebaseAdminToken(idToken);
+    if (!verified || verified.adminRole !== 'super-admin') {
+      res.status(403).json({ error: 'Only the Super Admin can assign tiers.' });
+      return;
+    }
+    const target = usersById.get(req.params.uid);
+    if (!target) {
+      res.status(404).json({ error: 'User account not found.' });
+      return;
+    }
+    const rawTier = req.body?.tier;
+    const nextTier: SubscriptionTier =
+      rawTier === 'free' || rawTier === 'plus' || rawTier === 'pro' || rawTier === 'ultra'
+        ? rawTier
+        : 'free';
+    const nextIsPro = nextTier === 'pro' || nextTier === 'ultra';
+    let coinsAdded = 0;
+    target.tier = nextTier;
+    target.isPro = nextIsPro;
+    if (nextTier === 'plus') {
+      target.unlockedThemes = Array.from(new Set([...target.unlockedThemes, ...PLUS_DEFAULT_THEMES])) as ThemeId[];
+    }
+    if (nextIsPro && !target.proCoinsClaimed) {
+      target.proCoinsClaimed = true;
+      target.coins = Math.min(10000000, target.coins + 10000);
+      coinsAdded = 10000;
+    }
+    target.updatedAt = new Date().toISOString();
+    saveStore();
+    recordServerActivity({
+      source: 'server',
+      uid: verified.uid,
+      actorName: 'Super Admin',
+      actorEmail: verified.email,
+      actionType: 'admin',
+      detail: `Set ${target.displayName} tier to ${nextTier.toUpperCase()}${coinsAdded ? ' (+10,000 Coins)' : ''}`,
+      coinsDelta: coinsAdded,
+      gemsDelta: 0,
+    });
+    res.json({ user: sanitizeUser(target) });
+  } catch {
+    res.status(500).json({ error: 'Failed to update account tier.' });
+  }
+});
+
 app.post('/api/admin/users/:uid/pro', async (req, res) => {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
@@ -1063,6 +1368,7 @@ app.post('/api/admin/users/:uid/pro', async (req, res) => {
     const nextIsPro = Boolean(req.body?.isPro);
     let coinsAdded = 0;
     target.isPro = nextIsPro;
+    target.tier = nextIsPro ? 'pro' : 'free';
     if (nextIsPro && !target.proCoinsClaimed) {
       target.proCoinsClaimed = true;
       target.coins = Math.min(10000000, target.coins + 10000);
@@ -1134,16 +1440,21 @@ app.post('/api/admin/users/:uid/stop', async (req, res) => {
 app.get('/api/leaderboard', (_req, res) => {
   const list = Array.from(usersById.values())
     .filter((u) => !u.accountStopped)
-    .map((u) => ({
-      uid: u.uid,
-      displayName: u.displayName,
-      profilePicture: u.profilePicture,
-      xp: u.xp,
-      coins: u.coins,
-      gems: u.gems,
-      gamesWon: u.gamesWon,
-      isPro: Boolean(u.isPro),
-    }))
+    .map((u) => {
+      const tier = resolveTier(u);
+      return {
+        uid: u.uid,
+        displayName: u.displayName,
+        profilePicture: u.profilePicture,
+        xp: u.xp,
+        coins: u.coins,
+        gems: u.gems,
+        frostCoins: u.frostCoins ?? 0,
+        gamesWon: u.gamesWon,
+        tier,
+        isPro: tier === 'pro' || tier === 'ultra',
+      };
+    })
     .sort((a, b) => b.xp - a.xp)
     .slice(0, 20);
   res.json({ entries: list });

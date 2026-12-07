@@ -17,6 +17,7 @@ import {
   Puzzle,
   ShoppingBag,
   Shuffle,
+  Snowflake,
   Sun,
   Swords,
   Trophy,
@@ -26,7 +27,7 @@ import { useState } from 'react';
 import { PlayerAvatar } from './PlayerAvatar';
 import { PWAInstallButton } from './PWAControls';
 import { useApp } from '../context/AppContext';
-import { HERO_ARTWORK_PATH, THEME_OPTIONS } from '../data/themes';
+import { HERO_ARTWORK_PATH, THEME_OPTIONS, TIER_META } from '../data/themes';
 import type { GameModeId } from '../types/app';
 
 const GAME_CARDS: Array<{
@@ -52,9 +53,9 @@ const GAME_CARDS: Array<{
   },
   {
     id: 'runner',
-    title: 'BrightRun Dash',
-    subtitle: 'Run, double-jump, and slide past hurdles with your custom Shop runner.',
-    meta: 'Arcade Runner · 1,000 Levels · +50 Coins',
+    title: 'BrightRun Dash 3D',
+    subtitle: 'Sprint across 3D lanes, double-jump hurdles, and unleash 10 runner superpowers.',
+    meta: '3D Endless Runner · 1,000 Levels · +50 Coins',
     icon: Footprints,
   },
   {
@@ -113,7 +114,7 @@ export function HomePage() {
     user,
     isOnline,
     isSuperAdmin,
-    hasPro4KVisuals,
+    visualResolutionTier,
     dailyChallenges,
     launchGame,
     setActiveTab,
@@ -125,6 +126,15 @@ export function HomePage() {
   const completedCount = user.dailyCompleted.length;
   const totalDaily = dailyChallenges.length;
   const level = Math.floor(user.xp / 250) + 1;
+  const tierInfo = TIER_META[user.tier] || TIER_META.free;
+  const heroBackdropClass =
+    visualResolutionTier === '5K'
+      ? 'bm-5k-backdrop'
+      : visualResolutionTier === '4K'
+        ? 'bm-4k-backdrop'
+        : visualResolutionTier === '1K'
+          ? 'bm-1k-backdrop'
+          : '';
 
   return (
     <div className="space-y-10 pb-8">
@@ -145,7 +155,7 @@ export function HomePage() {
                   {user.authProvider === 'guest'
                     ? 'Guest Mode · Sign in with Google to save progress'
                     : `Signed in as ${user.displayName} · Level ${level}`}
-                  {hasPro4KVisuals ? ' · Pro 4K' : ''}
+                  {user.tier !== 'free' ? ` · ${tierInfo.label}` : ''}
                   {!isOnline ? ' · Offline Ready' : ''}
                 </span>
               </div>
@@ -187,7 +197,7 @@ export function HomePage() {
               Play sharp puzzles, word duels, and daily brain quests.
             </h1>
             <p className="text-sm sm:text-base leading-relaxed opacity-85 max-w-xl">
-              Challenge yourself across ten solo modes — including Word Swipe, Color Check, and BrightRun Dash — unlock Shop runners and 4K scenes, or duel live online.
+              Challenge yourself across ten solo modes — including Word Swipe, Color Check, and BrightRun Dash 3D — unlock {THEME_OPTIONS.length} themes and powered 3D runners, or duel live online.
             </p>
           </div>
 
@@ -236,9 +246,7 @@ export function HomePage() {
               alt="Golden puzzle cubes, letter tiles, brass compass, and gems on a royal purple table"
               referrerPolicy="no-referrer"
               onError={() => setHeroImgFailed(true)}
-              className={`w-full h-full lg:h-full object-cover ${
-                hasPro4KVisuals ? 'bm-4k-backdrop' : ''
-              }`}
+              className={`w-full h-full lg:h-full object-cover ${heroBackdropClass}`}
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center p-8 bg-gradient-to-br from-purple-900/60 to-amber-500/20">
@@ -279,8 +287,14 @@ export function HomePage() {
         </div>
         <div className="bm-card rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs opacity-75">Gems</p>
-            <p className="font-mono-num text-2xl font-bold mt-0.5">{user.gems}</p>
+            <p className="text-xs opacity-75">Gems · Frost</p>
+            <p className="font-mono-num text-2xl font-bold mt-0.5 flex items-center gap-2">
+              <span>{user.gems}</span>
+              <span className="text-sm font-semibold opacity-80 inline-flex items-center gap-1">
+                <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--bm-frost-color)' }} />
+                {user.frostCoins ?? 0}
+              </span>
+            </p>
           </div>
           <Gem className="w-6 h-6 shrink-0" style={{ color: 'var(--bm-gem-color)' }} />
         </div>

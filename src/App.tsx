@@ -117,7 +117,7 @@ function AppShell() {
               onClick={() => setActiveTab('shop')}
               className="hover:opacity-100 underline underline-offset-4 cursor-pointer"
             >
-              Shop Themes, Scenes & Runners
+              Shop Themes, Scenes & 3D Runners
             </button>
           </div>
         </div>

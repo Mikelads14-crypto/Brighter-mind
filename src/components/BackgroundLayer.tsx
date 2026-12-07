@@ -14,13 +14,30 @@ const SNOWFLAKES = [
 ];
 
 export function BackgroundLayer() {
-  const { user, isAdmin } = useApp();
+  const { user, visualResolutionTier } = useApp();
   const [failedPath, setFailedPath] = useState<string | null>(null);
   const bgOption =
     BACKGROUND_OPTIONS.find((b) => b.id === user.activeBackground) || BACKGROUND_OPTIONS[0];
   const showImage = Boolean(bgOption.imagePath && failedPath !== bgOption.imagePath);
-  const isProVisual = Boolean(user.isPro || isAdmin);
   const isLight = user.colorMode === 'light';
+
+  const backdropClass =
+    visualResolutionTier === '5K'
+      ? 'bm-5k-backdrop opacity-100'
+      : visualResolutionTier === '4K'
+        ? 'bm-4k-backdrop opacity-100'
+        : visualResolutionTier === '1K'
+          ? 'bm-1k-backdrop opacity-95'
+          : 'opacity-90';
+
+  const scrimVar =
+    visualResolutionTier === '5K'
+      ? 'var(--bm-scrim-ultra)'
+      : visualResolutionTier === '4K'
+        ? 'var(--bm-scrim-pro)'
+        : visualResolutionTier === '1K'
+          ? 'var(--bm-scrim-1k)'
+          : 'var(--bm-scrim)';
 
   return (
     <div
@@ -35,35 +52,38 @@ export function BackgroundLayer() {
           referrerPolicy="no-referrer"
           decoding="async"
           onError={() => setFailedPath(bgOption.imagePath)}
-          className={`w-full h-full object-cover transition-all duration-500 ${
-            isProVisual ? 'bm-4k-backdrop opacity-100' : 'opacity-90'
-          }`}
+          className={`w-full h-full object-cover transition-all duration-500 ${backdropClass}`}
         />
       )}
 
-      {/* Adaptive Scrim — lighter & crystal-clear for Pro 4K accounts */}
+      {/* Adaptive Scrim — crystal clarity for 1K Plus, 4K Pro & 5K Ultra accounts */}
       <div
         className="absolute inset-0 transition-all duration-300"
-        style={{
-          background: isProVisual ? 'var(--bm-scrim-pro)' : 'var(--bm-scrim)',
-        }}
+        style={{ background: scrimVar }}
       />
 
-      {/* Subtle 4K Optical Vignette & Specular Rim for Pro Accounts */}
-      {isProVisual && (
+      {/* Optical Vignette & HDR Rim for 4K Pro & 5K Ultra */}
+      {(visualResolutionTier === '4K' || visualResolutionTier === '5K') && (
         <div
           className="absolute inset-0"
           style={{
-            background: isLight
-              ? 'radial-gradient(ellipse at 50% 42%, transparent 60%, rgba(15, 23, 42, 0.14) 100%)'
-              : 'radial-gradient(ellipse at 50% 42%, transparent 56%, rgba(4, 6, 16, 0.34) 100%)',
+            background:
+              visualResolutionTier === '5K'
+                ? isLight
+                  ? 'radial-gradient(ellipse at 50% 42%, transparent 66%, rgba(15, 23, 42, 0.10) 100%)'
+                  : 'radial-gradient(ellipse at 50% 42%, rgba(255, 255, 255, 0.03) 0%, transparent 62%, rgba(4, 6, 16, 0.24) 100%)'
+                : isLight
+                  ? 'radial-gradient(ellipse at 50% 42%, transparent 60%, rgba(15, 23, 42, 0.14) 100%)'
+                  : 'radial-gradient(ellipse at 50% 42%, transparent 56%, rgba(4, 6, 16, 0.34) 100%)',
           }}
         />
       )}
 
       {(bgOption.hasSnowEffect ||
         user.activeTheme === 'christmas' ||
-        user.activeTheme === 'frost') &&
+        user.activeTheme === 'frost' ||
+        user.activeTheme === 'glacier-cyan' ||
+        user.activeTheme === 'arctic-mint') &&
         SNOWFLAKES.map((flake, idx) => (
           <span
             key={idx}

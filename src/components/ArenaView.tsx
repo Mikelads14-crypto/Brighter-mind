@@ -462,9 +462,9 @@ export function ArenaView() {
                     <p className="font-mono-num text-3xl font-bold">{room.currentRound.prompt}</p>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
-                    {(room.currentRound.options || []).map((opt) => (
+                    {(room.currentRound.options || []).map((opt, idx) => (
                       <button
-                        key={String(opt)}
+                        key={`math-${room.roundIndex}-${idx}-${String(opt)}`}
                         type="button"
                         onClick={() => emit('room:answer', { answer: opt })}
                         className="bm-control min-h-[54px] rounded-xl font-mono-num text-xl font-bold cursor-pointer"
@@ -482,7 +482,7 @@ export function ArenaView() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {(room.currentRound.options || []).map((opt, idx) => (
                       <button
-                        key={idx}
+                        key={`trivia-${room.roundIndex}-${idx}`}
                         type="button"
                         onClick={() => emit('room:answer', { answer: idx })}
                         className="bm-control min-h-[52px] px-4 py-3 rounded-xl text-left text-sm font-medium cursor-pointer"
@@ -916,9 +916,9 @@ function PracticeBotMatch({
             <p className="font-mono-num text-4xl font-bold">{q.prompt}</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            {q.options.map((opt) => (
+            {q.options.map((opt, idx) => (
               <button
-                key={opt}
+                key={`bot-${round}-${idx}-${String(opt)}`}
                 type="button"
                 onClick={() => answer(opt)}
                 className="bm-control min-h-[54px] rounded-xl font-mono-num text-xl font-bold cursor-pointer"

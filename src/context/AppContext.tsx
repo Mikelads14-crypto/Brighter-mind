@@ -5,21 +5,25 @@ import {
   ALL_RUNNER_IDS,
   ALL_THEME_IDS,
   auth,
-  claimDailyAdminBonusFirestore,
+  claimTierAndAdminRewardsFirestore,
   fetchGoogleLeaderboard,
+  firebaseLogInWithEmail,
+  firebaseSignUpWithEmail,
+  getRedirectResult,
   getVerifiedAdminRole,
   googleProvider,
   loadOrCreateGoogleProfile,
   logFirestoreActivity,
   recordGoogleProgress,
   sanitizeProfilePicture,
-  setGoogleUserProStatus,
   setGoogleUserStoppedStatus,
+  setGoogleUserTierStatus,
+  signInWithRedirect,
   syncPublicLeaderboard,
   updateGoogleCustomization,
   updateGoogleUnlock,
 } from '../firebase';
-import { BACKGROUND_OPTIONS, RUNNER_CHARACTERS, THEME_OPTIONS } from '../data/themes';
+import { BACKGROUND_OPTIONS, PLUS_DEFAULT_THEMES, RUNNER_CHARACTERS, THEME_OPTIONS } from '../data/themes';
 import { useOnlineStatus } from '../hooks/usePWA';
 import type {
   AdminRole,
@@ -30,6 +34,7 @@ import type {
   LeaderboardEntry,
   NavTab,
   RunnerId,
+  SubscriptionTier,
   ThemeId,
   UserProfile,
 } from '../types/app';
@@ -41,6 +46,7 @@ const DEFAULT_GUEST: UserProfile = {
   displayName: 'Explorer',
   coins: 200,
   gems: 20,
+  frostCoins: 0,
   xp: 0,
   streakDays: 1,
   lastDailyDate: '',
@@ -66,10 +72,13 @@ const DEFAULT_GUEST: UserProfile = {
   unlockedThemes: ['purple-gold'],
   unlockedBackgrounds: ['purple-gold-geo', 'clean-surface'],
   unlockedRunners: ['volt-sprinter'],
+  tier: 'free',
   isPro: false,
   proCoinsClaimed: false,
   accountStopped: false,
   lastAdminBonusDate: '',
+  lastDailyTierDate: '',
+  lastMonthlyFrostDate: '',
   authProvider: 'guest',
 };
 
@@ -82,6 +91,13 @@ function readOfflineCachedProfile(): UserProfile {
     return {
       ...DEFAULT_GUEST,
       ...parsed,
+      frostCoins: typeof parsed.frostCoins === 'number' ? parsed.frostCoins : 0,
+      tier:
+        parsed.tier === 'ultra' || parsed.tier === 'pro' || parsed.tier === 'plus' || parsed.tier === 'free'
+          ? parsed.tier
+          : parsed.isPro
+            ? 'pro'
+            : 'free',
       gameLevels: {
         ...DEFAULT_GUEST.gameLevels,
         ...(parsed.gameLevels || {}),
@@ -143,10 +159,14 @@ const FALLBACK_DAILY: DailyChallengeItem[] = [
   },
 ];
 
+export type PurchaseCurrency = 'coins' | 'gems' | 'frostCoins';
+export type VisualResolutionTier = '5K' | '4K' | '1K' | 'HD';
+
 interface AppContextValue {
   user: UserProfile;
   isOnline: boolean;
   hasPro4KVisuals: boolean;
+  visualResolutionTier: VisualResolutionTier;
   isAdmin: boolean;
   isSuperAdmin: boolean;
   isExecutiveAdmin: boolean;
@@ -175,16 +195,22 @@ interface AppContextValue {
   toggleColorMode: (mode?: ColorMode) => Promise<void>;
   selectOrUnlockTheme: (
     themeId: ThemeId,
-    currency?: 'coins' | 'gems',
+    currency?: PurchaseCurrency,
   ) => Promise<{ ok: boolean; error?: string }>;
   selectOrUnlockBackground: (
     bgId: BackgroundId,
-    currency?: 'coins' | 'gems',
+    currency?: PurchaseCurrency,
   ) => Promise<{ ok: boolean; error?: string }>;
   selectOrUnlockRunner: (
     runnerId: RunnerId,
-    currency?: 'coins' | 'gems',
+    currency?: PurchaseCurrency,
   ) => Promise<{ ok: boolean; error?: string }>;
+  adminSetUserTier: (
+    provider: 'google' | 'backend',
+    uid: string,
+    nextTier: SubscriptionTier,
+    proCoinsClaimed?: boolean,
+  ) => Promise<{ ok: boolean; error?: string; coinsAdded?: number }>;
   adminSetUserPro: (
     provider: 'google' | 'backend',
     uid: string,
@@ -212,6 +238,30 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+function formatFirebaseAuthError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (raw.includes('auth/unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `Domain "${host}" is not authorized yet in Firebase Auth. Add "${host}" in Firebase Console -> Authentication -> Settings -> Authorized domains.`;
+  }
+  if (raw.includes('auth/email-already-in-use')) {
+    return 'An account with this email already exists. Try logging in instead.';
+  }
+  if (raw.includes('auth/invalid-credential') || raw.includes('auth/wrong-password') || raw.includes('auth/user-not-found')) {
+    return 'Invalid email or password.';
+  }
+  if (raw.includes('auth/weak-password')) {
+    return 'Password should be at least 6 characters.';
+  }
+  if (raw.includes('auth/popup-closed-by-user')) {
+    return 'Google sign-in popup was closed.';
+  }
+  if (raw.includes('auth/operation-not-allowed')) {
+    return 'Email/Password sign-in is disabled in Firebase Console. Enable Email/Password in Firebase Authentication -> Sign-in method, or use Continue with Google.';
+  }
+  return raw;
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const isOnline = useOnlineStatus();
   const [user, setUser] = useState<UserProfile>(() => readOfflineCachedProfile());
@@ -226,7 +276,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [adminDailyClaimNotice, setAdminDailyClaimNotice] = useState<string | null>(null);
   const loggedSessionUidRef = useRef<string | null>(null);
-  const claimedAdminDateRef = useRef<string | null>(null);
+  const claimedRewardKeyRef = useRef<string | null>(null);
 
   const adminRole: AdminRole =
     user.authProvider === 'google'
@@ -235,11 +285,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const isAdmin = adminRole !== null;
   const isSuperAdmin = adminRole === 'super-admin';
   const isExecutiveAdmin = adminRole === 'executive-admin';
-  const hasPro4KVisuals = Boolean(user.isPro || isAdmin);
+
+  const effectiveTier: SubscriptionTier = isSuperAdmin
+    ? 'ultra'
+    : isExecutiveAdmin
+      ? 'pro'
+      : user.tier || (user.isPro ? 'pro' : 'free');
+
+  const visualResolutionTier: VisualResolutionTier =
+    effectiveTier === 'ultra'
+      ? '5K'
+      : effectiveTier === 'pro'
+        ? '4K'
+        : effectiveTier === 'plus'
+          ? '1K'
+          : 'HD';
+
+  const hasPro4KVisuals = visualResolutionTier === '4K' || visualResolutionTier === '5K';
 
   const dismissAdminDailyNotice = useCallback(() => setAdminDailyClaimNotice(null), []);
 
-  // Persist user profile locally for offline PWA playback
   useEffect(() => {
     try {
       localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify(user));
@@ -248,7 +313,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user]);
 
-  // Apply theme and Dark/Light mode attributes to document root
   useEffect(() => {
     const root = document.documentElement;
     const mode: ColorMode = user.colorMode === 'light' ? 'light' : 'dark';
@@ -257,34 +321,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     root.classList.toggle('dark', mode === 'dark');
   }, [user.activeTheme, user.colorMode]);
 
-  // Helper to apply daily +1,000 Coins admin stipend once per day
-  const maybeClaimDailyAdminBonus = useCallback(
-    async (profile: UserProfile, emailVerified: boolean | undefined): Promise<UserProfile> => {
-      const role = getVerifiedAdminRole(profile.email, emailVerified);
-      if (!role || !isOnline || !auth.currentUser) return profile;
+  // Complete any redirect sign-in returned from mobile / Netlify popup fallback
+  useEffect(() => {
+    if (!isOnline) return;
+    getRedirectResult(auth).catch((err) => {
+      if (err) {
+        setAuthError(formatFirebaseAuthError(err));
+      }
+    });
+  }, [isOnline]);
+
+  // Claim daily & monthly rewards for Super Admin (Ultra), Executive Admin (Pro), Ultra, Pro, and Plus
+  const maybeClaimTierAndAdminRewards = useCallback(
+    async (profile: UserProfile): Promise<UserProfile> => {
+      if (!isOnline || !auth.currentUser || auth.currentUser.uid !== profile.uid) return profile;
       const today = new Date().toISOString().slice(0, 10);
       const claimKey = `${profile.uid}:${today}`;
-      if (profile.lastAdminBonusDate === today || claimedAdminDateRef.current === claimKey) {
+      if (claimedRewardKeyRef.current === claimKey) {
         return profile;
       }
-      claimedAdminDateRef.current = claimKey;
+      claimedRewardKeyRef.current = claimKey;
       try {
-        const result = await claimDailyAdminBonusFirestore(profile.uid, today, profile.coins);
+        const res = await claimTierAndAdminRewardsFirestore(profile.uid, today, profile);
         const updated: UserProfile = {
           ...profile,
-          coins: result.coins,
-          lastAdminBonusDate: today,
+          coins: res.coins,
+          gems: res.gems,
+          frostCoins: res.frostCoins,
+          tier: res.tier,
+          isPro: res.isPro,
+          unlockedThemes: res.unlockedThemes,
+          unlockedBackgrounds: res.unlockedBackgrounds,
+          unlockedRunners: res.unlockedRunners,
+          lastDailyTierDate: res.lastDailyTierDate,
+          lastMonthlyFrostDate: res.lastMonthlyFrostDate,
         };
-        if (result.awarded) {
+        if (res.notice) {
+          setAdminDailyClaimNotice(res.notice);
           logFirestoreActivity(updated, {
-            actionType: 'admin',
-            detail: 'Claimed daily admin coin refresh (+1,000 Coins)',
-            coinsDelta: 1000,
-            gemsDelta: 0,
+            actionType: getVerifiedAdminRole(profile.email, auth.currentUser?.emailVerified)
+              ? 'admin'
+              : 'daily',
+            detail: res.notice.slice(0, 180),
+            coinsDelta: Math.min(10000, res.coinsAdded),
+            gemsDelta: Math.min(1000, res.gemsAdded),
           });
-          setAdminDailyClaimNotice(
-            'Daily Admin Stipend: +1,000 Coins added to your balance for today!',
-          );
         }
         return updated;
       } catch {
@@ -294,32 +375,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [isOnline],
   );
 
-  // Listen for Firebase Google auth state
+  // Listen for Firebase auth state (Google + Firebase Email accounts on Netlify)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser && isOnline) {
         try {
+          const isGoogleProvider = fbUser.providerData.some((p) => p.providerId === 'google.com');
           let loaded = await loadOrCreateGoogleProfile(
             fbUser.uid,
             fbUser.displayName || fbUser.email?.split('@')[0] || 'Player',
             fbUser.email,
             user.authProvider === 'guest' && user.gamesPlayed > 0 ? user : null,
             fbUser.photoURL,
+            isGoogleProvider ? 'google' : 'backend',
           );
-          loaded = await maybeClaimDailyAdminBonus(loaded, fbUser.emailVerified);
+          loaded = await maybeClaimTierAndAdminRewards(loaded);
           setUser(loaded);
           setBackendToken(null);
           if (loggedSessionUidRef.current !== fbUser.uid) {
             loggedSessionUidRef.current = fbUser.uid;
             logFirestoreActivity(loaded, {
               actionType: 'login',
-              detail: 'Signed in with Google',
+              detail: isGoogleProvider ? 'Signed in with Google' : 'Signed in with Email (Cloud)',
               coinsDelta: 0,
               gemsDelta: 0,
             });
           }
         } catch (err) {
-          console.error('Failed to load Google profile:', err);
+          console.error('Failed to load cloud profile:', err);
         }
       }
       setAuthReady(true);
@@ -328,11 +411,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline]);
 
-  // Load daily challenges from backend (falls back seamlessly offline)
   useEffect(() => {
     if (!isOnline) return;
     fetch('/api/daily')
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        const ct = res.headers.get('content-type') || '';
+        return res.ok && ct.includes('application/json') ? res.json() : null;
+      })
       .then((data) => {
         if (data && Array.isArray(data.challenges)) {
           setDailyChallenges(data.challenges);
@@ -345,8 +430,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!isOnline) return;
     try {
       const merged = new Map<string, LeaderboardEntry>();
-      const res = await fetch('/api/leaderboard');
-      if (res.ok) {
+      const res = await fetch('/api/leaderboard').catch(() => null);
+      if (res && res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
         const data = (await res.json()) as { entries?: LeaderboardEntry[] };
         for (const e of data.entries || []) {
           merged.set(e.uid, e);
@@ -359,7 +444,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             merged.set(e.uid, e);
           }
         } catch {
-          // Ignore if Firestore rules reject unverified
+          // Ignore if Firestore rules reject
         }
       }
       if (user.xp > 0 && !user.accountStopped && !merged.has(user.uid)) {
@@ -370,7 +455,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           xp: user.xp,
           coins: user.coins,
           gems: user.gems,
+          frostCoins: user.frostCoins,
           gamesWon: user.gamesWon,
+          tier: user.tier,
           isPro: user.isPro,
         });
       }
@@ -383,10 +470,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     user.accountStopped,
     user.coins,
     user.displayName,
+    user.frostCoins,
     user.gamesWon,
     user.gems,
     user.isPro,
     user.profilePicture,
+    user.tier,
     user.uid,
     user.xp,
   ]);
@@ -416,27 +505,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ displayName, email, password }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setAuthError(data.error || 'Could not create account.');
-          return false;
+        }).catch(() => null);
+
+        const isJson = res && (res.headers.get('content-type') || '').includes('application/json');
+        if (res && isJson) {
+          const data = await res.json();
+          if (!res.ok) {
+            setAuthError(data.error || 'Could not create account.');
+            return false;
+          }
+          if (auth.currentUser) {
+            await signOut(auth).catch(() => {});
+          }
+          setBackendToken(data.token);
+          setUser(data.user);
+          if (data.dailyNotice) setAdminDailyClaimNotice(data.dailyNotice);
+          setActiveTab('home');
+          return true;
         }
-        if (auth.currentUser) {
-          await signOut(auth).catch(() => {});
-        }
-        setBackendToken(data.token);
-        setUser(data.user);
+
+        // Static host (e.g., Netlify) fallback: direct Firebase Email/Password Auth
+        let loaded = await firebaseSignUpWithEmail(displayName, email, password);
+        loaded = await maybeClaimTierAndAdminRewards(loaded);
+        setBackendToken(null);
+        setUser(loaded);
         setActiveTab('home');
         return true;
-      } catch {
-        setAuthError('Network error while creating account.');
+      } catch (err) {
+        setAuthError(formatFirebaseAuthError(err));
         return false;
       } finally {
         setAuthBusy(false);
       }
     },
-    [isOnline],
+    [isOnline, maybeClaimTierAndAdminRewards],
   );
 
   const logInWithBackend = useCallback(
@@ -452,27 +554,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setAuthError(data.error || 'Invalid email or password.');
-          return false;
+        }).catch(() => null);
+
+        const isJson = res && (res.headers.get('content-type') || '').includes('application/json');
+        if (res && isJson) {
+          const data = await res.json();
+          if (!res.ok) {
+            setAuthError(data.error || 'Invalid email or password.');
+            return false;
+          }
+          if (auth.currentUser) {
+            await signOut(auth).catch(() => {});
+          }
+          setBackendToken(data.token);
+          setUser(data.user);
+          if (data.dailyNotice) setAdminDailyClaimNotice(data.dailyNotice);
+          setActiveTab('home');
+          return true;
         }
-        if (auth.currentUser) {
-          await signOut(auth).catch(() => {});
-        }
-        setBackendToken(data.token);
-        setUser(data.user);
+
+        // Static host (e.g., Netlify) fallback: direct Firebase Email/Password Auth
+        let loaded = await firebaseLogInWithEmail(email, password);
+        loaded = await maybeClaimTierAndAdminRewards(loaded);
+        setBackendToken(null);
+        setUser(loaded);
         setActiveTab('home');
         return true;
-      } catch {
-        setAuthError('Network error while signing in.');
+      } catch (err) {
+        setAuthError(formatFirebaseAuthError(err));
         return false;
       } finally {
         setAuthBusy(false);
       }
     },
-    [isOnline],
+    [isOnline, maybeClaimTierAndAdminRewards],
   );
 
   const logInWithGoogle = useCallback(async (): Promise<boolean> => {
@@ -488,10 +603,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         cred.user.uid,
         cred.user.displayName || cred.user.email?.split('@')[0] || 'Player',
         cred.user.email,
-        user.authProvider !== 'google' && user.gamesPlayed > 0 ? user : null,
+        user.authProvider === 'guest' && user.gamesPlayed > 0 ? user : null,
         cred.user.photoURL,
+        'google',
       );
-      loaded = await maybeClaimDailyAdminBonus(loaded, cred.user.emailVerified);
+      loaded = await maybeClaimTierAndAdminRewards(loaded);
       setBackendToken(null);
       setUser(loaded);
       loggedSessionUidRef.current = cred.user.uid;
@@ -504,24 +620,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setActiveTab('home');
       return true;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google sign-in was cancelled.';
-      setAuthError(msg.includes('popup-closed') ? 'Google sign-in popup was closed.' : msg);
+      const raw = err instanceof Error ? err.message : String(err);
+      if (raw.includes('auth/popup-blocked') || raw.includes('auth/operation-not-supported-in-this-environment')) {
+        await signInWithRedirect(auth, googleProvider);
+        return true;
+      }
+      setAuthError(formatFirebaseAuthError(err));
       return false;
     } finally {
       setAuthBusy(false);
     }
-  }, [isOnline, maybeClaimDailyAdminBonus, user]);
+  }, [isOnline, maybeClaimTierAndAdminRewards, user]);
 
   const logOut = useCallback(async () => {
     if (auth.currentUser && isOnline) {
       await signOut(auth).catch(() => {});
     }
     loggedSessionUidRef.current = null;
-    claimedAdminDateRef.current = null;
+    claimedRewardKeyRef.current = null;
     setBackendToken(null);
     setUser(DEFAULT_GUEST);
     setActiveTab('home');
   }, [isOnline]);
+
+  const isFirebaseBackedUser =
+    auth.currentUser !== null && auth.currentUser.uid === user.uid && !backendToken;
 
   const updateDisplayName = useCallback(
     async (name: string) => {
@@ -530,7 +653,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUser((prev) => ({ ...prev, displayName: clean }));
 
       if (!isOnline) return;
-      if (user.authProvider === 'google' && auth.currentUser && auth.currentUser.uid === user.uid) {
+      if (isFirebaseBackedUser) {
         await updateGoogleCustomization(user.uid, {
           displayName: clean,
           activeTheme: user.activeTheme,
@@ -547,14 +670,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             Authorization: `Bearer ${backendToken}`,
           },
           body: JSON.stringify({ displayName: clean }),
-        });
-        if (res.ok) {
+        }).catch(() => null);
+        if (res && res.ok) {
           const data = await res.json();
           setUser(data.user);
         }
       }
     },
-    [backendToken, isOnline, user],
+    [backendToken, isFirebaseBackedUser, isOnline, user],
   );
 
   const updateProfilePicture = useCallback(
@@ -570,7 +693,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUser(nextUser);
 
       if (!isOnline) return { ok: true };
-      if (user.authProvider === 'google' && auth.currentUser && auth.currentUser.uid === user.uid) {
+      if (isFirebaseBackedUser) {
         await updateGoogleCustomization(user.uid, {
           profilePicture: safePic,
           activeTheme: user.activeTheme,
@@ -588,8 +711,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             Authorization: `Bearer ${backendToken}`,
           },
           body: JSON.stringify({ profilePicture: safePic }),
-        });
-        if (res.ok) {
+        }).catch(() => null);
+        if (res && res.ok) {
           const data = await res.json();
           setUser(data.user);
           refreshLeaderboard();
@@ -597,7 +720,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return { ok: true };
     },
-    [backendToken, isOnline, refreshLeaderboard, user],
+    [backendToken, isFirebaseBackedUser, isOnline, refreshLeaderboard, user],
   );
 
   const uploadAvatarDataUrl = useCallback(
@@ -609,7 +732,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'Account is currently stopped.' };
       }
       let token: string | null = backendToken;
-      if (user.authProvider === 'google' && auth.currentUser) {
+      if (auth.currentUser) {
         token = await auth.currentUser.getIdToken();
       }
       if (!token) {
@@ -627,16 +750,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           },
           body: JSON.stringify({ dataUrl }),
         });
-        const data = await res.json().catch(() => ({}));
+        const isJson = (res.headers.get('content-type') || '').includes('application/json');
+        const data = isJson ? await res.json().catch(() => ({})) : {};
         if (!res.ok || !data.url) {
-          return { ok: false, error: data.error || 'Failed to upload image.' };
+          return {
+            ok: false,
+            error:
+              data.error ||
+              'Custom photo uploads require the Express server; please pick one of the preset avatars instead!',
+          };
         }
         return await updateProfilePicture(data.url);
       } catch {
         return { ok: false, error: 'Network error while uploading image.' };
       }
     },
-    [backendToken, isOnline, updateProfilePicture, user.accountStopped, user.authProvider],
+    [backendToken, isOnline, updateProfilePicture, user.accountStopped],
   );
 
   const toggleColorMode = useCallback(
@@ -645,7 +774,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const nextMode: ColorMode = mode || (user.colorMode === 'light' ? 'dark' : 'light');
       setUser((prev) => ({ ...prev, colorMode: nextMode }));
       if (!isOnline) return;
-      if (user.authProvider === 'google' && auth.currentUser && auth.currentUser.uid === user.uid) {
+      if (isFirebaseBackedUser) {
         await updateGoogleCustomization(user.uid, {
           activeTheme: user.activeTheme,
           colorMode: nextMode,
@@ -663,11 +792,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => {});
       }
     },
-    [backendToken, isOnline, user.accountStopped, user.activeBackground, user.activeRunner, user.activeTheme, user.authProvider, user.colorMode, user.uid],
+    [backendToken, isFirebaseBackedUser, isOnline, user.accountStopped, user.activeBackground, user.activeRunner, user.activeTheme, user.authProvider, user.colorMode, user.uid],
   );
 
   const selectOrUnlockTheme = useCallback(
-    async (themeId: ThemeId, currency: 'coins' | 'gems' = 'coins') => {
+    async (themeId: ThemeId, currency: PurchaseCurrency = 'coins') => {
       if (user.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
       const themeObj = THEME_OPTIONS.find((t) => t.id === themeId);
       if (!themeObj) return { ok: false, error: 'Theme not found.' };
@@ -680,7 +809,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           unlockedThemes: isSuperAdmin ? ALL_THEME_IDS : prev.unlockedThemes,
         }));
         if (!isOnline) return { ok: true };
-        if (user.authProvider === 'google' && auth.currentUser && auth.currentUser.uid === user.uid) {
+        if (isFirebaseBackedUser) {
           await updateGoogleCustomization(user.uid, {
             activeTheme: themeId,
             colorMode: user.colorMode,
@@ -695,11 +824,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               Authorization: `Bearer ${backendToken}`,
             },
             body: JSON.stringify({ activeTheme: themeId }),
-          });
+          }).catch(() => {});
         }
         return { ok: true };
       }
 
+      if (currency === 'frostCoins' && user.frostCoins < themeObj.priceFrostCoins) {
+        return { ok: false, error: `Need ${themeObj.priceFrostCoins} Frost Coins to unlock.` };
+      }
       if (currency === 'gems' && user.gems < themeObj.priceGems) {
         return { ok: false, error: `Need ${themeObj.priceGems} gems to unlock.` };
       }
@@ -709,21 +841,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const nextCoins = currency === 'coins' ? user.coins - themeObj.priceCoins : user.coins;
       const nextGems = currency === 'gems' ? user.gems - themeObj.priceGems : user.gems;
+      const nextFrost =
+        currency === 'frostCoins' ? user.frostCoins - themeObj.priceFrostCoins : user.frostCoins;
       const nextUnlocked = [...user.unlockedThemes, themeId];
 
       setUser((prev) => ({
         ...prev,
         coins: nextCoins,
         gems: nextGems,
+        frostCoins: nextFrost,
         unlockedThemes: nextUnlocked,
         activeTheme: themeId,
       }));
 
       if (!isOnline) return { ok: true };
-      if (user.authProvider === 'google' && auth.currentUser && auth.currentUser.uid === user.uid) {
+      if (isFirebaseBackedUser) {
         await updateGoogleUnlock(user.uid, {
           coins: nextCoins,
           gems: nextGems,
+          frostCoins: nextFrost,
           unlockedThemes: nextUnlocked,
           unlockedBackgrounds: user.unlockedBackgrounds,
           unlockedRunners: user.unlockedRunners,
@@ -745,19 +881,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             Authorization: `Bearer ${backendToken}`,
           },
           body: JSON.stringify({ itemType: 'theme', itemId: themeId, currency }),
-        });
-        if (res.ok) {
+        }).catch(() => null);
+        if (res && res.ok) {
           const data = await res.json();
           setUser(data.user);
         }
       }
       return { ok: true };
     },
-    [backendToken, isOnline, isSuperAdmin, user],
+    [backendToken, isFirebaseBackedUser, isOnline, isSuperAdmin, user],
   );
 
   const selectOrUnlockBackground = useCallback(
-    async (bgId: BackgroundId, currency: 'coins' | 'gems' = 'coins') => {
+    async (bgId: BackgroundId, currency: PurchaseCurrency = 'coins') => {
       if (user.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
       const bgObj = BACKGROUND_OPTIONS.find((b) => b.id === bgId);
       if (!bgObj) return { ok: false, error: 'Background not found.' };
@@ -770,7 +906,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           unlockedBackgrounds: isSuperAdmin ? ALL_BACKGROUND_IDS : prev.unlockedBackgrounds,
         }));
         if (!isOnline) return { ok: true };
-        if (user.authProvider === 'google' && auth.currentUser && auth.currentUser.uid === user.uid) {
+        if (isFirebaseBackedUser) {
           await updateGoogleCustomization(user.uid, {
             activeTheme: user.activeTheme,
             colorMode: user.colorMode,
@@ -785,11 +921,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               Authorization: `Bearer ${backendToken}`,
             },
             body: JSON.stringify({ activeBackground: bgId }),
-          });
+          }).catch(() => {});
         }
         return { ok: true };
       }
 
+      if (currency === 'frostCoins' && user.frostCoins < bgObj.priceFrostCoins) {
+        return { ok: false, error: `Need ${bgObj.priceFrostCoins} Frost Coins to unlock.` };
+      }
       if (currency === 'gems' && user.gems < bgObj.priceGems) {
         return { ok: false, error: `Need ${bgObj.priceGems} gems to unlock.` };
       }
@@ -799,21 +938,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const nextCoins = currency === 'coins' ? user.coins - bgObj.priceCoins : user.coins;
       const nextGems = currency === 'gems' ? user.gems - bgObj.priceGems : user.gems;
+      const nextFrost =
+        currency === 'frostCoins' ? user.frostCoins - bgObj.priceFrostCoins : user.frostCoins;
       const nextUnlocked = [...user.unlockedBackgrounds, bgId];
 
       setUser((prev) => ({
         ...prev,
         coins: nextCoins,
         gems: nextGems,
+        frostCoins: nextFrost,
         unlockedBackgrounds: nextUnlocked,
         activeBackground: bgId,
       }));
 
       if (!isOnline) return { ok: true };
-      if (user.authProvider === 'google' && auth.currentUser && auth.currentUser.uid === user.uid) {
+      if (isFirebaseBackedUser) {
         await updateGoogleUnlock(user.uid, {
           coins: nextCoins,
           gems: nextGems,
+          frostCoins: nextFrost,
           unlockedThemes: user.unlockedThemes,
           unlockedBackgrounds: nextUnlocked,
           unlockedRunners: user.unlockedRunners,
@@ -835,19 +978,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             Authorization: `Bearer ${backendToken}`,
           },
           body: JSON.stringify({ itemType: 'background', itemId: bgId, currency }),
-        });
-        if (res.ok) {
+        }).catch(() => null);
+        if (res && res.ok) {
           const data = await res.json();
           setUser(data.user);
         }
       }
       return { ok: true };
     },
-    [backendToken, isOnline, isSuperAdmin, user],
+    [backendToken, isFirebaseBackedUser, isOnline, isSuperAdmin, user],
   );
 
   const selectOrUnlockRunner = useCallback(
-    async (runnerId: RunnerId, currency: 'coins' | 'gems' = 'coins') => {
+    async (runnerId: RunnerId, currency: PurchaseCurrency = 'coins') => {
       if (user.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
       const runnerObj = RUNNER_CHARACTERS.find((r) => r.id === runnerId);
       if (!runnerObj) return { ok: false, error: 'Character not found.' };
@@ -861,7 +1004,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           unlockedRunners: isSuperAdmin ? ALL_RUNNER_IDS : owned,
         }));
         if (!isOnline) return { ok: true };
-        if (user.authProvider === 'google' && auth.currentUser && auth.currentUser.uid === user.uid) {
+        if (isFirebaseBackedUser) {
           await updateGoogleCustomization(user.uid, {
             activeTheme: user.activeTheme,
             colorMode: user.colorMode,
@@ -876,11 +1019,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               Authorization: `Bearer ${backendToken}`,
             },
             body: JSON.stringify({ activeRunner: runnerId }),
-          });
+          }).catch(() => {});
         }
         return { ok: true };
       }
 
+      if (currency === 'frostCoins' && user.frostCoins < runnerObj.priceFrostCoins) {
+        return {
+          ok: false,
+          error: `Need ${runnerObj.priceFrostCoins} Frost Coins to unlock ${runnerObj.name}.`,
+        };
+      }
       if (currency === 'gems' && user.gems < runnerObj.priceGems) {
         return { ok: false, error: `Need ${runnerObj.priceGems} gems to unlock ${runnerObj.name}.` };
       }
@@ -890,21 +1039,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const nextCoins = currency === 'coins' ? user.coins - runnerObj.priceCoins : user.coins;
       const nextGems = currency === 'gems' ? user.gems - runnerObj.priceGems : user.gems;
+      const nextFrost =
+        currency === 'frostCoins' ? user.frostCoins - runnerObj.priceFrostCoins : user.frostCoins;
       const nextUnlocked = Array.from(new Set<RunnerId>([...owned, runnerId]));
 
       setUser((prev) => ({
         ...prev,
         coins: nextCoins,
         gems: nextGems,
+        frostCoins: nextFrost,
         unlockedRunners: nextUnlocked,
         activeRunner: runnerId,
       }));
 
       if (!isOnline) return { ok: true };
-      if (user.authProvider === 'google' && auth.currentUser && auth.currentUser.uid === user.uid) {
+      if (isFirebaseBackedUser) {
         await updateGoogleUnlock(user.uid, {
           coins: nextCoins,
           gems: nextGems,
+          frostCoins: nextFrost,
           unlockedThemes: user.unlockedThemes,
           unlockedBackgrounds: user.unlockedBackgrounds,
           unlockedRunners: nextUnlocked,
@@ -926,15 +1079,73 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             Authorization: `Bearer ${backendToken}`,
           },
           body: JSON.stringify({ itemType: 'runner', itemId: runnerId, currency }),
-        });
-        if (res.ok) {
+        }).catch(() => null);
+        if (res && res.ok) {
           const data = await res.json();
           setUser(data.user);
         }
       }
       return { ok: true };
     },
-    [backendToken, isOnline, isSuperAdmin, user],
+    [backendToken, isFirebaseBackedUser, isOnline, isSuperAdmin, user],
+  );
+
+  const adminSetUserTier = useCallback(
+    async (
+      provider: 'google' | 'backend',
+      uid: string,
+      nextTier: SubscriptionTier,
+      proCoinsClaimed = false,
+    ): Promise<{ ok: boolean; error?: string; coinsAdded?: number }> => {
+      if (!isOnline) {
+        return { ok: false, error: 'You are offline. Reconnect to manage accounts.' };
+      }
+      if (!isSuperAdmin || !auth.currentUser) {
+        return { ok: false, error: 'Only the Super Admin can assign Plus, Pro, or Ultra tiers.' };
+      }
+      try {
+        if (provider === 'google') {
+          const res = await setGoogleUserTierStatus(uid, nextTier);
+          const coinsAdded = res.coinsAdded;
+          await logFirestoreActivity(user, {
+            actionType: 'admin',
+            detail: `Assigned ${nextTier.toUpperCase()} tier to Google account ${uid.slice(0, 8)}${coinsAdded ? ' (+10,000 Coins)' : ''}`,
+            coinsDelta: 0,
+            gemsDelta: 0,
+          });
+          if (uid === user.uid) {
+            setUser((prev) => ({
+              ...prev,
+              tier: res.tier,
+              isPro: res.isPro,
+              proCoinsClaimed: res.proCoinsClaimed,
+              coins: res.coins,
+              unlockedThemes: res.unlockedThemes,
+            }));
+          }
+          return { ok: true, coinsAdded };
+        }
+        const idToken = await auth.currentUser.getIdToken();
+        const resp = await fetch(`/api/admin/users/${encodeURIComponent(uid)}/tier`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ tier: nextTier }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          return { ok: false, error: data.error || 'Failed to update account tier.' };
+        }
+        const coinsAdded = (nextTier === 'pro' || nextTier === 'ultra') && !proCoinsClaimed ? 10000 : 0;
+        refreshLeaderboard();
+        return { ok: true, coinsAdded };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to update tier.' };
+      }
+    },
+    [isOnline, isSuperAdmin, refreshLeaderboard, user],
   );
 
   const adminSetUserPro = useCallback(
@@ -942,56 +1153,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       provider: 'google' | 'backend',
       uid: string,
       nextIsPro: boolean,
-      currentCoins = 0,
+      _currentCoins = 0,
       proCoinsClaimed = false,
-    ): Promise<{ ok: boolean; error?: string; coinsAdded?: number }> => {
-      if (!isOnline) {
-        return { ok: false, error: 'You are offline. Reconnect to manage accounts.' };
-      }
-      if (!isSuperAdmin || !auth.currentUser) {
-        return { ok: false, error: 'Only the Super Admin can assign Pro status.' };
-      }
-      try {
-        if (provider === 'google') {
-          const res = await setGoogleUserProStatus(uid, nextIsPro, currentCoins, proCoinsClaimed);
-          const coinsAdded = res.coinsAdded;
-          await logFirestoreActivity(user, {
-            actionType: 'admin',
-            detail: `${nextIsPro ? 'Granted Pro status' : 'Updated Pro status'} for Google account ${uid.slice(0, 8)}${coinsAdded ? ' (+10,000 Coins)' : ''}`,
-            coinsDelta: 0,
-            gemsDelta: 0,
-          });
-          if (uid === user.uid) {
-            setUser((prev) => ({
-              ...prev,
-              isPro: res.isPro,
-              proCoinsClaimed: res.proCoinsClaimed,
-              coins: res.coins,
-            }));
-          }
-          return { ok: true, coinsAdded };
-        }
-        const idToken = await auth.currentUser.getIdToken();
-        const resp = await fetch(`/api/admin/users/${encodeURIComponent(uid)}/pro`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({ isPro: nextIsPro }),
-        });
-        const data = await resp.json().catch(() => ({}));
-        if (!resp.ok) {
-          return { ok: false, error: data.error || 'Failed to update Pro status.' };
-        }
-        const coinsAdded = nextIsPro && !proCoinsClaimed ? 10000 : 0;
-        refreshLeaderboard();
-        return { ok: true, coinsAdded };
-      } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : 'Failed to update Pro status.' };
-      }
+    ) => {
+      return adminSetUserTier(provider, uid, nextIsPro ? 'pro' : 'free', proCoinsClaimed);
     },
-    [isOnline, isSuperAdmin, refreshLeaderboard, user],
+    [adminSetUserTier],
   );
 
   const adminSetUserStopped = useCallback(
@@ -1103,7 +1270,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUser(updatedProfile);
 
       if (!isOnline) return;
-      if (user.authProvider === 'google' && auth.currentUser && auth.currentUser.uid === user.uid) {
+      if (isFirebaseBackedUser) {
         await recordGoogleProgress(
           updatedProfile,
           params.gameType,
@@ -1134,8 +1301,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [backendToken, isOnline, refreshLeaderboard, user],
+    [backendToken, isFirebaseBackedUser, isOnline, refreshLeaderboard, user],
   );
+
+  // Also ensure PLUS_DEFAULT_THEMES imported cleanly for type safety if needed
+  void PLUS_DEFAULT_THEMES;
 
   return (
     <AppContext.Provider
@@ -1143,6 +1313,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         user,
         isOnline,
         hasPro4KVisuals,
+        visualResolutionTier,
         isAdmin,
         isSuperAdmin,
         isExecutiveAdmin,
@@ -1172,6 +1343,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         selectOrUnlockTheme,
         selectOrUnlockBackground,
         selectOrUnlockRunner,
+        adminSetUserTier,
         adminSetUserPro,
         adminSetUserStopped,
         spendCoinsForHint,

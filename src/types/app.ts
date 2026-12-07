@@ -1,5 +1,7 @@
 export type ColorMode = 'dark' | 'light';
 
+export type SubscriptionTier = 'free' | 'plus' | 'pro' | 'ultra';
+
 export type ThemeId =
   | 'purple-gold'
   | 'frost'
@@ -11,7 +13,37 @@ export type ThemeId =
   | 'cyber-cherry'
   | 'sahara-dusk'
   | 'lavender-cloud'
-  | 'midnight-carbon';
+  | 'midnight-carbon'
+  | 'arctic-mint'
+  | 'royal-sapphire'
+  | 'crimson-velvet'
+  | 'solar-eclipse'
+  | 'matcha-zen'
+  | 'cobalt-volt'
+  | 'rose-quartz'
+  | 'volcanic-ash'
+  | 'northern-violet'
+  | 'golden-ivory'
+  | 'deep-amethyst'
+  | 'coral-lagoon'
+  | 'nordic-slate'
+  | 'synthwave-dusk'
+  | 'forest-moss'
+  | 'honeycomb-gold'
+  | 'cherry-blossom'
+  | 'starlight-indigo'
+  | 'bronze-steampunk'
+  | 'glacier-cyan'
+  | 'plum-berry'
+  | 'turquoise-mirage'
+  | 'obsidian-ruby'
+  | 'mocha-cream'
+  | 'citrine-splash'
+  | 'plasma-teal'
+  | 'peony-blush'
+  | 'copper-canyon'
+  | 'titanium-mist'
+  | 'nebula-ultraviolet';
 
 export type BackgroundId =
   | 'purple-gold-geo'
@@ -79,6 +111,7 @@ export interface UserProfile {
   profilePicture?: string;
   coins: number;
   gems: number;
+  frostCoins: number;
   xp: number;
   streakDays: number;
   lastDailyDate?: string;
@@ -93,10 +126,13 @@ export interface UserProfile {
   unlockedThemes: ThemeId[];
   unlockedBackgrounds: BackgroundId[];
   unlockedRunners: RunnerId[];
+  tier: SubscriptionTier;
   isPro?: boolean;
   proCoinsClaimed?: boolean;
   accountStopped?: boolean;
   lastAdminBonusDate?: string;
+  lastDailyTierDate?: string;
+  lastMonthlyFrostDate?: string;
   authProvider: 'google' | 'backend' | 'guest';
 }
 
@@ -117,7 +153,9 @@ export interface LeaderboardEntry {
   xp: number;
   coins: number;
   gems: number;
+  frostCoins?: number;
   gamesWon: number;
+  tier?: SubscriptionTier;
   isPro?: boolean;
 }
 
@@ -142,12 +180,14 @@ export interface AdminAccountSummary {
   provider: 'google' | 'backend';
   coins: number;
   gems: number;
+  frostCoins: number;
   xp: number;
   gamesPlayed: number;
   gamesWon: number;
   streakDays: number;
   activeTheme: ThemeId;
   activeBackground: BackgroundId;
+  tier: SubscriptionTier;
   isPro?: boolean;
   proCoinsClaimed?: boolean;
   accountStopped?: boolean;

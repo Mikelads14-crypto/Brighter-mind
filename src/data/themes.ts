@@ -1,12 +1,16 @@
-import type { BackgroundId, RunnerId, ThemeId } from '../types/app';
+import type { BackgroundId, RunnerId, SubscriptionTier, ThemeId } from '../types/app';
+
+export type ThemeCategory = 'Frost & Winter' | 'Space & Neon' | 'Nature & Earth' | 'Royal & Classic';
 
 export interface ThemeOption {
   id: ThemeId;
   name: string;
   subtitle: string;
+  category: ThemeCategory;
   swatches: [string, string, string];
   priceCoins: number;
   priceGems: number;
+  priceFrostCoins: number;
   isLightDefault?: boolean;
 }
 
@@ -19,8 +23,21 @@ export interface BackgroundOption {
   fallbackGradient: string;
   priceCoins: number;
   priceGems: number;
+  priceFrostCoins: number;
   hasSnowEffect?: boolean;
 }
+
+export type RunnerPowerId =
+  | 'volt-surge'
+  | 'cryo-aegis'
+  | 'phantom-phase'
+  | 'gift-magnet'
+  | 'tidal-triple-jump'
+  | 'chrono-glitch'
+  | 'blade-cleave'
+  | 'shadow-blink'
+  | 'zero-g-thrusters'
+  | 'solar-rebirth';
 
 export interface RunnerCharacterOption {
   id: RunnerId;
@@ -31,10 +48,92 @@ export interface RunnerCharacterOption {
   trimColor: string;
   visorColor: string;
   trailColor: string;
-  accessory: 'headband' | 'crown' | 'pumpkin' | 'santa' | 'ears' | 'samurai' | 'helmet' | 'goggles' | 'ninja' | 'wings';
+  accessory:
+    | 'headband'
+    | 'crown'
+    | 'pumpkin'
+    | 'santa'
+    | 'ears'
+    | 'samurai'
+    | 'helmet'
+    | 'goggles'
+    | 'ninja'
+    | 'wings';
+  powerId: RunnerPowerId;
+  powerName: string;
+  powerDescription: string;
+  powerDurationSec: number;
+  powerCooldownSec: number;
   priceCoins: number;
   priceGems: number;
+  priceFrostCoins: number;
 }
+
+export interface TierMetaInfo {
+  id: SubscriptionTier;
+  label: string;
+  backdropLabel: string;
+  dailyCoins: number;
+  dailyGems: number;
+  dailyFrostCoins: number;
+  monthlyFrostCoins: number;
+  themesIncluded: number;
+  summary: string;
+}
+
+export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
+  free: {
+    id: 'free',
+    label: 'Standard',
+    backdropLabel: 'HD',
+    dailyCoins: 0,
+    dailyGems: 0,
+    dailyFrostCoins: 0,
+    monthlyFrostCoins: 0,
+    themesIncluded: 1,
+    summary: 'Starter profile · Unlock items with Coins, Gems, or Frost Coins',
+  },
+  plus: {
+    id: 'plus',
+    label: 'Plus 1K',
+    backdropLabel: '1K',
+    dailyCoins: 500,
+    dailyGems: 50,
+    dailyFrostCoins: 0,
+    monthlyFrostCoins: 2,
+    themesIncluded: 4,
+    summary: '4 Themes · 1K Backgrounds · +500 Coins & +50 Gems daily · +2 Frost Coins monthly',
+  },
+  pro: {
+    id: 'pro',
+    label: 'Pro 4K',
+    backdropLabel: '4K',
+    dailyCoins: 0,
+    dailyGems: 0,
+    dailyFrostCoins: 25,
+    monthlyFrostCoins: 0,
+    themesIncluded: 1,
+    summary: '4K Backgrounds · +10,000 Coin Pro Welcome · +25 Frost Coins daily',
+  },
+  ultra: {
+    id: 'ultra',
+    label: 'Ultra 5K',
+    backdropLabel: '5K',
+    dailyCoins: 0,
+    dailyGems: 0,
+    dailyFrostCoins: 50,
+    monthlyFrostCoins: 0,
+    themesIncluded: 4,
+    summary: '5K Ultra Backgrounds · +10,000 Coin Welcome · +50 Frost Coins daily',
+  },
+};
+
+export const PLUS_DEFAULT_THEMES: ThemeId[] = [
+  'purple-gold',
+  'frost',
+  'ocean-blue',
+  'emerald-aurora',
+];
 
 export const HERO_ARTWORK_PATH = '/src/assets/images/hero_puzzle_arena_1796563701646.jpg';
 
@@ -43,91 +142,420 @@ export const THEME_OPTIONS: ThemeOption[] = [
     id: 'purple-gold',
     name: 'Royal Purple & Yellow',
     subtitle: 'Signature BrightMind violet and sunlit gold',
+    category: 'Royal & Classic',
     swatches: ['#17092b', '#4f1d86', '#facc15'],
     priceCoins: 0,
     priceGems: 0,
+    priceFrostCoins: 0,
   },
   {
     id: 'frost',
     name: 'Frost: White & Blue',
     subtitle: 'Crisp snow white surfaces with glacial sapphire accents',
+    category: 'Frost & Winter',
     swatches: ['#f8fcff', '#bae6fd', '#0284c7'],
     priceCoins: 90,
     priceGems: 4,
+    priceFrostCoins: 2,
     isLightDefault: true,
   },
   {
     id: 'halloween',
     name: 'Halloween Midnight',
     subtitle: 'Obsidian dusk plum with jack-o’-lantern orange and witch violet',
+    category: 'Royal & Classic',
     swatches: ['#140b18', '#3b1548', '#f97316'],
     priceCoins: 120,
     priceGems: 5,
+    priceFrostCoins: 3,
   },
   {
     id: 'christmas',
     name: 'Christmas Green & Red',
     subtitle: 'Festive evergreen, holly red, and warm gold',
+    category: 'Frost & Winter',
     swatches: ['#082317', '#114029', '#ef4444'],
     priceCoins: 120,
     priceGems: 5,
+    priceFrostCoins: 3,
   },
   {
     id: 'ocean-blue',
     name: 'Ocean Blue',
     subtitle: 'Deep abyssal navy with luminous turquoise',
+    category: 'Nature & Earth',
     swatches: ['#05192d', '#0b3358', '#22d3ee'],
     priceCoins: 100,
     priceGems: 4,
+    priceFrostCoins: 2,
   },
   {
     id: 'sunset-amber',
     name: 'Sunset Gradient',
     subtitle: 'Warm dusk plum blended into amber glow',
+    category: 'Nature & Earth',
     swatches: ['#240d24', '#581c3e', '#fb923c'],
     priceCoins: 140,
     priceGems: 6,
+    priceFrostCoins: 3,
   },
   {
     id: 'emerald-aurora',
     name: 'Emerald Aurora',
     subtitle: 'Northern lights teal and deep midnight pine',
+    category: 'Frost & Winter',
     swatches: ['#071e1b', '#0d3b34', '#34d399'],
     priceCoins: 160,
     priceGems: 8,
+    priceFrostCoins: 4,
   },
   {
     id: 'cyber-cherry',
     name: 'Cyber Cherry Neon',
     subtitle: 'Electric crimson sakura over midnight indigo',
+    category: 'Space & Neon',
     swatches: ['#1c0918', '#6b1239', '#fb7185'],
     priceCoins: 150,
     priceGems: 6,
+    priceFrostCoins: 4,
   },
   {
     id: 'sahara-dusk',
     name: 'Sahara Sandstone',
     subtitle: 'Warm desert bronze, terracotta, and sunlit dune gold',
+    category: 'Nature & Earth',
     swatches: ['#23150b', '#6b3a17', '#fbbf24'],
     priceCoins: 130,
     priceGems: 5,
+    priceFrostCoins: 3,
   },
   {
     id: 'lavender-cloud',
     name: 'Lavender Daylight',
     subtitle: 'Soft sunlit lavender mist and indigo ink contrast',
+    category: 'Royal & Classic',
     swatches: ['#f5f3ff', '#ddd6fe', '#6d28d9'],
     priceCoins: 110,
     priceGems: 4,
+    priceFrostCoins: 2,
     isLightDefault: true,
   },
   {
     id: 'midnight-carbon',
     name: 'Midnight Carbon',
     subtitle: 'Stealth obsidian graphite with electric lime velocity',
+    category: 'Space & Neon',
     swatches: ['#090d14', '#1e293b', '#84cc16'],
     priceCoins: 170,
     priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  // 30 Additional Themes
+  {
+    id: 'arctic-mint',
+    name: 'Arctic Mint Frost',
+    subtitle: 'Glacial mint mist balanced with cool pine contrast',
+    category: 'Frost & Winter',
+    swatches: ['#ecfdf5', '#a7f3d0', '#059669'],
+    priceCoins: 130,
+    priceGems: 5,
+    priceFrostCoins: 3,
+    isLightDefault: true,
+  },
+  {
+    id: 'royal-sapphire',
+    name: 'Royal Sapphire',
+    subtitle: 'Crown navy indigo accented by gleaming sterling silver',
+    category: 'Royal & Classic',
+    swatches: ['#0b1636', '#1e3a8a', '#93c5fd'],
+    priceCoins: 160,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'crimson-velvet',
+    name: 'Crimson Velvet',
+    subtitle: 'Deep ruby theater velvet with champagne gold highlights',
+    category: 'Royal & Classic',
+    swatches: ['#21070d', '#6b1022', '#f43f5e'],
+    priceCoins: 180,
+    priceGems: 8,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'solar-eclipse',
+    name: 'Solar Eclipse',
+    subtitle: 'Umbral charcoal night ringed in fiery corona amber',
+    category: 'Space & Neon',
+    swatches: ['#100c08', '#332211', '#f59e0b'],
+    priceCoins: 190,
+    priceGems: 8,
+    priceFrostCoins: 5,
+  },
+  {
+    id: 'matcha-zen',
+    name: 'Matcha Zen Studio',
+    subtitle: 'Ceremonial green tea warmth over bamboo charcoal',
+    category: 'Nature & Earth',
+    swatches: ['#121d12', '#264026', '#a3e635'],
+    priceCoins: 145,
+    priceGems: 6,
+    priceFrostCoins: 3,
+  },
+  {
+    id: 'cobalt-volt',
+    name: 'Cobalt Volt',
+    subtitle: 'High-voltage cyan arcs across deep cobalt slate',
+    category: 'Space & Neon',
+    swatches: ['#09132e', '#172554', '#38bdf8'],
+    priceCoins: 175,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'rose-quartz',
+    name: 'Rose Quartz Light',
+    subtitle: 'Polished blush alabaster with deep wineberry ink',
+    category: 'Royal & Classic',
+    swatches: ['#fff1f2', '#fecdd3', '#be123c'],
+    priceCoins: 150,
+    priceGems: 6,
+    priceFrostCoins: 3,
+    isLightDefault: true,
+  },
+  {
+    id: 'volcanic-ash',
+    name: 'Volcanic Basalt',
+    subtitle: 'Cooled basalt stone lit by molten magma coral',
+    category: 'Nature & Earth',
+    swatches: ['#161111', '#362321', '#fb7185'],
+    priceCoins: 185,
+    priceGems: 8,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'northern-violet',
+    name: 'Northern Violet',
+    subtitle: 'Polar twilight plum and shimmering aurora lilac',
+    category: 'Frost & Winter',
+    swatches: ['#130b29', '#311b6b', '#c4b5fd'],
+    priceCoins: 165,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'golden-ivory',
+    name: 'Golden Ivory',
+    subtitle: 'Warm parchment cream paired with royal bronze gold',
+    category: 'Royal & Classic',
+    swatches: ['#fefce8', '#fef08a', '#a16207'],
+    priceCoins: 155,
+    priceGems: 6,
+    priceFrostCoins: 3,
+    isLightDefault: true,
+  },
+  {
+    id: 'deep-amethyst',
+    name: 'Deep Amethyst',
+    subtitle: 'Crystalline violet cavern and luminous orchid glow',
+    category: 'Royal & Classic',
+    swatches: ['#1b082b', '#4c147a', '#e879f9'],
+    priceCoins: 195,
+    priceGems: 8,
+    priceFrostCoins: 5,
+  },
+  {
+    id: 'coral-lagoon',
+    name: 'Coral Lagoon',
+    subtitle: 'Tropical reef teal paired with warm sunset coral',
+    category: 'Nature & Earth',
+    swatches: ['#072226', '#0e4852', '#fb923c'],
+    priceCoins: 170,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'nordic-slate',
+    name: 'Nordic Slate Ice',
+    subtitle: 'Scandinavian frost blue-grey and crisp glacier sky',
+    category: 'Frost & Winter',
+    swatches: ['#0f172a', '#334155', '#7dd3fc'],
+    priceCoins: 140,
+    priceGems: 6,
+    priceFrostCoins: 3,
+  },
+  {
+    id: 'synthwave-dusk',
+    name: 'Synthwave Horizon',
+    subtitle: 'Retro neon magenta and electric sunset cyan',
+    category: 'Space & Neon',
+    swatches: ['#19082b', '#581c87', '#ec4899'],
+    priceCoins: 210,
+    priceGems: 9,
+    priceFrostCoins: 5,
+  },
+  {
+    id: 'forest-moss',
+    name: 'Old Growth Moss',
+    subtitle: 'Redwood shadow green lit by spring fern lime',
+    category: 'Nature & Earth',
+    swatches: ['#0c1c12', '#1d4429', '#4ade80'],
+    priceCoins: 150,
+    priceGems: 6,
+    priceFrostCoins: 3,
+  },
+  {
+    id: 'honeycomb-gold',
+    name: 'Honeycomb Amber',
+    subtitle: 'Rich espresso mahogany infused with nectar gold',
+    category: 'Nature & Earth',
+    swatches: ['#1f1305', '#4f310d', '#facc15'],
+    priceCoins: 165,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'cherry-blossom',
+    name: 'Kyoto Sakura Breeze',
+    subtitle: 'Soft petal daylight with vermilion lacquer trim',
+    category: 'Nature & Earth',
+    swatches: ['#fdf2f8', '#fbcfe8', '#db2777'],
+    priceCoins: 180,
+    priceGems: 7,
+    priceFrostCoins: 4,
+    isLightDefault: true,
+  },
+  {
+    id: 'starlight-indigo',
+    name: 'Starlight Observatory',
+    subtitle: 'Deep astronomical indigo and warm pulsar gold',
+    category: 'Space & Neon',
+    swatches: ['#070b24', '#1b265c', '#fde047'],
+    priceCoins: 200,
+    priceGems: 9,
+    priceFrostCoins: 5,
+  },
+  {
+    id: 'bronze-steampunk',
+    name: 'Brass Clockwork',
+    subtitle: 'Aged copperplate and luminous amber gearwork',
+    category: 'Royal & Classic',
+    swatches: ['#1c120d', '#472c1e', '#fbbf24'],
+    priceCoins: 175,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'glacier-cyan',
+    name: 'Glacier Cryo Core',
+    subtitle: 'Ultra-crisp ice blue with frozen diamond highlights',
+    category: 'Frost & Winter',
+    swatches: ['#041f29', '#0a465c', '#67e8f9'],
+    priceCoins: 185,
+    priceGems: 8,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'plum-berry',
+    name: 'Plum Velour',
+    subtitle: 'Rich concord berry backdrop and bright raspberry accents',
+    category: 'Royal & Classic',
+    swatches: ['#1c0921', '#4a1554', '#f472b6'],
+    priceCoins: 160,
+    priceGems: 6,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'turquoise-mirage',
+    name: 'Turquoise Mirage',
+    subtitle: 'Oasis emerald-teal shimmering with bright seafoam',
+    category: 'Nature & Earth',
+    swatches: ['#062121', '#0f4c4c', '#2dd4bf'],
+    priceCoins: 155,
+    priceGems: 6,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'obsidian-ruby',
+    name: 'Obsidian Ruby',
+    subtitle: 'Matte onyx midnight cut by laser scarlet edges',
+    category: 'Space & Neon',
+    swatches: ['#12080a', '#380e16', '#ef4444'],
+    priceCoins: 215,
+    priceGems: 9,
+    priceFrostCoins: 5,
+  },
+  {
+    id: 'mocha-cream',
+    name: 'Mocha Espresso',
+    subtitle: 'Roasted cocoa dusk with warm caramel cream glow',
+    category: 'Nature & Earth',
+    swatches: ['#1a110b', '#3d281a', '#fdba74'],
+    priceCoins: 145,
+    priceGems: 6,
+    priceFrostCoins: 3,
+  },
+  {
+    id: 'citrine-splash',
+    name: 'Citrine Daylight',
+    subtitle: 'Crisp sunlit lemon cream balanced by slate teal ink',
+    category: 'Nature & Earth',
+    swatches: ['#fefce8', '#fef9c3', '#0f766e'],
+    priceCoins: 150,
+    priceGems: 6,
+    priceFrostCoins: 3,
+    isLightDefault: true,
+  },
+  {
+    id: 'plasma-teal',
+    name: 'Plasma Cyber Teal',
+    subtitle: 'Sub-zero neon turquoise over dark quantum slate',
+    category: 'Space & Neon',
+    swatches: ['#05181e', '#0c3b47', '#06b6d4'],
+    priceCoins: 205,
+    priceGems: 9,
+    priceFrostCoins: 5,
+  },
+  {
+    id: 'peony-blush',
+    name: 'Peony Twilight',
+    subtitle: 'Velvet plum twilight softened by pastel peony rose',
+    category: 'Royal & Classic',
+    swatches: ['#1f0d1b', '#521b44', '#fda4af'],
+    priceCoins: 170,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'copper-canyon',
+    name: 'Copper Canyon',
+    subtitle: 'Red rock mesa sandstone with bright turquoise sky',
+    category: 'Nature & Earth',
+    swatches: ['#24110b', '#632818', '#38bdf8'],
+    priceCoins: 180,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'titanium-mist',
+    name: 'Titanium Frost Mist',
+    subtitle: 'Clean brushed silver-white steel with cobalt precision',
+    category: 'Frost & Winter',
+    swatches: ['#f8fafc', '#e2e8f0', '#2563eb'],
+    priceCoins: 175,
+    priceGems: 7,
+    priceFrostCoins: 4,
+    isLightDefault: true,
+  },
+  {
+    id: 'nebula-ultraviolet',
+    name: 'Nebula Ultraviolet',
+    subtitle: 'Cosmic deep violet infused with luminous laser cyan',
+    category: 'Space & Neon',
+    swatches: ['#0c0524', '#3b0764', '#22d3ee'],
+    priceCoins: 240,
+    priceGems: 10,
+    priceFrostCoins: 6,
   },
 ];
 
@@ -141,6 +569,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #17092b 0%, #341160 55%, #4f1d86 100%)',
     priceCoins: 0,
     priceGems: 0,
+    priceFrostCoins: 0,
   },
   {
     id: 'frost-glacier',
@@ -151,6 +580,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #e0f2fe 0%, #bae6fd 52%, #7dd3fc 100%)',
     priceCoins: 110,
     priceGems: 4,
+    priceFrostCoins: 3,
     hasSnowEffect: true,
   },
   {
@@ -162,6 +592,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #140b18 0%, #2f1438 55%, #7c2d12 100%)',
     priceCoins: 140,
     priceGems: 6,
+    priceFrostCoins: 3,
   },
   {
     id: 'christmas-wonderland',
@@ -172,6 +603,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #072216 0%, #114029 55%, #5c141c 100%)',
     priceCoins: 150,
     priceGems: 6,
+    priceFrostCoins: 4,
     hasSnowEffect: true,
   },
   {
@@ -183,6 +615,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #1e1b4b 0%, #581c87 50%, #c2410c 100%)',
     priceCoins: 140,
     priceGems: 6,
+    priceFrostCoins: 3,
   },
   {
     id: 'santorini-greece',
@@ -193,6 +626,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #0c4a6e 0%, #0284c7 55%, #e0f2fe 100%)',
     priceCoins: 150,
     priceGems: 6,
+    priceFrostCoins: 4,
   },
   {
     id: 'machu-picchu',
@@ -203,6 +637,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #064e3b 0%, #0f766e 55%, #1e3a8a 100%)',
     priceCoins: 160,
     priceGems: 7,
+    priceFrostCoins: 4,
   },
   {
     id: 'kyoto-sakura',
@@ -213,6 +648,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #4a1942 0%, #9d174d 50%, #fbcfe8 100%)',
     priceCoins: 170,
     priceGems: 7,
+    priceFrostCoins: 4,
   },
   {
     id: 'colosseum-rome',
@@ -223,6 +659,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #431407 0%, #9a3412 50%, #fdba74 100%)',
     priceCoins: 180,
     priceGems: 8,
+    priceFrostCoins: 4,
   },
   {
     id: 'taj-mahal',
@@ -233,6 +670,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #312e81 0%, #be185d 52%, #fde68a 100%)',
     priceCoins: 190,
     priceGems: 8,
+    priceFrostCoins: 5,
   },
   {
     id: 'tokyo-lanterns',
@@ -243,6 +681,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #090d1f 0%, #4c1d95 50%, #e11d48 100%)',
     priceCoins: 200,
     priceGems: 9,
+    priceFrostCoins: 5,
   },
   {
     id: 'sahara-dunes',
@@ -253,6 +692,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #271206 0%, #9a3412 52%, #f59e0b 100%)',
     priceCoins: 150,
     priceGems: 6,
+    priceFrostCoins: 4,
   },
   {
     id: 'cosmic-nebula',
@@ -263,6 +703,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #040718 0%, #312e81 50%, #0ea5e9 100%)',
     priceCoins: 220,
     priceGems: 10,
+    priceFrostCoins: 6,
   },
   {
     id: 'ocean-reef',
@@ -273,6 +714,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #041629 0%, #0b3358 55%, #0e5a7a 100%)',
     priceCoins: 130,
     priceGems: 5,
+    priceFrostCoins: 3,
   },
   {
     id: 'aurora-night',
@@ -283,6 +725,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 48%, #0f766e 100%)',
     priceCoins: 180,
     priceGems: 8,
+    priceFrostCoins: 4,
   },
   {
     id: 'clean-surface',
@@ -293,6 +736,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     fallbackGradient: 'var(--bm-gradient)',
     priceCoins: 0,
     priceGems: 0,
+    priceFrostCoins: 0,
   },
 ];
 
@@ -300,80 +744,116 @@ export const RUNNER_CHARACTERS: RunnerCharacterOption[] = [
   {
     id: 'volt-sprinter',
     name: 'Volt Sprinter',
-    subtitle: 'Agile cyan dasher with a sunlit yellow headband',
+    subtitle: 'Agile cyan 3D dasher with glowing yellow speed fins',
     rarity: 'Starter',
     bodyColor: '#38bdf8',
     trimColor: '#facc15',
     visorColor: '#0f172a',
-    trailColor: 'rgba(56, 189, 248, 0.45)',
+    trailColor: 'rgba(56, 189, 248, 0.5)',
     accessory: 'headband',
+    powerId: 'volt-surge',
+    powerName: 'Volt Surge',
+    powerDescription: '2.5s invincible supersonic sprint burst with +50% run speed.',
+    powerDurationSec: 2.5,
+    powerCooldownSec: 10,
     priceCoins: 0,
     priceGems: 0,
+    priceFrostCoins: 0,
   },
   {
     id: 'frost-knight',
     name: 'Frost Knight',
-    subtitle: 'Glacial paladin with an ice-silver crest and sapphire visor',
+    subtitle: 'Glacial paladin with ice-silver crown & cryo shield ring',
     rarity: 'Rare',
     bodyColor: '#e0f2fe',
     trimColor: '#0284c7',
     visorColor: '#0c4a6e',
     trailColor: 'rgba(186, 230, 253, 0.55)',
     accessory: 'crown',
+    powerId: 'cryo-aegis',
+    powerName: 'Cryo Aegis',
+    powerDescription: '4.5s Ice Shield that shatters obstacles on impact for +2 Coins.',
+    powerDurationSec: 4.5,
+    powerCooldownSec: 12,
     priceCoins: 100,
     priceGems: 4,
+    priceFrostCoins: 3,
   },
   {
     id: 'pumpkin-phantom',
     name: 'Pumpkin Phantom',
-    subtitle: 'Spooky harvest runner with glowing lantern eyes and vine cap',
+    subtitle: 'Spooky harvest runner with glowing lantern visor & cloak',
     rarity: 'Rare',
     bodyColor: '#f97316',
     trimColor: '#7c2d12',
     visorColor: '#fef08a',
     trailColor: 'rgba(249, 115, 22, 0.5)',
     accessory: 'pumpkin',
+    powerId: 'phantom-phase',
+    powerName: 'Phantom Phase',
+    powerDescription: '3.5s spectral intangibility passing straight through every obstacle.',
+    powerDurationSec: 3.5,
+    powerCooldownSec: 11,
     priceCoins: 130,
     priceGems: 5,
+    priceFrostCoins: 3,
   },
   {
     id: 'santa-dash',
     name: 'Holiday Sprinter',
-    subtitle: 'Festive red and snow-trimmed runner leaving frost sparkles',
+    subtitle: 'Festive snow-trimmed runner carrying a magnetized gift pack',
     rarity: 'Rare',
     bodyColor: '#dc2626',
     trimColor: '#f8fafc',
     visorColor: '#1e293b',
     trailColor: 'rgba(248, 113, 113, 0.48)',
     accessory: 'santa',
+    powerId: 'gift-magnet',
+    powerName: 'Gift Magnet',
+    powerDescription: '6s magnetic field pulling all nearby Coins, Gems & Frost Orbs across lanes.',
+    powerDurationSec: 6,
+    powerCooldownSec: 10,
     priceCoins: 140,
     priceGems: 6,
+    priceFrostCoins: 4,
   },
   {
     id: 'ocean-diver',
     name: 'Reef Explorer',
-    subtitle: 'Deep-sea explorer with coral fins and aqua dive goggles',
+    subtitle: 'Deep-sea hydro sprinter with twin coral hydro-fins',
     rarity: 'Rare',
     bodyColor: '#0d9488',
     trimColor: '#22d3ee',
     visorColor: '#ecfeff',
     trailColor: 'rgba(34, 211, 238, 0.48)',
     accessory: 'goggles',
+    powerId: 'tidal-triple-jump',
+    powerName: 'Tidal Triple-Jump',
+    powerDescription: '5s pressurized water jets granting triple-jump & buoyant air glide.',
+    powerDurationSec: 5,
+    powerCooldownSec: 10,
     priceCoins: 150,
     priceGems: 6,
+    priceFrostCoins: 4,
   },
   {
     id: 'cyber-fox',
     name: 'Cyber Fox',
-    subtitle: 'Neon magenta street fox with glowing holographic ears',
+    subtitle: 'Neon magenta street fox with holographic ears & tail',
     rarity: 'Epic',
     bodyColor: '#db2777',
     trimColor: '#22d3ee',
     visorColor: '#090d1f',
     trailColor: 'rgba(244, 114, 182, 0.55)',
     accessory: 'ears',
+    powerId: 'chrono-glitch',
+    powerName: 'Chrono Glitch',
+    powerDescription: '4s time dilation slowing incoming obstacles by 55% for clean dodges.',
+    powerDurationSec: 4,
+    powerCooldownSec: 12,
     priceCoins: 180,
     priceGems: 8,
+    priceFrostCoins: 5,
   },
   {
     id: 'samurai-blade',
@@ -385,46 +865,70 @@ export const RUNNER_CHARACTERS: RunnerCharacterOption[] = [
     visorColor: '#18181b',
     trailColor: 'rgba(251, 191, 36, 0.48)',
     accessory: 'samurai',
+    powerId: 'blade-cleave',
+    powerName: 'Blade Cleave',
+    powerDescription: '3.2s shockwave slash cutting obstacles in your lane into +3 Coins each.',
+    powerDurationSec: 3.2,
+    powerCooldownSec: 11,
     priceCoins: 200,
     priceGems: 9,
+    priceFrostCoins: 5,
   },
   {
     id: 'emerald-ninja',
     name: 'Emerald Shadow',
-    subtitle: 'Stealth jade ninja leaving crisp aurora ribbons',
+    subtitle: 'Stealth jade ninja with flowing emerald aurora scarf',
     rarity: 'Epic',
     bodyColor: '#065f46',
     trimColor: '#34d399',
     visorColor: '#ecfdf5',
     trailColor: 'rgba(52, 211, 153, 0.52)',
     accessory: 'ninja',
+    powerId: 'shadow-blink',
+    powerName: 'Shadow Blink',
+    powerDescription: '2.8s stealth cloak with ultra-fast cooldown and shadow lane dodge.',
+    powerDurationSec: 2.8,
+    powerCooldownSec: 8,
     priceCoins: 220,
     priceGems: 9,
+    priceFrostCoins: 6,
   },
   {
     id: 'astro-explorer',
     name: 'Starlight Astronaut',
-    subtitle: 'Orbital explorer wearing a tinted gold-reflective space visor',
+    subtitle: 'Orbital explorer wearing a gold-reflective visor & thruster pack',
     rarity: 'Epic',
     bodyColor: '#f1f5f9',
     trimColor: '#6366f1',
     visorColor: '#f59e0b',
     trailColor: 'rgba(129, 140, 248, 0.55)',
     accessory: 'helmet',
+    powerId: 'zero-g-thrusters',
+    powerName: 'Zero-G Thrusters',
+    powerDescription: '4.5s anti-gravity jetpack levitating above ground hurdles.',
+    powerDurationSec: 4.5,
+    powerCooldownSec: 12,
     priceCoins: 240,
     priceGems: 10,
+    priceFrostCoins: 6,
   },
   {
     id: 'royal-phoenix',
     name: 'Solar Phoenix',
-    subtitle: 'Mythic royal violet & gold runner with blazing sunburst wings',
+    subtitle: 'Mythic royal violet & gold runner with articulated sunburst wings',
     rarity: 'Legendary',
     bodyColor: '#6d28d9',
     trimColor: '#facc15',
     visorColor: '#fef08a',
     trailColor: 'rgba(250, 204, 21, 0.65)',
     accessory: 'wings',
+    powerId: 'solar-rebirth',
+    powerName: 'Solar Rebirth',
+    powerDescription: '5s blazing wing glide: invincible, 2x coin pickups, and obstacle burn.',
+    powerDurationSec: 5,
+    powerCooldownSec: 13,
     priceCoins: 350,
     priceGems: 15,
+    priceFrostCoins: 8,
   },
 ];

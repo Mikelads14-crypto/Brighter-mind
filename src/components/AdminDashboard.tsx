@@ -10,13 +10,15 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Snowflake,
   Users,
   Wifi,
 } from 'lucide-react';
 import { PlayerAvatar } from './PlayerAvatar';
 import { useApp } from '../context/AppContext';
+import { THEME_OPTIONS, TIER_META } from '../data/themes';
 import { ADMIN_EMAIL, EXECUTIVE_ADMIN_EMAILS, auth, fetchAdminFirestoreOverview } from '../firebase';
-import type { ActivityLogItem, AdminAccountSummary } from '../types/app';
+import type { ActivityLogItem, AdminAccountSummary, SubscriptionTier } from '../types/app';
 
 interface OnlinePlayerInfo {
   clientId: string;
@@ -34,10 +36,24 @@ interface ActiveRoomInfo {
   players: Array<{ displayName: string; score: number }>;
 }
 
+const ASSIGNABLE_TIERS: Array<{ id: SubscriptionTier; label: string }> = [
+  { id: 'free', label: 'Free' },
+  { id: 'plus', label: 'Plus' },
+  { id: 'pro', label: 'Pro' },
+  { id: 'ultra', label: 'Ultra' },
+];
+
 function isProtectedAdminAccount(email?: string): boolean {
   if (!email) return false;
   const clean = email.trim().toLowerCase();
   return clean === ADMIN_EMAIL || EXECUTIVE_ADMIN_EMAILS.includes(clean);
+}
+
+function resolveAccountTier(acc: AdminAccountSummary): SubscriptionTier {
+  if (acc.tier === 'ultra' || acc.tier === 'pro' || acc.tier === 'plus' || acc.tier === 'free') {
+    return acc.tier;
+  }
+  return acc.isPro ? 'pro' : 'free';
 }
 
 export function AdminDashboard() {
@@ -49,7 +65,7 @@ export function AdminDashboard() {
     isExecutiveAdmin,
     setActiveTab,
     launchGame,
-    adminSetUserPro,
+    adminSetUserTier,
     adminSetUserStopped,
   } = useApp();
   const [accounts, setAccounts] = useState<AdminAccountSummary[]>([]);
@@ -122,37 +138,38 @@ export function AdminDashboard() {
     loadData();
   }, [loadData]);
 
-  const handleTogglePro = async (acc: AdminAccountSummary) => {
+  const handleSetTier = async (acc: AdminAccountSummary, nextTier: SubscriptionTier) => {
+    const currentTier = resolveAccountTier(acc);
+    if (currentTier === nextTier) return;
     setBusyUid(acc.uid);
-    const nextPro = !acc.isPro;
-    const res = await adminSetUserPro(
+    const res = await adminSetUserTier(
       acc.provider,
       acc.uid,
-      nextPro,
-      acc.coins,
+      nextTier,
       Boolean(acc.proCoinsClaimed),
     );
     setBusyUid(null);
     if (!res.ok) {
-      showActionMsg(res.error || 'Unable to update Pro status.');
+      showActionMsg(res.error || 'Unable to update tier status.');
       return;
     }
+    const grantsPro = nextTier === 'pro' || nextTier === 'ultra';
     setAccounts((prev) =>
       prev.map((item) =>
         item.uid === acc.uid && item.provider === acc.provider
           ? {
               ...item,
-              isPro: nextPro,
-              proCoinsClaimed: item.proCoinsClaimed || nextPro,
+              tier: nextTier,
+              isPro: grantsPro,
+              proCoinsClaimed: item.proCoinsClaimed || grantsPro,
               coins: item.coins + (res.coinsAdded || 0),
             }
           : item,
       ),
     );
+    const label = TIER_META[nextTier]?.label || nextTier;
     showActionMsg(
-      nextPro
-        ? `${acc.displayName} is now Pro${res.coinsAdded ? ' (+10,000 Coins granted)' : ''}!`
-        : `Updated Pro status for ${acc.displayName}.`,
+      `${acc.displayName} is now on ${label}${res.coinsAdded ? ` (+${res.coinsAdded.toLocaleString()} Coins granted)` : ''}!`,
     );
   };
 
@@ -186,7 +203,8 @@ export function AdminDashboard() {
       (a) =>
         a.displayName.toLowerCase().includes(q) ||
         (a.email || '').toLowerCase().includes(q) ||
-        a.provider.toLowerCase().includes(q),
+        a.provider.toLowerCase().includes(q) ||
+        resolveAccountTier(a).includes(q),
     );
   }, [accounts, queryText]);
 
@@ -230,22 +248,28 @@ export function AdminDashboard() {
             <ShieldCheck className="w-4 h-4" style={{ color: 'var(--bm-success-color)' }} />
             <span>
               {isSuperAdmin
-                ? `Verified Super Admin · ${user.email || 'mikelads14@gmail.com'}`
+                ? `Verified Super Admin · Ultra 5K · ${user.email || 'mikelads14@gmail.com'}`
                 : isExecutiveAdmin
-                  ? `Verified Executive Admin · ${user.email || 'amarads13@gmail.com'}`
+                  ? `Verified Executive Admin · Pro 4K · ${user.email || 'amarads13@gmail.com'}`
                   : 'Verified Admin'}
             </span>
             <span aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1 font-semibold" style={{ color: 'var(--bm-coin-color)' }}>
-              <Coins className="w-3.5 h-3.5" /> +1,000 Coins Daily Refresh Active
+              <Coins className="w-3.5 h-3.5" />
+              {isSuperAdmin ? '+5,000 Coins/d' : '+1,000 Coins/d'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1 font-semibold" style={{ color: 'var(--bm-frost-color)' }}>
+              <Snowflake className="w-3.5 h-3.5" />
+              {isSuperAdmin ? '+50 Frost/d' : '+25 Frost/d'}
             </span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
-            App Operations & Account Controls
+            App Operations & Tier Controls
           </h1>
           <p className="text-sm opacity-80">
             {isSuperAdmin
-              ? 'Full oversight active: put any user on Pro (+10,000 Coins & 4K backgrounds), stop/reactivate accounts, and access all 11 themes, 16 scenes, 10 runners, and 1,000 levels.'
+              ? `Full oversight active: put any user on Plus (1K), Pro (4K), or Ultra (5K), stop/reactivate accounts, and access all ${THEME_OPTIONS.length} themes, 16 scenes, 10 3D runners, and 1,000 levels.`
               : 'Executive Admin oversight active: view all signed-in user accounts, stop or reactivate non-admin accounts, inspect app-wide activity, and enjoy 4K Pro visuals.'}
           </p>
         </div>
@@ -281,7 +305,7 @@ export function AdminDashboard() {
 
       {!isOnline && (
         <div className="bm-card-solid rounded-2xl px-4 py-3 text-sm font-medium">
-          Offline Mode — Reconnect to sync Google/backend user accounts or apply Pro and Stop account actions.
+          Offline Mode — Reconnect to sync Google/backend user accounts or apply Tier and Stop account actions.
         </div>
       )}
 
@@ -294,7 +318,9 @@ export function AdminDashboard() {
           </div>
           <p className="font-mono-num text-2xl sm:text-3xl font-extrabold mt-2">{accounts.length}</p>
           <p className="text-xs opacity-70 mt-1">
-            {accounts.filter((a) => a.isPro).length} Pro ·{' '}
+            {accounts.filter((a) => resolveAccountTier(a) === 'ultra').length} Ultra ·{' '}
+            {accounts.filter((a) => resolveAccountTier(a) === 'pro').length} Pro ·{' '}
+            {accounts.filter((a) => resolveAccountTier(a) === 'plus').length} Plus ·{' '}
             {accounts.filter((a) => a.accountStopped).length} Stopped
           </p>
         </div>
@@ -327,10 +353,12 @@ export function AdminDashboard() {
             <span>{isSuperAdmin ? 'Super Admin' : 'Executive Admin'}</span>
           </div>
           <p className="font-display text-lg sm:text-xl font-extrabold mt-2">
-            4K Ultra +1,000/d
+            {isSuperAdmin ? '5K Ultra +5,000/d' : '4K Pro +1,000/d'}
           </p>
           <p className="text-xs opacity-70 mt-1">
-            {isSuperAdmin ? '11/11 themes · Grant Pro' : '9/11 themes · Stop accounts'}
+            {isSuperAdmin
+              ? `${THEME_OPTIONS.length}/${THEME_OPTIONS.length} themes · +50 Frost/d · Tiers`
+              : `${THEME_OPTIONS.length - 3}/${THEME_OPTIONS.length} themes · +25 Frost/d`}
           </p>
         </div>
       </section>
@@ -386,7 +414,7 @@ export function AdminDashboard() {
               type="text"
               value={queryText}
               onChange={(e) => setQueryText(e.target.value)}
-              placeholder="Filter name, email, or action..."
+              placeholder="Filter name, email, tier, action..."
               className="bm-input w-full min-h-[40px] pl-9 pr-3 rounded-xl text-xs focus:outline-none"
             />
           </div>
@@ -396,22 +424,23 @@ export function AdminDashboard() {
       {/* View Content */}
       {view === 'accounts' && (
         <section className="bm-card rounded-3xl p-5 sm:p-6 overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[820px]">
+          <table className="w-full text-left border-collapse min-w-[920px]">
             <thead>
               <tr className="border-b bm-border-hairline text-xs uppercase tracking-wider opacity-70">
                 <th className="py-3 pr-4">Player</th>
                 <th className="py-3 px-3">Email</th>
-                <th className="py-3 px-3">Status</th>
+                <th className="py-3 px-3">Tier / Status</th>
                 <th className="py-3 px-3 text-right">Coins</th>
+                <th className="py-3 px-3 text-right">Frost</th>
                 <th className="py-3 px-3 text-right">XP</th>
                 <th className="py-3 px-3 text-right">Games (Won)</th>
-                <th className="py-3 pl-3 text-right">Actions</th>
+                <th className="py-3 pl-3 text-right">Controls</th>
               </tr>
             </thead>
             <tbody className="bm-divide-hairline text-sm">
               {filteredAccounts.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center opacity-70 text-xs">
+                  <td colSpan={8} className="py-8 text-center opacity-70 text-xs">
                     {loading ? 'Loading signed-in accounts...' : 'No accounts match your filter.'}
                   </td>
                 </tr>
@@ -419,6 +448,9 @@ export function AdminDashboard() {
                 filteredAccounts.map((acc) => {
                   const protectedAdmin = acc.uid === user.uid || isProtectedAdminAccount(acc.email);
                   const isBusy = busyUid === acc.uid;
+                  const effectiveTier = resolveAccountTier(acc);
+                  const tierLabel = TIER_META[effectiveTier]?.label || 'Standard';
+
                   return (
                     <tr key={`${acc.provider}-${acc.uid}`} className="transition">
                       <td className="py-3 pr-4 font-semibold">
@@ -442,13 +474,23 @@ export function AdminDashboard() {
                       <td className="py-3 px-3 text-xs font-semibold">
                         {acc.accountStopped ? (
                           <span className="text-red-400">Stopped</span>
-                        ) : acc.isPro || protectedAdmin ? (
+                        ) : effectiveTier === 'ultra' ? (
+                          <span style={{ color: 'var(--bm-frost-color)' }}>Ultra 5K</span>
+                        ) : effectiveTier === 'pro' ? (
                           <span style={{ color: 'var(--bm-coin-color)' }}>Pro 4K</span>
+                        ) : effectiveTier === 'plus' ? (
+                          <span style={{ color: 'var(--bm-gem-color)' }}>Plus 1K</span>
                         ) : (
-                          <span className="opacity-70">Standard</span>
+                          <span className="opacity-70">{tierLabel}</span>
                         )}
                       </td>
                       <td className="py-3 px-3 text-right font-mono-num">{acc.coins}</td>
+                      <td
+                        className="py-3 px-3 text-right font-mono-num"
+                        style={{ color: 'var(--bm-frost-color)' }}
+                      >
+                        {acc.frostCoins ?? 0}
+                      </td>
                       <td className="py-3 px-3 text-right font-mono-num font-bold">{acc.xp}</td>
                       <td className="py-3 px-3 text-right font-mono-num">
                         {acc.gamesPlayed} ({acc.gamesWon})
@@ -456,23 +498,35 @@ export function AdminDashboard() {
                       <td className="py-3 pl-3 text-right">
                         <div className="inline-flex items-center justify-end gap-2">
                           {isSuperAdmin && !protectedAdmin && (
-                            <button
-                              type="button"
-                              disabled={isBusy || !isOnline}
-                              onClick={() => handleTogglePro(acc)}
-                              className={`min-h-[36px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
-                                acc.isPro ? 'bm-control' : 'bm-btn-accent'
-                              }`}
+                            <div
+                              className="bm-well p-1 rounded-xl inline-flex items-center gap-1"
+                              role="group"
+                              aria-label={`Assign tier for ${acc.displayName}`}
                             >
-                              <Crown className="w-3.5 h-3.5" />
-                              <span>
-                                {acc.isPro
-                                  ? 'Pro Active'
-                                  : acc.proCoinsClaimed
-                                    ? 'Restore Pro'
-                                    : 'Put on Pro (+10k)'}
-                              </span>
-                            </button>
+                              {ASSIGNABLE_TIERS.map((opt) => {
+                                const isActiveTier = effectiveTier === opt.id;
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    disabled={isBusy || !isOnline || isActiveTier}
+                                    onClick={() => handleSetTier(acc, opt.id)}
+                                    title={
+                                      (opt.id === 'pro' || opt.id === 'ultra') && !acc.proCoinsClaimed
+                                        ? `${TIER_META[opt.id].label} (+10,000 welcome coins)`
+                                        : TIER_META[opt.id].summary
+                                    }
+                                    className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-bold transition cursor-pointer disabled:cursor-default ${
+                                      isActiveTier
+                                        ? 'bm-btn-accent'
+                                        : 'opacity-75 hover:opacity-100 hover:bg-white/10'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           )}
 
                           {!protectedAdmin && (

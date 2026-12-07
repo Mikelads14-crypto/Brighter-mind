@@ -10,19 +10,36 @@ import {
   Moon,
   Palette,
   Save,
+  Search,
   ShieldCheck,
   ShoppingBag,
+  Snowflake,
   Sparkles,
   Sun,
   UserCheck,
+  Zap,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { AVATAR_PRESETS, PlayerAvatar } from './PlayerAvatar';
 import { PWAInstallButton } from './PWAControls';
 import { RunnerCharacterPreview } from './RunnerCharacterPreview';
-import { useApp } from '../context/AppContext';
-import { BACKGROUND_OPTIONS, RUNNER_CHARACTERS, THEME_OPTIONS } from '../data/themes';
+import { useApp, type PurchaseCurrency } from '../context/AppContext';
+import {
+  BACKGROUND_OPTIONS,
+  RUNNER_CHARACTERS,
+  THEME_OPTIONS,
+  TIER_META,
+  type ThemeCategory,
+} from '../data/themes';
 import type { BackgroundId, ThemeId } from '../types/app';
+
+const THEME_CATEGORIES: Array<'All' | ThemeCategory> = [
+  'All',
+  'Frost & Winter',
+  'Space & Neon',
+  'Nature & Earth',
+  'Royal & Classic',
+];
 
 async function compressAvatarFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -66,7 +83,7 @@ export function ProfilePage() {
     isAdmin,
     isSuperAdmin,
     isExecutiveAdmin,
-    hasPro4KVisuals,
+    visualResolutionTier,
     toggleColorMode,
     updateDisplayName,
     updateProfilePicture,
@@ -82,6 +99,8 @@ export function ProfilePage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [failedBg, setFailedBg] = useState<Record<string, boolean>>({});
+  const [themeCategory, setThemeCategory] = useState<'All' | ThemeCategory>('All');
+  const [themeQuery, setThemeQuery] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const level = Math.floor(user.xp / 250) + 1;
@@ -90,6 +109,29 @@ export function ProfilePage() {
   const activeRunnerObj =
     RUNNER_CHARACTERS.find((r) => r.id === (user.activeRunner || 'volt-sprinter')) ||
     RUNNER_CHARACTERS[0];
+  const tierInfo = TIER_META[user.tier] || TIER_META.free;
+
+  const backdropClass =
+    visualResolutionTier === '5K'
+      ? 'bm-5k-backdrop'
+      : visualResolutionTier === '4K'
+        ? 'bm-4k-backdrop'
+        : visualResolutionTier === '1K'
+          ? 'bm-1k-backdrop'
+          : '';
+
+  const visibleThemes = useMemo(() => {
+    const q = themeQuery.trim().toLowerCase();
+    return THEME_OPTIONS.filter((t) => {
+      if (themeCategory !== 'All' && t.category !== themeCategory) return false;
+      if (!q) return true;
+      return (
+        t.name.toLowerCase().includes(q) ||
+        t.subtitle.toLowerCase().includes(q) ||
+        t.category.toLowerCase().includes(q)
+      );
+    });
+  }, [themeCategory, themeQuery]);
 
   const showNotice = (msg: string, ms = 2800) => {
     setFeedback(msg);
@@ -136,14 +178,14 @@ export function ProfilePage() {
     }
   };
 
-  const handleThemeAction = async (id: ThemeId, currency: 'coins' | 'gems') => {
+  const handleThemeAction = async (id: ThemeId, currency: PurchaseCurrency) => {
     const res = await selectOrUnlockTheme(id, currency);
     if (!res.ok && res.error) {
       showNotice(res.error, 3000);
     }
   };
 
-  const handleBgAction = async (id: BackgroundId, currency: 'coins' | 'gems') => {
+  const handleBgAction = async (id: BackgroundId, currency: PurchaseCurrency) => {
     const res = await selectOrUnlockBackground(id, currency);
     if (!res.ok && res.error) {
       showNotice(res.error, 3000);
@@ -167,9 +209,9 @@ export function ProfilePage() {
                   {user.authProvider === 'google'
                     ? 'Google Account · Cloud Track Active'
                     : user.authProvider === 'backend'
-                      ? 'BrightMind Account · Server Track Active'
+                      ? 'BrightMind Account · Track Active'
                       : 'Guest Session · Local Offline Track'}
-                  {hasPro4KVisuals ? ' · Pro 4K' : ''}
+                  {user.tier !== 'free' ? ` · ${tierInfo.label}` : ''}
                 </p>
                 <h1 className="font-display text-2xl sm:text-3xl font-extrabold truncate">
                   {user.displayName}
@@ -231,26 +273,27 @@ export function ProfilePage() {
             </button>
           </form>
 
-          {/* Display Mode & Pro Status Bar */}
+          {/* Display Mode & Membership Tier Bar */}
           <div className="bm-well rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm">
-              {hasPro4KVisuals ? (
+            <div className="flex items-start gap-2.5 text-xs sm:text-sm min-w-0 flex-1">
+              {user.tier !== 'free' ? (
                 <>
-                  <Crown className="w-4 h-4 shrink-0" style={{ color: 'var(--bm-coin-color)' }} />
-                  <span className="font-semibold">
-                    Pro Account Active · 4K Ultra Crisp Background Enhancement
-                  </span>
+                  <Crown className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--bm-coin-color)' }} />
+                  <div className="min-w-0">
+                    <p className="font-semibold">{tierInfo.label} Membership Active</p>
+                    <p className="text-xs opacity-75">{tierInfo.summary}</p>
+                  </div>
                 </>
               ) : (
                 <>
-                  <Sun className="w-4 h-4 shrink-0" style={{ color: 'var(--bm-accent)' }} />
+                  <Sun className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--bm-accent)' }} />
                   <span>Display Appearance · Switch between Light & Dark mode anytime</span>
                 </>
               )}
             </div>
 
             <div
-              className="bm-card-solid p-1 rounded-xl inline-flex items-center gap-1"
+              className="bm-card-solid p-1 rounded-xl inline-flex items-center gap-1 shrink-0"
               role="group"
               aria-label="Display Mode"
             >
@@ -286,9 +329,9 @@ export function ProfilePage() {
                 />
                 <span>
                   {isSuperAdmin
-                    ? 'Super Admin active — all 11 themes, 16 backgrounds, 10 runners, +1,000 daily coins & Pro grant powers.'
+                    ? `Super Admin (Ultra 5K) active — all ${THEME_OPTIONS.length} themes, ${BACKGROUND_OPTIONS.length} backgrounds, ${RUNNER_CHARACTERS.length} 3D runners, +5,000 Coins & +50 Frost Coins daily, plus Free/Plus/Pro/Ultra tier grants.`
                     : isExecutiveAdmin
-                      ? 'Executive Admin active — all user oversight, Stop Account control, +1,000 daily coins & 4K Pro visuals.'
+                      ? 'Executive Admin (Pro 4K) active — all user oversight, Stop Account control, +1,000 Coins & +25 Frost Coins daily & 4K Pro visuals.'
                       : 'Admin privileges active.'}
                 </span>
               </div>
@@ -308,7 +351,7 @@ export function ProfilePage() {
                 <UserCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--bm-accent)' }} />
                 <span>
                   {isOnline
-                    ? 'Connect Google to back up your coins, gems, and daily streak permanently.'
+                    ? 'Connect Google to back up your coins, gems, Frost Coins, and daily streak permanently.'
                     : 'Offline Mode — Reconnect to link Google and back up your progress.'}
                 </span>
               </div>
@@ -325,7 +368,7 @@ export function ProfilePage() {
         </div>
 
         <div className="lg:col-span-5 bm-card rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-3.5">
             <div className="bm-well p-4 rounded-2xl">
               <div className="flex items-center gap-2 text-xs opacity-75">
                 <Coins className="w-4 h-4" style={{ color: 'var(--bm-coin-color)' }} />
@@ -341,35 +384,61 @@ export function ProfilePage() {
               <p className="font-mono-num text-2xl font-bold mt-1">{user.gems}</p>
             </div>
             <div className="bm-well p-4 rounded-2xl">
+              <div className="flex items-center gap-2 text-xs opacity-75">
+                <Snowflake className="w-4 h-4" style={{ color: 'var(--bm-frost-color)' }} />
+                <span>Frost Coins</span>
+              </div>
+              <p className="font-mono-num text-2xl font-bold mt-1">{user.frostCoins ?? 0}</p>
+            </div>
+            <div className="bm-well p-4 rounded-2xl">
+              <div className="flex items-center gap-2 text-xs opacity-75">
+                <Crown className="w-4 h-4" style={{ color: 'var(--bm-accent)' }} />
+                <span>Tier</span>
+              </div>
+              <p className="font-display text-xl font-bold mt-1">{tierInfo.label}</p>
+            </div>
+            <div className="bm-well p-4 rounded-2xl">
               <p className="text-xs opacity-75">Level · XP</p>
-              <p className="font-mono-num text-xl font-bold mt-1">
+              <p className="font-mono-num text-lg font-bold mt-1">
                 Lv.{level} <span className="text-xs font-normal opacity-75">({user.xp})</span>
               </p>
             </div>
             <div className="bm-well p-4 rounded-2xl">
               <p className="text-xs opacity-75">Games · Win Rate</p>
-              <p className="font-mono-num text-xl font-bold mt-1">
+              <p className="font-mono-num text-lg font-bold mt-1">
                 {user.gamesPlayed} <span className="text-xs font-normal opacity-75">({winRate}%)</span>
               </p>
             </div>
           </div>
 
-          <div className="bm-well p-4 rounded-2xl flex items-center justify-between gap-4">
+          <div className="bm-well p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-16 shrink-0">
-                <RunnerCharacterPreview runnerId={activeRunnerObj.id} width={64} height={54} />
+              <div className="w-24 shrink-0">
+                <RunnerCharacterPreview
+                  runnerId={activeRunnerObj.id}
+                  width={96}
+                  height={88}
+                  interactive
+                />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 space-y-1">
                 <p className="text-xs opacity-75 flex items-center gap-1">
-                  <Footprints className="w-3.5 h-3.5" /> Equipped Runner
+                  <Footprints className="w-3.5 h-3.5" /> Equipped 3D Runner
                 </p>
                 <p className="font-display text-base font-bold truncate">{activeRunnerObj.name}</p>
+                <p
+                  className="text-[11px] font-semibold inline-flex items-center gap-1"
+                  style={{ color: 'var(--bm-accent)' }}
+                >
+                  <Zap className="w-3 h-3 shrink-0" />
+                  <span>{activeRunnerObj.powerName}</span>
+                </p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setActiveTab('shop')}
-              className="bm-btn-accent min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              className="bm-btn-accent min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
             >
               <ShoppingBag className="w-3.5 h-3.5" />
               <span>Open Shop</span>
@@ -458,9 +527,11 @@ export function ProfilePage() {
           <div className="flex items-center gap-2.5">
             <Palette className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
             <div>
-              <h2 className="font-display text-2xl font-bold">Variable Themes ({THEME_OPTIONS.length})</h2>
+              <h2 className="font-display text-2xl font-bold">
+                Variable Themes ({THEME_OPTIONS.length})
+              </h2>
               <p className="text-xs sm:text-sm opacity-80">
-                Switch across 11 rich color themes — all compatible with Dark & Light mode.
+                Switch across {THEME_OPTIONS.length} rich color themes — all compatible with Dark & Light mode.
               </p>
             </div>
           </div>
@@ -473,8 +544,35 @@ export function ProfilePage() {
           </button>
         </div>
 
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {THEME_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setThemeCategory(cat)}
+                className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold cursor-pointer transition ${
+                  themeCategory === cat ? 'bm-btn-accent' : 'bm-control'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full md:w-64">
+            <Search className="w-4 h-4 opacity-60 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={themeQuery}
+              onChange={(e) => setThemeQuery(e.target.value)}
+              placeholder={`Search ${THEME_OPTIONS.length} themes...`}
+              className="bm-input w-full min-h-[36px] pl-9 pr-3 rounded-xl text-xs focus:outline-none"
+            />
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {THEME_OPTIONS.map((t) => {
+          {visibleThemes.map((t) => {
             const unlocked = isSuperAdmin || user.unlockedThemes.includes(t.id);
             const active = user.activeTheme === t.id;
             return (
@@ -482,17 +580,18 @@ export function ProfilePage() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      {t.swatches.map((hex) => (
+                      {t.swatches.map((hex, swIdx) => (
                         <span
-                          key={hex}
+                          key={`${t.id}-sw-${swIdx}`}
                           className="w-6 h-6 rounded-md border bm-border-hairline"
                           style={{ backgroundColor: hex }}
                         />
                       ))}
+                      <span className="text-[11px] opacity-65 ml-1">{t.category}</span>
                     </div>
                     {active && (
                       <span
-                        className="text-xs font-semibold inline-flex items-center gap-1"
+                        className="text-xs font-semibold inline-flex items-center gap-1 shrink-0"
                         style={{ color: 'var(--bm-success-color)' }}
                       >
                         <Check className="w-3.5 h-3.5" /> Active
@@ -516,22 +615,30 @@ export function ProfilePage() {
                     {active ? 'Equipped' : 'Apply Theme'}
                   </button>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
                       onClick={() => handleThemeAction(t.id, 'coins')}
-                      className="bm-control min-h-[42px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                     >
-                      <Coins className="w-3.5 h-3.5" style={{ color: 'var(--bm-coin-color)' }} />
+                      <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-coin-color)' }} />
                       <span>{t.priceCoins}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleThemeAction(t.id, 'gems')}
-                      className="bm-control min-h-[42px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                     >
-                      <Gem className="w-3.5 h-3.5" style={{ color: 'var(--bm-gem-color)' }} />
+                      <Gem className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-gem-color)' }} />
                       <span>{t.priceGems}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleThemeAction(t.id, 'frostCoins')}
+                      className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Snowflake className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-frost-color)' }} />
+                      <span>{t.priceFrostCoins}</span>
                     </button>
                   </div>
                 )}
@@ -550,8 +657,8 @@ export function ProfilePage() {
               World Landmarks & Scenic Backgrounds ({BACKGROUND_OPTIONS.length})
             </h2>
             <p className="text-xs sm:text-sm opacity-80">
-              {hasPro4KVisuals
-                ? '4K Ultra clarity mode is active on every scenic backdrop.'
+              {visualResolutionTier !== 'HD'
+                ? `${visualResolutionTier} crisp clarity mode is active on every scenic backdrop.`
                 : 'Equip tourist attractions, seasonal scenes, and cosmic skylines.'}
             </p>
           </div>
@@ -573,11 +680,12 @@ export function ProfilePage() {
                       alt={bg.name}
                       referrerPolicy="no-referrer"
                       onError={() => setFailedBg((prev) => ({ ...prev, [bg.id]: true }))}
-                      className={`w-full h-full object-cover ${hasPro4KVisuals ? 'bm-4k-backdrop' : ''}`}
+                      className={`w-full h-full object-cover ${backdropClass}`}
                     />
                   )}
                   <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-slate-950/75 text-white text-[11px] font-semibold">
                     {bg.category}
+                    {bg.imagePath && visualResolutionTier !== 'HD' ? ` · ${visualResolutionTier}` : ''}
                   </span>
                   {active && (
                     <span className="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-slate-950/80 text-xs font-semibold text-emerald-300 inline-flex items-center gap-1">
@@ -603,22 +711,30 @@ export function ProfilePage() {
                       {active ? 'Equipped' : 'Use Background'}
                     </button>
                   ) : (
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                       <button
                         type="button"
                         onClick={() => handleBgAction(bg.id, 'coins')}
-                        className="bm-control min-h-[42px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                       >
-                        <Coins className="w-3.5 h-3.5" style={{ color: 'var(--bm-coin-color)' }} />
+                        <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-coin-color)' }} />
                         <span>{bg.priceCoins}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleBgAction(bg.id, 'gems')}
-                        className="bm-control min-h-[42px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                       >
-                        <Gem className="w-3.5 h-3.5" style={{ color: 'var(--bm-gem-color)' }} />
+                        <Gem className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-gem-color)' }} />
                         <span>{bg.priceGems}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleBgAction(bg.id, 'frostCoins')}
+                        className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Snowflake className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-frost-color)' }} />
+                        <span>{bg.priceFrostCoins}</span>
                       </button>
                     </div>
                   )}

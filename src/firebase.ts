@@ -1,5 +1,15 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  createUserWithEmailAndPassword,
+  getAuth,
+  getRedirectResult,
+  GoogleAuthProvider,
+  setPersistence,
+  signInWithEmailAndPassword,
+  signInWithRedirect,
+  updateProfile,
+} from 'firebase/auth';
 import {
   addDoc,
   collection,
@@ -18,6 +28,7 @@ import {
   where,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+import { PLUS_DEFAULT_THEMES, THEME_OPTIONS } from './data/themes';
 import type {
   ActivityLogItem,
   AdminAccountSummary,
@@ -27,17 +38,23 @@ import type {
   GameLevels,
   LeaderboardEntry,
   RunnerId,
+  SubscriptionTier,
   ThemeId,
   UserProfile,
 } from './types/app';
 
 export const ADMIN_EMAIL = 'mikelads14@gmail.com';
 export const EXECUTIVE_ADMIN_EMAILS = ['amarads13@gmail.com', 'amaraads13@gmail.com'];
+export const AUTO_PLUS_EMAIL = 'kevinled243@gmail.com';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+setPersistence(auth, browserLocalPersistence).catch(() => {});
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export { getRedirectResult, signInWithRedirect };
 
 export enum OperationType {
   CREATE = 'create',
@@ -103,19 +120,8 @@ export async function testConnection(): Promise<void> {
 
 testConnection();
 
-const VALID_THEMES: ThemeId[] = [
-  'purple-gold',
-  'frost',
-  'halloween',
-  'christmas',
-  'ocean-blue',
-  'sunset-amber',
-  'emerald-aurora',
-  'cyber-cherry',
-  'sahara-dusk',
-  'lavender-cloud',
-  'midnight-carbon',
-];
+const VALID_THEMES: ThemeId[] = THEME_OPTIONS.map((t) => t.id);
+
 const VALID_BACKGROUNDS: BackgroundId[] = [
   'purple-gold-geo',
   'frost-glacier',
@@ -134,6 +140,7 @@ const VALID_BACKGROUNDS: BackgroundId[] = [
   'tokyo-lanterns',
   'clean-surface',
 ];
+
 const VALID_RUNNERS: RunnerId[] = [
   'volt-sprinter',
   'frost-knight',
@@ -161,7 +168,9 @@ export const EXEC_DEFAULT_THEMES: ThemeId[] = [
   'cyber-cherry',
   'sahara-dusk',
   'lavender-cloud',
+  ...VALID_THEMES.slice(11, 35),
 ];
+
 export const EXEC_DEFAULT_BACKGROUNDS: BackgroundId[] = [
   'purple-gold-geo',
   'frost-glacier',
@@ -190,8 +199,13 @@ export function isVerifiedAdminEmail(email?: string | null, emailVerified?: bool
   return getVerifiedAdminRole(email, emailVerified) !== null;
 }
 
+export function isVerifiedAutoPlusEmail(email?: string | null, emailVerified?: boolean): boolean {
+  if (!emailVerified || !email) return false;
+  return email.trim().toLowerCase() === AUTO_PLUS_EMAIL;
+}
+
 export function sanitizeProfilePicture(pic?: string | null): string | undefined {
-  if (!pic || typeof pic !== 'string' || pic.length > 300) return undefined;
+  if (!pic || typeof pic !== 'string' || pic.length > 600) return undefined;
   if (
     /^avatar:[a-z0-9-]+$/.test(pic) ||
     /^\/api\/avatars\/[a-zA-Z0-9_-]+\.(png|jpg|webp)$/.test(pic) ||
@@ -205,6 +219,13 @@ export function sanitizeProfilePicture(pic?: string | null): string | undefined 
 function clampInt(val: unknown, min: number, max: number): number {
   const n = Math.floor(Number(val) || 0);
   return Math.min(max, Math.max(min, n));
+}
+
+function normalizeTier(rawTier: unknown, isPro?: unknown): SubscriptionTier {
+  if (rawTier === 'ultra' || rawTier === 'pro' || rawTier === 'plus' || rawTier === 'free') {
+    return rawTier;
+  }
+  return isPro === true ? 'pro' : 'free';
 }
 
 function normalizeGameLevels(raw: unknown): GameLevels {
@@ -223,18 +244,89 @@ function normalizeGameLevels(raw: unknown): GameLevels {
   };
 }
 
+const ALLOWED_USER_DOC_KEYS = new Set([
+  'uid',
+  'displayName',
+  'email',
+  'profilePicture',
+  'lastDailyDate',
+  'coins',
+  'gems',
+  'frostCoins',
+  'xp',
+  'streakDays',
+  'dailyCompleted',
+  'gamesPlayed',
+  'gamesWon',
+  'gameLevels',
+  'activeTheme',
+  'colorMode',
+  'activeBackground',
+  'activeRunner',
+  'unlockedThemes',
+  'unlockedBackgrounds',
+  'unlockedRunners',
+  'tier',
+  'isPro',
+  'proCoinsClaimed',
+  'accountStopped',
+  'lastAdminBonusDate',
+  'lastDailyTierDate',
+  'lastMonthlyFrostDate',
+  'createdAt',
+  'updatedAt',
+]);
+
+export async function firebaseSignUpWithEmail(
+  displayName: string,
+  email: string,
+  password: string,
+): Promise<UserProfile> {
+  const cleanName = displayName.trim().slice(0, 40) || 'Player';
+  const cleanEmail = email.trim().toLowerCase();
+  const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+  await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
+  return await loadOrCreateGoogleProfile(
+    cred.user.uid,
+    cleanName,
+    cred.user.email || cleanEmail,
+    null,
+    cred.user.photoURL,
+    'backend',
+  );
+}
+
+export async function firebaseLogInWithEmail(
+  email: string,
+  password: string,
+): Promise<UserProfile> {
+  const cleanEmail = email.trim().toLowerCase();
+  const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+  return await loadOrCreateGoogleProfile(
+    cred.user.uid,
+    cred.user.displayName || cleanEmail.split('@')[0] || 'Player',
+    cred.user.email || cleanEmail,
+    null,
+    cred.user.photoURL,
+    'backend',
+  );
+}
+
 export async function loadOrCreateGoogleProfile(
   uid: string,
   fallbackDisplayName: string,
   email: string | null,
   seedFromLocal?: UserProfile | null,
   photoURL?: string | null,
+  providerLabel: 'google' | 'backend' = 'google',
 ): Promise<UserProfile> {
   const path = `users/${uid}`;
   const userRef = doc(db, 'users', uid);
   const authEmail = auth.currentUser?.email || email || '';
   const cleanEmail = authEmail ? authEmail.slice(0, 120) : undefined;
-  const adminRole = getVerifiedAdminRole(authEmail, auth.currentUser?.emailVerified);
+  const emailVerified = Boolean(auth.currentUser?.emailVerified);
+  const adminRole = getVerifiedAdminRole(authEmail, emailVerified);
+  const isAutoPlus = isVerifiedAutoPlusEmail(authEmail, emailVerified);
   const safeGooglePhoto = sanitizeProfilePicture(photoURL || auth.currentUser?.photoURL);
 
   try {
@@ -251,13 +343,70 @@ export async function loadOrCreateGoogleProfile(
             ? data.dailyCompleted.slice(0, 10)
             : [];
 
-      const missingRequired =
+      const existingThemesRaw = Array.isArray(data.unlockedThemes)
+        ? (data.unlockedThemes.filter((t) => VALID_THEMES.includes(t)) as ThemeId[])
+        : (['purple-gold'] as ThemeId[]);
+      const existingBgsRaw = Array.isArray(data.unlockedBackgrounds)
+        ? (data.unlockedBackgrounds.filter((b) => VALID_BACKGROUNDS.includes(b)) as BackgroundId[])
+        : (['purple-gold-geo', 'clean-surface'] as BackgroundId[]);
+      const existingRunnersRaw = Array.isArray(data.unlockedRunners)
+        ? (data.unlockedRunners.filter((r) => VALID_RUNNERS.includes(r)) as RunnerId[])
+        : (['volt-sprinter'] as RunnerId[]);
+
+      const baseTier = normalizeTier(data.tier, data.isPro);
+      const resolvedTier: SubscriptionTier =
+        adminRole === 'super-admin'
+          ? 'ultra'
+          : adminRole === 'executive-admin'
+            ? 'pro'
+            : isAutoPlus && baseTier === 'free'
+              ? 'plus'
+              : baseTier;
+
+      const resolvedThemes =
+        adminRole === 'super-admin'
+          ? [...VALID_THEMES]
+          : adminRole === 'executive-admin'
+            ? Array.from(new Set<ThemeId>([...EXEC_DEFAULT_THEMES, ...existingThemesRaw]))
+            : resolvedTier === 'plus'
+              ? Array.from(new Set<ThemeId>([...PLUS_DEFAULT_THEMES, ...existingThemesRaw]))
+              : existingThemesRaw.length > 0
+                ? existingThemesRaw
+                : (['purple-gold'] as ThemeId[]);
+
+      const resolvedBgs =
+        adminRole === 'super-admin'
+          ? [...VALID_BACKGROUNDS]
+          : adminRole === 'executive-admin'
+            ? Array.from(new Set<BackgroundId>([...EXEC_DEFAULT_BACKGROUNDS, ...existingBgsRaw]))
+            : existingBgsRaw.length > 0
+              ? existingBgsRaw
+              : (['purple-gold-geo', 'clean-surface'] as BackgroundId[]);
+
+      const resolvedRunners =
+        adminRole === 'super-admin'
+          ? [...VALID_RUNNERS]
+          : existingRunnersRaw.length > 0
+            ? existingRunnersRaw
+            : (['volt-sprinter'] as RunnerId[]);
+
+      const hasDisallowedKeys = Object.keys(data).some((k) => !ALLOWED_USER_DOC_KEYS.has(k));
+      const missingOrInvalid =
+        hasDisallowedKeys ||
         typeof data.uid !== 'string' ||
+        data.uid !== uid ||
         typeof data.displayName !== 'string' ||
+        data.displayName.length === 0 ||
         typeof data.coins !== 'number' ||
+        !Number.isInteger(data.coins) ||
         typeof data.gems !== 'number' ||
+        !Number.isInteger(data.gems) ||
+        typeof data.frostCoins !== 'number' ||
+        !Number.isInteger(data.frostCoins) ||
         typeof data.xp !== 'number' ||
+        !Number.isInteger(data.xp) ||
         typeof data.streakDays !== 'number' ||
+        !Number.isInteger(data.streakDays) ||
         !Array.isArray(data.dailyCompleted) ||
         typeof data.gamesPlayed !== 'number' ||
         typeof data.gamesWon !== 'number' ||
@@ -267,79 +416,62 @@ export async function loadOrCreateGoogleProfile(
         data.unlockedThemes.length === 0 ||
         !Array.isArray(data.unlockedBackgrounds) ||
         data.unlockedBackgrounds.length === 0 ||
+        typeof data.tier !== 'string' ||
         !data.createdAt;
-
-      if (missingRequired && auth.currentUser?.uid === uid && auth.currentUser?.emailVerified) {
-        const repairPayload: Record<string, unknown> = {
-          uid,
-          displayName: String(data.displayName || fallbackDisplayName || 'Player').slice(0, 40),
-          dailyCompleted: Array.isArray(data.dailyCompleted) ? data.dailyCompleted.slice(0, 10) : [],
-          gamesPlayed: clampInt(data.gamesPlayed, 0, 1000000),
-          gamesWon: clampInt(data.gamesWon, 0, 1000000),
-          activeTheme: VALID_THEMES.includes(data.activeTheme) ? data.activeTheme : 'purple-gold',
-          activeBackground: VALID_BACKGROUNDS.includes(data.activeBackground)
-            ? data.activeBackground
-            : 'purple-gold-geo',
-          unlockedThemes:
-            Array.isArray(data.unlockedThemes) && data.unlockedThemes.length > 0
-              ? data.unlockedThemes.filter((t: unknown) => VALID_THEMES.includes(t as ThemeId)).slice(0, 18)
-              : ['purple-gold'],
-          unlockedBackgrounds:
-            Array.isArray(data.unlockedBackgrounds) && data.unlockedBackgrounds.length > 0
-              ? data.unlockedBackgrounds.filter((b: unknown) => VALID_BACKGROUNDS.includes(b as BackgroundId)).slice(0, 22)
-              : ['purple-gold-geo', 'clean-surface'],
-          updatedAt: serverTimestamp(),
-        };
-        if (!data.createdAt) {
-          repairPayload.createdAt = serverTimestamp();
-        }
-        if (cleanEmail && data.email !== cleanEmail) {
-          repairPayload.email = cleanEmail;
-        }
-        await updateDoc(userRef, repairPayload).catch(() => {});
-      } else if (
-        cleanEmail &&
-        data.email !== cleanEmail &&
-        auth.currentUser?.uid === uid &&
-        auth.currentUser?.emailVerified
-      ) {
-        await updateDoc(userRef, { email: cleanEmail, updatedAt: serverTimestamp() }).catch(() => {});
-      }
-
-      const existingThemes = Array.isArray(data.unlockedThemes)
-        ? (data.unlockedThemes.filter((t) => VALID_THEMES.includes(t)) as ThemeId[])
-        : (['purple-gold'] as ThemeId[]);
-      const existingBgs = Array.isArray(data.unlockedBackgrounds)
-        ? (data.unlockedBackgrounds.filter((b) => VALID_BACKGROUNDS.includes(b)) as BackgroundId[])
-        : (['purple-gold-geo', 'clean-surface'] as BackgroundId[]);
-      const existingRunners = Array.isArray(data.unlockedRunners)
-        ? (data.unlockedRunners.filter((r) => VALID_RUNNERS.includes(r)) as RunnerId[])
-        : (['volt-sprinter'] as RunnerId[]);
-
-      const unlockedThemes =
-        adminRole === 'super-admin'
-          ? [...VALID_THEMES]
-          : adminRole === 'executive-admin'
-            ? Array.from(new Set<ThemeId>([...EXEC_DEFAULT_THEMES, ...existingThemes]))
-            : existingThemes;
-
-      const unlockedBackgrounds =
-        adminRole === 'super-admin'
-          ? [...VALID_BACKGROUNDS]
-          : adminRole === 'executive-admin'
-            ? Array.from(new Set<BackgroundId>([...EXEC_DEFAULT_BACKGROUNDS, ...existingBgs]))
-            : existingBgs;
-
-      const unlockedRunners =
-        adminRole === 'super-admin'
-          ? [...VALID_RUNNERS]
-          : existingRunners.length > 0
-            ? existingRunners
-            : (['volt-sprinter'] as RunnerId[]);
 
       const storedPic = sanitizeProfilePicture(
         typeof data.profilePicture === 'string' ? data.profilePicture : undefined,
       );
+
+      if (missingOrInvalid && auth.currentUser?.uid === uid) {
+        const cleanDoc: Record<string, unknown> = {
+          uid,
+          displayName: String(data.displayName || fallbackDisplayName || 'Player').trim().slice(0, 40) || 'Player',
+          coins: clampInt(data.coins ?? 200, 0, 10000000),
+          gems: clampInt(data.gems ?? 20, 0, 1000000),
+          frostCoins: clampInt(data.frostCoins ?? 0, 0, 1000000),
+          xp: clampInt(data.xp ?? 0, 0, 10000000),
+          streakDays: clampInt(data.streakDays ?? 1, 0, 36500),
+          lastDailyDate: typeof data.lastDailyDate === 'string' ? data.lastDailyDate.slice(0, 20) : '',
+          dailyCompleted,
+          gamesPlayed: clampInt(data.gamesPlayed ?? 0, 0, 1000000),
+          gamesWon: clampInt(data.gamesWon ?? 0, 0, 1000000),
+          gameLevels: normalizeGameLevels(data.gameLevels),
+          activeTheme: VALID_THEMES.includes(data.activeTheme) ? data.activeTheme : 'purple-gold',
+          colorMode: data.colorMode === 'light' || data.colorMode === 'dark' ? data.colorMode : 'dark',
+          activeBackground: VALID_BACKGROUNDS.includes(data.activeBackground)
+            ? data.activeBackground
+            : 'purple-gold-geo',
+          activeRunner: VALID_RUNNERS.includes(data.activeRunner) ? data.activeRunner : 'volt-sprinter',
+          unlockedThemes: resolvedThemes.slice(0, 45),
+          unlockedBackgrounds: resolvedBgs.slice(0, 22),
+          unlockedRunners: resolvedRunners.slice(0, 14),
+          tier: resolvedTier,
+          isPro: resolvedTier === 'pro' || resolvedTier === 'ultra' || adminRole !== null,
+          proCoinsClaimed: Boolean(data.proCoinsClaimed),
+          accountStopped: Boolean(data.accountStopped) && adminRole === null,
+          createdAt: data.createdAt || serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (cleanEmail) cleanDoc.email = cleanEmail;
+        if (storedPic || safeGooglePhoto) cleanDoc.profilePicture = storedPic || safeGooglePhoto;
+        if (typeof data.lastAdminBonusDate === 'string' && data.lastAdminBonusDate) {
+          cleanDoc.lastAdminBonusDate = data.lastAdminBonusDate.slice(0, 20);
+        }
+        if (typeof data.lastDailyTierDate === 'string' && data.lastDailyTierDate) {
+          cleanDoc.lastDailyTierDate = data.lastDailyTierDate.slice(0, 20);
+        }
+        if (typeof data.lastMonthlyFrostDate === 'string' && data.lastMonthlyFrostDate) {
+          cleanDoc.lastMonthlyFrostDate = data.lastMonthlyFrostDate.slice(0, 20);
+        }
+        await setDoc(userRef, cleanDoc).catch(() => {});
+      } else if (
+        cleanEmail &&
+        data.email !== cleanEmail &&
+        auth.currentUser?.uid === uid
+      ) {
+        await updateDoc(userRef, { email: cleanEmail, updatedAt: serverTimestamp() }).catch(() => {});
+      }
 
       return {
         uid,
@@ -348,6 +480,7 @@ export async function loadOrCreateGoogleProfile(
         profilePicture: storedPic || safeGooglePhoto,
         coins: clampInt(data.coins, 0, 10000000),
         gems: clampInt(data.gems, 0, 1000000),
+        frostCoins: clampInt(data.frostCoins ?? 0, 0, 1000000),
         xp: clampInt(data.xp, 0, 10000000),
         streakDays: clampInt(data.streakDays, 0, 36500),
         lastDailyDate: lastDate,
@@ -361,29 +494,46 @@ export async function loadOrCreateGoogleProfile(
           ? data.activeBackground
           : 'purple-gold-geo',
         activeRunner: VALID_RUNNERS.includes(data.activeRunner) ? data.activeRunner : 'volt-sprinter',
-        unlockedThemes,
-        unlockedBackgrounds,
-        unlockedRunners,
-        isPro: Boolean(data.isPro) || adminRole !== null,
+        unlockedThemes: resolvedThemes,
+        unlockedBackgrounds: resolvedBgs,
+        unlockedRunners: resolvedRunners,
+        tier: resolvedTier,
+        isPro: resolvedTier === 'pro' || resolvedTier === 'ultra' || adminRole !== null,
         proCoinsClaimed: Boolean(data.proCoinsClaimed),
         accountStopped: Boolean(data.accountStopped) && adminRole === null,
         lastAdminBonusDate:
           typeof data.lastAdminBonusDate === 'string' ? data.lastAdminBonusDate : '',
-        authProvider: 'google',
+        lastDailyTierDate:
+          typeof data.lastDailyTierDate === 'string' ? data.lastDailyTierDate : '',
+        lastMonthlyFrostDate:
+          typeof data.lastMonthlyFrostDate === 'string' ? data.lastMonthlyFrostDate : '',
+        authProvider: providerLabel,
       };
     }
 
     const cleanName = (seedFromLocal?.displayName || fallbackDisplayName || 'Player')
       .trim()
       .slice(0, 40);
+
+    const initialTier: SubscriptionTier =
+      adminRole === 'super-admin'
+        ? 'ultra'
+        : adminRole === 'executive-admin'
+          ? 'pro'
+          : isAutoPlus
+            ? 'plus'
+            : 'free';
+
     const unlockedThemes =
       adminRole === 'super-admin'
         ? [...VALID_THEMES]
         : adminRole === 'executive-admin'
           ? [...EXEC_DEFAULT_THEMES]
-          : seedFromLocal?.unlockedThemes?.length
-            ? seedFromLocal.unlockedThemes.slice(0, 15)
-            : (['purple-gold'] as ThemeId[]);
+          : initialTier === 'plus'
+            ? [...PLUS_DEFAULT_THEMES]
+            : seedFromLocal?.unlockedThemes?.length
+              ? seedFromLocal.unlockedThemes.slice(0, 45)
+              : (['purple-gold'] as ThemeId[]);
     const unlockedBackgrounds =
       adminRole === 'super-admin'
         ? [...VALID_BACKGROUNDS]
@@ -405,8 +555,9 @@ export async function loadOrCreateGoogleProfile(
     const newProfile: Record<string, unknown> = {
       uid,
       displayName: cleanName || 'Player',
-      coins: seedFromLocal ? clampInt(seedFromLocal.coins, 0, 10000000) : 200,
-      gems: seedFromLocal ? clampInt(seedFromLocal.gems, 0, 1000000) : 20,
+      coins: seedFromLocal ? clampInt(seedFromLocal.coins, 0, 200) : 200,
+      gems: seedFromLocal ? clampInt(seedFromLocal.gems, 0, 20) : 20,
+      frostCoins: 0,
       xp: seedFromLocal ? clampInt(seedFromLocal.xp, 0, 10000000) : 0,
       streakDays: seedFromLocal ? clampInt(seedFromLocal.streakDays, 1, 36500) : 1,
       lastDailyDate: seedFromLocal?.lastDailyDate?.slice(0, 20) || '',
@@ -421,13 +572,14 @@ export async function loadOrCreateGoogleProfile(
       unlockedThemes,
       unlockedBackgrounds,
       unlockedRunners,
-      isPro: adminRole !== null,
+      tier: initialTier,
+      isPro: initialTier === 'pro' || initialTier === 'ultra',
       proCoinsClaimed: false,
       accountStopped: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
-    if (cleanEmail && auth.currentUser?.emailVerified) {
+    if (cleanEmail) {
       newProfile.email = cleanEmail;
     }
     if (initialPic) {
@@ -442,6 +594,7 @@ export async function loadOrCreateGoogleProfile(
       profilePicture: initialPic,
       coins: newProfile.coins as number,
       gems: newProfile.gems as number,
+      frostCoins: 0,
       xp: newProfile.xp as number,
       streakDays: newProfile.streakDays as number,
       lastDailyDate: newProfile.lastDailyDate as string,
@@ -456,17 +609,263 @@ export async function loadOrCreateGoogleProfile(
       unlockedThemes,
       unlockedBackgrounds,
       unlockedRunners,
-      isPro: adminRole !== null,
+      tier: initialTier,
+      isPro: initialTier === 'pro' || initialTier === 'ultra',
       proCoinsClaimed: false,
       accountStopped: false,
       lastAdminBonusDate: '',
-      authProvider: 'google',
+      lastDailyTierDate: '',
+      lastMonthlyFrostDate: '',
+      authProvider: providerLabel,
     };
 
-    await syncPublicLeaderboard(builtProfile);
+    await syncPublicLeaderboard(builtProfile).catch(() => {});
     return builtProfile;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function claimTierAndAdminRewardsFirestore(
+  uid: string,
+  todayKey: string,
+  profile: UserProfile,
+): Promise<{
+  coins: number;
+  gems: number;
+  frostCoins: number;
+  tier: SubscriptionTier;
+  isPro: boolean;
+  unlockedThemes: ThemeId[];
+  unlockedBackgrounds: BackgroundId[];
+  unlockedRunners: RunnerId[];
+  lastDailyTierDate: string;
+  lastMonthlyFrostDate: string;
+  coinsAdded: number;
+  gemsAdded: number;
+  frostAdded: number;
+  notice: string | null;
+}> {
+  const path = `users/${uid}`;
+  const cleanDay = todayKey.slice(0, 10);
+  const cleanMonth = todayKey.slice(0, 7);
+
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return {
+      coins: profile.coins,
+      gems: profile.gems,
+      frostCoins: profile.frostCoins,
+      tier: profile.tier,
+      isPro: Boolean(profile.isPro),
+      unlockedThemes: profile.unlockedThemes,
+      unlockedBackgrounds: profile.unlockedBackgrounds,
+      unlockedRunners: profile.unlockedRunners,
+      lastDailyTierDate: profile.lastDailyTierDate || '',
+      lastMonthlyFrostDate: profile.lastMonthlyFrostDate || '',
+      coinsAdded: 0,
+      gemsAdded: 0,
+      frostAdded: 0,
+      notice: null,
+    };
+  }
+
+  const email = auth.currentUser.email;
+  const emailVerified = auth.currentUser.emailVerified;
+  const adminRole = getVerifiedAdminRole(email, emailVerified);
+  const isAutoPlus = isVerifiedAutoPlusEmail(email, emailVerified);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const userRef = doc(db, 'users', uid);
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) {
+        return {
+          coins: profile.coins,
+          gems: profile.gems,
+          frostCoins: profile.frostCoins,
+          tier: profile.tier,
+          isPro: Boolean(profile.isPro),
+          unlockedThemes: profile.unlockedThemes,
+          unlockedBackgrounds: profile.unlockedBackgrounds,
+          unlockedRunners: profile.unlockedRunners,
+          lastDailyTierDate: profile.lastDailyTierDate || '',
+          lastMonthlyFrostDate: profile.lastMonthlyFrostDate || '',
+          coinsAdded: 0,
+          gemsAdded: 0,
+          frostAdded: 0,
+          notice: null,
+        };
+      }
+
+      const data = snap.data();
+      const liveCoins = clampInt(data.coins, 0, 10000000);
+      const liveGems = clampInt(data.gems, 0, 1000000);
+      const liveFrost = clampInt(data.frostCoins ?? 0, 0, 1000000);
+      const liveThemes = Array.isArray(data.unlockedThemes)
+        ? (data.unlockedThemes.filter((t: unknown) => VALID_THEMES.includes(t as ThemeId)) as ThemeId[])
+        : (['purple-gold'] as ThemeId[]);
+      const liveBgs = Array.isArray(data.unlockedBackgrounds)
+        ? (data.unlockedBackgrounds.filter((b: unknown) => VALID_BACKGROUNDS.includes(b as BackgroundId)) as BackgroundId[])
+        : (['purple-gold-geo', 'clean-surface'] as BackgroundId[]);
+      const liveRunners = Array.isArray(data.unlockedRunners)
+        ? (data.unlockedRunners.filter((r: unknown) => VALID_RUNNERS.includes(r as RunnerId)) as RunnerId[])
+        : (['volt-sprinter'] as RunnerId[]);
+
+      const existingTier = normalizeTier(data.tier, data.isPro);
+      const nextTier: SubscriptionTier =
+        adminRole === 'super-admin'
+          ? 'ultra'
+          : adminRole === 'executive-admin'
+            ? 'pro'
+            : isAutoPlus && existingTier === 'free'
+              ? 'plus'
+              : existingTier;
+      const nextIsPro = nextTier === 'pro' || nextTier === 'ultra' || adminRole !== null;
+
+      const nextThemes =
+        adminRole === 'super-admin'
+          ? [...VALID_THEMES]
+          : adminRole === 'executive-admin'
+            ? Array.from(new Set<ThemeId>([...EXEC_DEFAULT_THEMES, ...liveThemes]))
+            : nextTier === 'plus'
+              ? Array.from(new Set<ThemeId>([...PLUS_DEFAULT_THEMES, ...liveThemes]))
+              : liveThemes;
+
+      const nextBgs =
+        adminRole === 'super-admin'
+          ? [...VALID_BACKGROUNDS]
+          : adminRole === 'executive-admin'
+            ? Array.from(new Set<BackgroundId>([...EXEC_DEFAULT_BACKGROUNDS, ...liveBgs]))
+            : liveBgs;
+
+      const nextRunners = adminRole === 'super-admin' ? [...VALID_RUNNERS] : liveRunners;
+
+      const lastDaily = typeof data.lastDailyTierDate === 'string' ? data.lastDailyTierDate : '';
+      const lastMonthly =
+        typeof data.lastMonthlyFrostDate === 'string' ? data.lastMonthlyFrostDate : '';
+
+      let coinsAdded = 0;
+      let gemsAdded = 0;
+      let frostAdded = 0;
+
+      const dailyDue = lastDaily !== cleanDay;
+      if (dailyDue) {
+        if (adminRole === 'super-admin') {
+          coinsAdded += 5000;
+          frostAdded += 50;
+        } else if (adminRole === 'executive-admin') {
+          coinsAdded += 1000;
+          frostAdded += 25;
+        } else if (nextTier === 'ultra') {
+          frostAdded += 50;
+        } else if (nextTier === 'pro') {
+          frostAdded += 25;
+        } else if (nextTier === 'plus') {
+          coinsAdded += 500;
+          gemsAdded += 50;
+        }
+      }
+
+      const monthlyDue = nextTier === 'plus' && lastMonthly !== cleanMonth;
+      if (monthlyDue) {
+        frostAdded += 2;
+      }
+
+      const nextCoins = Math.min(10000000, liveCoins + coinsAdded);
+      const nextGems = Math.min(1000000, liveGems + gemsAdded);
+      const nextFrost = Math.min(1000000, liveFrost + frostAdded);
+
+      const needsRoleSync =
+        nextTier !== data.tier ||
+        nextIsPro !== Boolean(data.isPro) ||
+        nextThemes.length !== liveThemes.length ||
+        nextBgs.length !== liveBgs.length ||
+        nextRunners.length !== liveRunners.length;
+
+      const shouldClaimDaily = dailyDue && (coinsAdded > 0 || gemsAdded > 0 || frostAdded > 0);
+      const shouldClaimMonthly = monthlyDue;
+
+      if (!needsRoleSync && !shouldClaimDaily && !shouldClaimMonthly) {
+        return {
+          coins: liveCoins,
+          gems: liveGems,
+          frostCoins: liveFrost,
+          tier: nextTier,
+          isPro: nextIsPro,
+          unlockedThemes: nextThemes,
+          unlockedBackgrounds: nextBgs,
+          unlockedRunners: nextRunners,
+          lastDailyTierDate: lastDaily,
+          lastMonthlyFrostDate: lastMonthly,
+          coinsAdded: 0,
+          gemsAdded: 0,
+          frostAdded: 0,
+          notice: null,
+        };
+      }
+
+      const updatePayload: Record<string, unknown> = {
+        coins: nextCoins,
+        gems: nextGems,
+        frostCoins: nextFrost,
+        tier: nextTier,
+        isPro: nextIsPro,
+        unlockedThemes: nextThemes.slice(0, 45),
+        unlockedBackgrounds: nextBgs.slice(0, 22),
+        unlockedRunners: nextRunners.slice(0, 14),
+        updatedAt: serverTimestamp(),
+      };
+      if (shouldClaimDaily) {
+        updatePayload.lastDailyTierDate = cleanDay;
+        if (adminRole) {
+          updatePayload.lastAdminBonusDate = cleanDay;
+        }
+      }
+      if (shouldClaimMonthly) {
+        updatePayload.lastMonthlyFrostDate = cleanMonth;
+      }
+
+      tx.update(userRef, updatePayload);
+
+      const parts: string[] = [];
+      if (nextCoins - liveCoins > 0) parts.push(`+${(nextCoins - liveCoins).toLocaleString()} Coins`);
+      if (nextGems - liveGems > 0) parts.push(`+${nextGems - liveGems} Gems`);
+      if (nextFrost - liveFrost > 0) parts.push(`+${nextFrost - liveFrost} Frost Coins`);
+
+      const notice =
+        parts.length > 0
+          ? `${
+              adminRole === 'super-admin'
+                ? 'Ultra Super Admin Daily Reward'
+                : adminRole === 'executive-admin'
+                  ? 'Executive Admin Daily Reward'
+                  : nextTier === 'ultra'
+                    ? 'Ultra 5K Daily Reward'
+                    : nextTier === 'pro'
+                      ? 'Pro 4K Daily Reward'
+                      : 'Plus 1K Reward'
+            }: ${parts.join(' · ')} added!`
+          : null;
+
+      return {
+        coins: nextCoins,
+        gems: nextGems,
+        frostCoins: nextFrost,
+        tier: nextTier,
+        isPro: nextIsPro,
+        unlockedThemes: nextThemes,
+        unlockedBackgrounds: nextBgs,
+        unlockedRunners: nextRunners,
+        lastDailyTierDate: shouldClaimDaily ? cleanDay : lastDaily,
+        lastMonthlyFrostDate: shouldClaimMonthly ? cleanMonth : lastMonthly,
+        coinsAdded: nextCoins - liveCoins,
+        gemsAdded: nextGems - liveGems,
+        frostAdded: nextFrost - liveFrost,
+        notice,
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -515,6 +914,7 @@ export async function updateGoogleUnlock(
   data: {
     coins: number;
     gems: number;
+    frostCoins: number;
     unlockedThemes: ThemeId[];
     unlockedBackgrounds: BackgroundId[];
     unlockedRunners: RunnerId[];
@@ -526,12 +926,13 @@ export async function updateGoogleUnlock(
   const path = `users/${uid}`;
   try {
     if (!auth.currentUser || auth.currentUser.uid !== uid) return;
-    const safeThemes = data.unlockedThemes.filter((t) => VALID_THEMES.includes(t)).slice(0, 18);
+    const safeThemes = data.unlockedThemes.filter((t) => VALID_THEMES.includes(t)).slice(0, 45);
     const safeBgs = data.unlockedBackgrounds.filter((b) => VALID_BACKGROUNDS.includes(b)).slice(0, 22);
     const safeRunners = data.unlockedRunners.filter((r) => VALID_RUNNERS.includes(r)).slice(0, 14);
     await updateDoc(doc(db, 'users', uid), {
       coins: clampInt(data.coins, 0, 10000000),
       gems: clampInt(data.gems, 0, 1000000),
+      frostCoins: clampInt(data.frostCoins, 0, 1000000),
       unlockedThemes: safeThemes.length > 0 ? safeThemes : ['purple-gold'],
       unlockedBackgrounds: safeBgs.length > 0 ? safeBgs : ['purple-gold-geo', 'clean-surface'],
       unlockedRunners: safeRunners.length > 0 ? safeRunners : ['volt-sprinter'],
@@ -547,50 +948,17 @@ export async function updateGoogleUnlock(
   }
 }
 
-export async function claimDailyAdminBonusFirestore(
-  uid: string,
-  todayKey: string,
-  currentCoins: number,
-): Promise<{ coins: number; awarded: boolean }> {
-  const path = `users/${uid}`;
-  const cleanDate = todayKey.slice(0, 20);
-  if (!auth.currentUser || auth.currentUser.uid !== uid || !auth.currentUser.emailVerified) {
-    return { coins: currentCoins, awarded: false };
-  }
-  try {
-    return await runTransaction(db, async (tx) => {
-      const userRef = doc(db, 'users', uid);
-      const snap = await tx.get(userRef);
-      if (!snap.exists()) {
-        return { coins: currentCoins, awarded: false };
-      }
-      const data = snap.data();
-      const liveCoins = clampInt(data.coins, 0, 10000000);
-      if (data.lastAdminBonusDate === cleanDate) {
-        return { coins: liveCoins, awarded: false };
-      }
-      const nextCoins = Math.min(10000000, liveCoins + 1000);
-      if (nextCoins === liveCoins) {
-        return { coins: liveCoins, awarded: false };
-      }
-      tx.update(userRef, {
-        coins: nextCoins,
-        lastAdminBonusDate: cleanDate,
-        updatedAt: serverTimestamp(),
-      });
-      return { coins: nextCoins, awarded: true };
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
-}
-
-export async function setGoogleUserProStatus(
+export async function setGoogleUserTierStatus(
   targetUid: string,
-  nextIsPro: boolean,
-  _currentCoins = 0,
-  _alreadyClaimed = false,
-): Promise<{ isPro: boolean; proCoinsClaimed: boolean; coins: number; coinsAdded: number }> {
+  nextTier: SubscriptionTier,
+): Promise<{
+  tier: SubscriptionTier;
+  isPro: boolean;
+  proCoinsClaimed: boolean;
+  coins: number;
+  coinsAdded: number;
+  unlockedThemes: ThemeId[];
+}> {
   const path = `users/${targetUid}`;
   try {
     return await runTransaction(db, async (tx) => {
@@ -602,20 +970,34 @@ export async function setGoogleUserProStatus(
       const data = snap.data();
       const liveCoins = clampInt(data.coins, 0, 10000000);
       const liveClaimed = Boolean(data.proCoinsClaimed);
-      const grantCoins = nextIsPro && !liveClaimed ? 10000 : 0;
-      const nextCoins = Math.min(10000000, liveCoins + grantCoins);
-      const nextClaimed = liveClaimed || nextIsPro;
+      const grantWelcome = (nextTier === 'pro' || nextTier === 'ultra') && !liveClaimed ? 10000 : 0;
+      const nextCoins = Math.min(10000000, liveCoins + grantWelcome);
+      const nextClaimed = liveClaimed || nextTier === 'pro' || nextTier === 'ultra';
+      const nextIsPro = nextTier === 'pro' || nextTier === 'ultra';
+
+      const currentThemes = Array.isArray(data.unlockedThemes)
+        ? (data.unlockedThemes.filter((t: unknown) => VALID_THEMES.includes(t as ThemeId)) as ThemeId[])
+        : (['purple-gold'] as ThemeId[]);
+      const nextThemes =
+        nextTier === 'plus' || nextTier === 'ultra'
+          ? Array.from(new Set<ThemeId>([...PLUS_DEFAULT_THEMES, ...currentThemes])).slice(0, 45)
+          : currentThemes;
+
       tx.update(userRef, {
+        tier: nextTier,
         isPro: nextIsPro,
         proCoinsClaimed: nextClaimed,
         coins: nextCoins,
+        unlockedThemes: nextThemes,
         updatedAt: serverTimestamp(),
       });
       return {
+        tier: nextTier,
         isPro: nextIsPro,
         proCoinsClaimed: nextClaimed,
         coins: nextCoins,
         coinsAdded: nextCoins - liveCoins,
+        unlockedThemes: nextThemes,
       };
     });
   } catch (error) {
@@ -654,6 +1036,7 @@ export async function recordGoogleProgress(
     await updateDoc(doc(db, 'users', profile.uid), {
       coins: clampInt(profile.coins, 0, 10000000),
       gems: clampInt(profile.gems, 0, 1000000),
+      frostCoins: clampInt(profile.frostCoins, 0, 1000000),
       xp: clampInt(profile.xp, 0, 10000000),
       streakDays: clampInt(profile.streakDays, 0, 36500),
       lastDailyDate: (profile.lastDailyDate || today).slice(0, 20),
@@ -674,7 +1057,7 @@ export async function recordGoogleProgress(
       createdAt: serverTimestamp(),
     });
 
-    await syncPublicLeaderboard(profile);
+    await syncPublicLeaderboard(profile).catch(() => {});
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, userPath);
   }
@@ -689,8 +1072,10 @@ export async function syncPublicLeaderboard(profile: UserProfile): Promise<void>
       xp: clampInt(profile.xp, 0, 10000000),
       coins: clampInt(profile.coins, 0, 10000000),
       gems: clampInt(profile.gems, 0, 1000000),
+      frostCoins: clampInt(profile.frostCoins, 0, 1000000),
       gamesWon: clampInt(profile.gamesWon, 0, 1000000),
-      isPro: Boolean(profile.isPro),
+      tier: profile.tier || 'free',
+      isPro: profile.tier === 'pro' || profile.tier === 'ultra' || Boolean(profile.isPro),
       isPublic: !profile.accountStopped,
       updatedAt: serverTimestamp(),
     };
@@ -725,7 +1110,9 @@ export async function fetchGoogleLeaderboard(): Promise<LeaderboardEntry[]> {
         xp: clampInt(data.xp, 0, 10000000),
         coins: clampInt(data.coins, 0, 10000000),
         gems: clampInt(data.gems, 0, 1000000),
+        frostCoins: clampInt(data.frostCoins ?? 0, 0, 1000000),
         gamesWon: clampInt(data.gamesWon, 0, 1000000),
+        tier: normalizeTier(data.tier, data.isPro),
         isPro: Boolean(data.isPro),
       };
     });
@@ -743,7 +1130,7 @@ export async function logFirestoreActivity(
     gemsDelta?: number;
   },
 ): Promise<void> {
-  if (!auth.currentUser || !auth.currentUser.emailVerified) return;
+  if (!auth.currentUser) return;
   const path = 'activity';
   try {
     const payload: Record<string, unknown> = {
@@ -780,6 +1167,7 @@ export async function fetchAdminFirestoreOverview(): Promise<{
     googleAccounts = usersSnap.docs.map((d) => {
       const data = d.data();
       const updatedTs = data.updatedAt?.toDate ? data.updatedAt.toDate().toISOString() : undefined;
+      const tier = normalizeTier(data.tier, data.isPro);
       return {
         uid: String(data.uid || d.id),
         displayName: String(data.displayName || 'Player'),
@@ -790,6 +1178,7 @@ export async function fetchAdminFirestoreOverview(): Promise<{
         provider: 'google',
         coins: clampInt(data.coins, 0, 10000000),
         gems: clampInt(data.gems, 0, 1000000),
+        frostCoins: clampInt(data.frostCoins ?? 0, 0, 1000000),
         xp: clampInt(data.xp, 0, 10000000),
         gamesPlayed: clampInt(data.gamesPlayed, 0, 1000000),
         gamesWon: clampInt(data.gamesWon, 0, 1000000),
@@ -798,7 +1187,8 @@ export async function fetchAdminFirestoreOverview(): Promise<{
         activeBackground: VALID_BACKGROUNDS.includes(data.activeBackground)
           ? data.activeBackground
           : 'purple-gold-geo',
-        isPro: Boolean(data.isPro),
+        tier,
+        isPro: tier === 'pro' || tier === 'ultra' || Boolean(data.isPro),
         proCoinsClaimed: Boolean(data.proCoinsClaimed),
         accountStopped: Boolean(data.accountStopped),
         updatedAt: updatedTs,

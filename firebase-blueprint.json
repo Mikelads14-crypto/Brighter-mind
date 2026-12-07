@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated player profile, currency balances, Pro status, account state, theme/mode preferences, runners, and daily progress.",
+      "description": "Authenticated player profile, currency balances (Coins, Gems, Frost Coins), subscription tier (free, plus, pro, ultra), account state, theme/mode preferences, runners, and daily progress.",
       "type": "object",
       "properties": {
         "uid": {
@@ -22,13 +22,16 @@
         },
         "profilePicture": {
           "type": "string",
-          "maxLength": 300,
+          "maxLength": 600,
           "description": "Preset avatar key (avatar:*), uploaded server avatar path, or HTTPS photo URL."
         },
         "coins": {
           "type": "integer"
         },
         "gems": {
+          "type": "integer"
+        },
+        "frostCoins": {
           "type": "integer"
         },
         "xp": {
@@ -68,7 +71,37 @@
             "cyber-cherry",
             "sahara-dusk",
             "lavender-cloud",
-            "midnight-carbon"
+            "midnight-carbon",
+            "arctic-mint",
+            "royal-sapphire",
+            "crimson-velvet",
+            "solar-eclipse",
+            "matcha-zen",
+            "cobalt-volt",
+            "rose-quartz",
+            "volcanic-ash",
+            "northern-violet",
+            "golden-ivory",
+            "deep-amethyst",
+            "coral-lagoon",
+            "nordic-slate",
+            "synthwave-dusk",
+            "forest-moss",
+            "honeycomb-gold",
+            "cherry-blossom",
+            "starlight-indigo",
+            "bronze-steampunk",
+            "glacier-cyan",
+            "plum-berry",
+            "turquoise-mirage",
+            "obsidian-ruby",
+            "mocha-cream",
+            "citrine-splash",
+            "plasma-teal",
+            "peony-blush",
+            "copper-canyon",
+            "titanium-mist",
+            "nebula-ultraviolet"
           ]
         },
         "colorMode": {
@@ -120,6 +153,10 @@
         "unlockedRunners": {
           "type": "array"
         },
+        "tier": {
+          "type": "string",
+          "enum": ["free", "plus", "pro", "ultra"]
+        },
         "isPro": {
           "type": "boolean"
         },
@@ -130,6 +167,14 @@
           "type": "boolean"
         },
         "lastAdminBonusDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "lastDailyTierDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "lastMonthlyFrostDate": {
           "type": "string",
           "maxLength": 20
         },
@@ -147,6 +192,7 @@
         "displayName",
         "coins",
         "gems",
+        "frostCoins",
         "xp",
         "streakDays",
         "dailyCompleted",
@@ -156,6 +202,7 @@
         "activeBackground",
         "unlockedThemes",
         "unlockedBackgrounds",
+        "tier",
         "createdAt",
         "updatedAt"
       ]
@@ -223,7 +270,7 @@
         },
         "profilePicture": {
           "type": "string",
-          "maxLength": 300
+          "maxLength": 600
         },
         "xp": {
           "type": "integer"
@@ -234,8 +281,15 @@
         "gems": {
           "type": "integer"
         },
+        "frostCoins": {
+          "type": "integer"
+        },
         "gamesWon": {
           "type": "integer"
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["free", "plus", "pro", "ultra"]
         },
         "isPro": {
           "type": "boolean"
@@ -315,7 +369,7 @@
       "schema": {
         "$ref": "#/entities/UserProfile"
       },
-      "description": "Private player profile, wallet, Pro status, account state, customization, and daily streak tracking."
+      "description": "Private player profile, wallet, subscription tier, account state, customization, and daily streak tracking."
     },
     "/users/{userId}/progress/{progressId}": {
       "schema": {
