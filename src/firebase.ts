@@ -312,7 +312,64 @@ export async function firebaseLogInWithEmail(
   );
 }
 
-export async function loadOrCreateGoogleProfile(
+const REQUIRED_LEVEL_KEYS: Array<keyof GameLevels> = [
+  'puzzles',
+  'riddles',
+  'math',
+  'science',
+  'word-swipe',
+  'vocabulary',
+  'quizzes',
+  'unscramble',
+];
+
+const ALL_LEVEL_KEYS = new Set<string>([...REQUIRED_LEVEL_KEYS, 'color-check', 'runner']);
+
+function isGameLevelsValidForRules(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const obj = raw as Record<string, unknown>;
+  const keys = Object.keys(obj);
+  for (const req of REQUIRED_LEVEL_KEYS) {
+    if (!(req in obj)) return false;
+  }
+  for (const k of keys) {
+    if (!ALL_LEVEL_KEYS.has(k)) return false;
+    const v = obj[k];
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 1000) return false;
+  }
+  return true;
+}
+
+const inFlightProfileLoads = new Map<string, Promise<UserProfile>>();
+
+export function loadOrCreateGoogleProfile(
+  uid: string,
+  fallbackDisplayName: string,
+  email: string | null,
+  seedFromLocal?: UserProfile | null,
+  photoURL?: string | null,
+  providerLabel: 'google' | 'backend' = 'google',
+): Promise<UserProfile> {
+  const existingPromise = inFlightProfileLoads.get(uid);
+  if (existingPromise) return existingPromise;
+
+  const task = loadOrCreateGoogleProfileInternal(
+    uid,
+    fallbackDisplayName,
+    email,
+    seedFromLocal,
+    photoURL,
+    providerLabel,
+  ).finally(() => {
+    if (inFlightProfileLoads.get(uid) === task) {
+      inFlightProfileLoads.delete(uid);
+    }
+  });
+  inFlightProfileLoads.set(uid, task);
+  return task;
+}
+
+async function loadOrCreateGoogleProfileInternal(
   uid: string,
   fallbackDisplayName: string,
   email: string | null,
@@ -340,7 +397,7 @@ export async function loadOrCreateGoogleProfile(
         lastDate && lastDate !== today
           ? []
           : Array.isArray(data.dailyCompleted)
-            ? data.dailyCompleted.slice(0, 10)
+            ? data.dailyCompleted.filter((item): item is string => typeof item === 'string').slice(0, 10)
             : [];
 
       const existingThemesRaw = Array.isArray(data.unlockedThemes)
@@ -362,6 +419,7 @@ export async function loadOrCreateGoogleProfile(
             : isAutoPlus && baseTier === 'free'
               ? 'plus'
               : baseTier;
+      const expectedIsPro = resolvedTier === 'pro' || resolvedTier === 'ultra' || adminRole !== null;
 
       const resolvedThemes =
         adminRole === 'super-admin'
@@ -391,20 +449,55 @@ export async function loadOrCreateGoogleProfile(
             : (['volt-sprinter'] as RunnerId[]);
 
       const hasDisallowedKeys = Object.keys(data).some((k) => !ALLOWED_USER_DOC_KEYS.has(k));
+      const hasValidCreatedAt =
+        Boolean(data.createdAt) && typeof (data.createdAt as { toMillis?: unknown }).toMillis === 'function';
+      const hasValidPic =
+        !('profilePicture' in data) ||
+        (typeof data.profilePicture === 'string' && Boolean(sanitizeProfilePicture(data.profilePicture)));
+      const hasValidEmailField = !('email' in data) || typeof data.email === 'string';
+      const hasValidThemes =
+        Array.isArray(data.unlockedThemes) &&
+        data.unlockedThemes.length >= 1 &&
+        data.unlockedThemes.length <= 50 &&
+        data.unlockedThemes.every((t) => VALID_THEMES.includes(t));
+      const hasValidBgs =
+        Array.isArray(data.unlockedBackgrounds) &&
+        data.unlockedBackgrounds.length >= 1 &&
+        data.unlockedBackgrounds.length <= 25 &&
+        data.unlockedBackgrounds.every((b) => VALID_BACKGROUNDS.includes(b));
+      const hasValidRunners =
+        !('unlockedRunners' in data) ||
+        (Array.isArray(data.unlockedRunners) &&
+          data.unlockedRunners.length >= 1 &&
+          data.unlockedRunners.length <= 15 &&
+          data.unlockedRunners.every((r) => VALID_RUNNERS.includes(r)));
+
       const missingOrInvalid =
         hasDisallowedKeys ||
+        !hasValidCreatedAt ||
+        !hasValidPic ||
+        !hasValidEmailField ||
+        !isGameLevelsValidForRules(data.gameLevels) ||
+        !hasValidThemes ||
+        !hasValidBgs ||
+        !hasValidRunners ||
         typeof data.uid !== 'string' ||
         data.uid !== uid ||
         typeof data.displayName !== 'string' ||
         data.displayName.length === 0 ||
+        data.displayName.length > 40 ||
         typeof data.coins !== 'number' ||
         !Number.isInteger(data.coins) ||
+        data.coins < 0 ||
         typeof data.gems !== 'number' ||
         !Number.isInteger(data.gems) ||
+        data.gems < 0 ||
         typeof data.frostCoins !== 'number' ||
         !Number.isInteger(data.frostCoins) ||
+        data.frostCoins < 0 ||
         typeof data.xp !== 'number' ||
         !Number.isInteger(data.xp) ||
+        data.xp < 0 ||
         typeof data.streakDays !== 'number' ||
         !Number.isInteger(data.streakDays) ||
         !Array.isArray(data.dailyCompleted) ||
@@ -412,12 +505,10 @@ export async function loadOrCreateGoogleProfile(
         typeof data.gamesWon !== 'number' ||
         !VALID_THEMES.includes(data.activeTheme) ||
         !VALID_BACKGROUNDS.includes(data.activeBackground) ||
-        !Array.isArray(data.unlockedThemes) ||
-        data.unlockedThemes.length === 0 ||
-        !Array.isArray(data.unlockedBackgrounds) ||
-        data.unlockedBackgrounds.length === 0 ||
-        typeof data.tier !== 'string' ||
-        !data.createdAt;
+        ('activeRunner' in data && !VALID_RUNNERS.includes(data.activeRunner)) ||
+        ('colorMode' in data && data.colorMode !== 'dark' && data.colorMode !== 'light') ||
+        (data.tier !== 'free' && data.tier !== 'plus' && data.tier !== 'pro' && data.tier !== 'ultra') ||
+        (adminRole !== null && (data.tier !== resolvedTier || Boolean(data.isPro) !== expectedIsPro || data.accountStopped === true));
 
       const storedPic = sanitizeProfilePicture(
         typeof data.profilePicture === 'string' ? data.profilePicture : undefined,
@@ -447,10 +538,10 @@ export async function loadOrCreateGoogleProfile(
           unlockedBackgrounds: resolvedBgs.slice(0, 22),
           unlockedRunners: resolvedRunners.slice(0, 14),
           tier: resolvedTier,
-          isPro: resolvedTier === 'pro' || resolvedTier === 'ultra' || adminRole !== null,
+          isPro: expectedIsPro,
           proCoinsClaimed: Boolean(data.proCoinsClaimed),
           accountStopped: Boolean(data.accountStopped) && adminRole === null,
-          createdAt: data.createdAt || serverTimestamp(),
+          createdAt: hasValidCreatedAt ? data.createdAt : serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
         if (cleanEmail) cleanDoc.email = cleanEmail;

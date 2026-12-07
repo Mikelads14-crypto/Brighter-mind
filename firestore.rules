@@ -416,6 +416,13 @@ service cloud.firestore {
       && data.createdAt is timestamp;
     }
 
+    function isLegacyProfileNeedsRepair(data, userId) {
+      return !isValidUserProfile(data, userId)
+      || !('gameLevels' in data)
+      || (isAdmin() && (existingTier(data) != (isSuperAdmin() ? 'ultra' : 'pro') || !('isPro' in data) || data.isPro != true))
+      || (isAutoPlusUser() && existingTier(data) == 'free');
+    }
+
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
@@ -440,7 +447,7 @@ service cloud.firestore {
       allow update: if isSignedIn() && isValidId(userId)
         && isValidUserProfile(incoming(), userId)
         && (!('uid' in existing()) || incoming().uid == existing().uid)
-        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && (!('createdAt' in existing()) || !(existing().createdAt is timestamp) || incoming().createdAt == existing().createdAt)
         && incoming().updatedAt == request.time
         && (
           (
@@ -467,31 +474,15 @@ service cloud.firestore {
                 && incoming().frostCoins <= safeFrost(existing(), 0) + 10
               )
               ||
-              // Action: Repair legacy profile missing required fields or extra legacy keys
+              // Action: Repair legacy profile missing required fields, extra keys, or invalid nested structures
               (
-                (
-                  !existing().keys().hasAll([
-                    'uid', 'displayName', 'coins', 'gems', 'frostCoins', 'xp', 'streakDays',
-                    'dailyCompleted', 'gamesPlayed', 'gamesWon',
-                    'activeTheme', 'activeBackground', 'unlockedThemes', 'unlockedBackgrounds',
-                    'tier', 'createdAt', 'updatedAt'
-                  ])
-                  ||
-                  !existing().keys().hasOnly([
-                    'uid', 'displayName', 'email', 'profilePicture', 'lastDailyDate',
-                    'coins', 'gems', 'frostCoins', 'xp', 'streakDays',
-                    'dailyCompleted', 'gamesPlayed', 'gamesWon', 'gameLevels',
-                    'activeTheme', 'colorMode', 'activeBackground', 'activeRunner',
-                    'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners',
-                    'tier', 'isPro', 'proCoinsClaimed', 'accountStopped',
-                    'lastAdminBonusDate', 'lastDailyTierDate', 'lastMonthlyFrostDate',
-                    'createdAt', 'updatedAt'
-                  ])
-                )
+                isLegacyProfileNeedsRepair(existing(), userId)
                 && incoming().coins <= safeCoins(existing(), 200)
                 && incoming().gems <= safeGems(existing(), 20)
                 && incoming().frostCoins <= safeFrost(existing(), 0)
                 && isTierValidForOwner(existingTier(existing()))
+                && (isAdmin() || !('accountStopped' in incoming()) || incoming().accountStopped == (('accountStopped' in existing() && existing().accountStopped is bool) ? existing().accountStopped : false))
+                && (!('lastDailyTierDate' in existing()) || !(existing().lastDailyTierDate is string) || existing().lastDailyTierDate.size() == 0 || ('lastDailyTierDate' in incoming() && incoming().lastDailyTierDate == existing().lastDailyTierDate))
               )
             )
           )
