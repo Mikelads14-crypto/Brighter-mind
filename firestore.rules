@@ -133,7 +133,31 @@ service cloud.firestore {
         'cosmic-nebula',
         'sahara-dunes',
         'tokyo-lanterns',
-        'clean-surface'
+        'clean-surface',
+        'grand-canyon',
+        'venice-canals',
+        'london-big-ben',
+        'new-york-skyline',
+        'pyramids-giza',
+        'northern-lights-iceland',
+        'banff-emerald-lake',
+        'amalfi-coast',
+        'petra-rose-city',
+        'mount-fuji-dawn',
+        'great-barrier-reef',
+        'serengeti-savanna',
+        'alps-chalet-snow',
+        'lantern-festival-taiwan',
+        'golden-gate-mist',
+        'redwood-cathedral',
+        'angkor-wat-sunrise',
+        'petronas-twins-night',
+        'andromeda-core',
+        'saturn-rings-orbit',
+        'cyberpunk-metropolis',
+        'crystal-ice-cavern',
+        'cherry-blossom-river',
+        'starlight-observatory'
       ];
     }
 
@@ -152,6 +176,17 @@ service cloud.firestore {
       ];
     }
 
+    function isValidBoardStyle(styleId) {
+      return styleId is string && styleId in [
+        'classic-wood',
+        'marble-gold',
+        'emerald-velvet',
+        'frost-crystal',
+        'neon-cyber',
+        'obsidian-ruby'
+      ];
+    }
+
     function isValidProfilePicture(pic) {
       return pic is string
         && pic.size() >= 1
@@ -166,7 +201,10 @@ service cloud.firestore {
     function isValidGameLevels(levels) {
       return levels is map
         && levels.keys().hasAll(['puzzles', 'riddles', 'math', 'science', 'word-swipe', 'vocabulary', 'quizzes', 'unscramble'])
-        && levels.keys().hasOnly(['puzzles', 'riddles', 'math', 'science', 'word-swipe', 'vocabulary', 'quizzes', 'unscramble', 'color-check', 'runner'])
+        && levels.keys().hasOnly([
+          'puzzles', 'riddles', 'math', 'science', 'word-swipe', 'vocabulary', 'quizzes', 'unscramble',
+          'color-check', 'runner', 'water-sort', 'ludo', 'chess', 'scrabble', 'monopoly'
+        ])
         && levels.puzzles is int && levels.puzzles >= 1 && levels.puzzles <= 1000
         && levels.riddles is int && levels.riddles >= 1 && levels.riddles <= 1000
         && levels.math is int && levels.math >= 1 && levels.math <= 1000
@@ -176,7 +214,12 @@ service cloud.firestore {
         && levels.quizzes is int && levels.quizzes >= 1 && levels.quizzes <= 1000
         && levels.unscramble is int && levels.unscramble >= 1 && levels.unscramble <= 1000
         && (!('color-check' in levels) || (levels['color-check'] is int && levels['color-check'] >= 1 && levels['color-check'] <= 1000))
-        && (!('runner' in levels) || (levels.runner is int && levels.runner >= 1 && levels.runner <= 1000));
+        && (!('runner' in levels) || (levels.runner is int && levels.runner >= 1 && levels.runner <= 1000))
+        && (!('water-sort' in levels) || (levels['water-sort'] is int && levels['water-sort'] >= 1 && levels['water-sort'] <= 1000))
+        && (!('ludo' in levels) || (levels.ludo is int && levels.ludo >= 1 && levels.ludo <= 1000))
+        && (!('chess' in levels) || (levels.chess is int && levels.chess >= 1 && levels.chess <= 1000))
+        && (!('scrabble' in levels) || (levels.scrabble is int && levels.scrabble >= 1 && levels.scrabble <= 1000))
+        && (!('monopoly' in levels) || (levels.monopoly is int && levels.monopoly >= 1 && levels.monopoly <= 1000));
     }
 
     function isValidUserProfile(data, userId) {
@@ -188,11 +231,13 @@ service cloud.firestore {
       ])
       && data.keys().hasOnly([
         'uid', 'displayName', 'email', 'profilePicture', 'lastDailyDate',
-        'coins', 'gems', 'frostCoins', 'xp', 'streakDays',
+        'coins', 'gems', 'frostCoins', 'xp', 'weeklyXp', 'lastWeeklyClaimKey',
+        'christmasXp', 'claimedChristmasMilestones', 'streakDays',
         'dailyCompleted', 'gamesPlayed', 'gamesWon', 'gameLevels',
-        'activeTheme', 'colorMode', 'activeBackground', 'activeRunner',
-        'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners',
-        'tier', 'isPro', 'proCoinsClaimed', 'accountStopped',
+        'activeTheme', 'colorMode', 'activeBackground', 'activeRunner', 'activeBoardStyle',
+        'language', 'slideshowEnabled', 'slideshowIntervalSec',
+        'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners', 'unlockedGames', 'unlockedBoardStyles',
+        'tier', 'isPro', 'proCoinsClaimed', 'accountStopped', 'freezeReason',
         'lastAdminBonusDate', 'lastDailyTierDate', 'lastMonthlyFrostDate',
         'createdAt', 'updatedAt'
       ])
@@ -201,12 +246,18 @@ service cloud.firestore {
       && (!('email' in data) || (data.email is string && data.email.size() <= 120))
       && (!('profilePicture' in data) || isValidProfilePicture(data.profilePicture))
       && (!('lastDailyDate' in data) || (data.lastDailyDate is string && data.lastDailyDate.size() <= 20))
+      && (!('lastWeeklyClaimKey' in data) || (data.lastWeeklyClaimKey is string && data.lastWeeklyClaimKey.size() <= 24))
       && (!('lastAdminBonusDate' in data) || (data.lastAdminBonusDate is string && data.lastAdminBonusDate.size() <= 20))
       && (!('lastDailyTierDate' in data) || (data.lastDailyTierDate is string && data.lastDailyTierDate.size() <= 20))
       && (!('lastMonthlyFrostDate' in data) || (data.lastMonthlyFrostDate is string && data.lastMonthlyFrostDate.size() <= 20))
+      && (!('freezeReason' in data) || (data.freezeReason is string && data.freezeReason.size() <= 200))
       && (!('gameLevels' in data) || isValidGameLevels(data.gameLevels))
       && (!('colorMode' in data) || (data.colorMode is string && data.colorMode in ['dark', 'light']))
+      && (!('language' in data) || (data.language is string && data.language in ['en', 'es', 'fr', 'de', 'pt', 'ar']))
+      && (!('slideshowEnabled' in data) || data.slideshowEnabled is bool)
+      && (!('slideshowIntervalSec' in data) || (data.slideshowIntervalSec is int && data.slideshowIntervalSec >= 5 && data.slideshowIntervalSec <= 300))
       && (!('activeRunner' in data) || isValidRunner(data.activeRunner))
+      && (!('activeBoardStyle' in data) || isValidBoardStyle(data.activeBoardStyle))
       && (data.tier is string && data.tier in ['free', 'plus', 'pro', 'ultra'])
       && (!('isPro' in data) || data.isPro is bool)
       && (!('proCoinsClaimed' in data) || data.proCoinsClaimed is bool)
@@ -215,6 +266,12 @@ service cloud.firestore {
       && data.gems is int && data.gems >= 0 && data.gems <= 1000000
       && data.frostCoins is int && data.frostCoins >= 0 && data.frostCoins <= 1000000
       && data.xp is int && data.xp >= 0 && data.xp <= 10000000
+      && (!('weeklyXp' in data) || (data.weeklyXp is int && data.weeklyXp >= 0 && data.weeklyXp <= 10000000))
+      && (!('christmasXp' in data) || (data.christmasXp is int && data.christmasXp >= 0 && data.christmasXp <= 10000000))
+      && (!('claimedChristmasMilestones' in data) || (
+        data.claimedChristmasMilestones is list && data.claimedChristmasMilestones.size() <= 10
+        && (data.claimedChristmasMilestones.size() == 0 || data.claimedChristmasMilestones[0] is int)
+      ))
       && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 36500
       && data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 1000000
       && data.gamesWon is int && data.gamesWon >= 0 && data.gamesWon <= 1000000
@@ -265,7 +322,7 @@ service cloud.firestore {
         'titanium-mist',
         'nebula-ultraviolet'
       ])
-      && data.unlockedBackgrounds is list && data.unlockedBackgrounds.size() >= 1 && data.unlockedBackgrounds.size() <= 25
+      && data.unlockedBackgrounds is list && data.unlockedBackgrounds.size() >= 1 && data.unlockedBackgrounds.size() <= 45
       && data.unlockedBackgrounds[0] is string
       && data.unlockedBackgrounds.hasOnly([
         'purple-gold-geo',
@@ -283,7 +340,31 @@ service cloud.firestore {
         'cosmic-nebula',
         'sahara-dunes',
         'tokyo-lanterns',
-        'clean-surface'
+        'clean-surface',
+        'grand-canyon',
+        'venice-canals',
+        'london-big-ben',
+        'new-york-skyline',
+        'pyramids-giza',
+        'northern-lights-iceland',
+        'banff-emerald-lake',
+        'amalfi-coast',
+        'petra-rose-city',
+        'mount-fuji-dawn',
+        'great-barrier-reef',
+        'serengeti-savanna',
+        'alps-chalet-snow',
+        'lantern-festival-taiwan',
+        'golden-gate-mist',
+        'redwood-cathedral',
+        'angkor-wat-sunrise',
+        'petronas-twins-night',
+        'andromeda-core',
+        'saturn-rings-orbit',
+        'cyberpunk-metropolis',
+        'crystal-ice-cavern',
+        'cherry-blossom-river',
+        'starlight-observatory'
       ])
       && (!('unlockedRunners' in data) || (
         data.unlockedRunners is list && data.unlockedRunners.size() >= 1 && data.unlockedRunners.size() <= 15
@@ -300,6 +381,14 @@ service cloud.firestore {
           'emerald-ninja',
           'royal-phoenix'
         ])
+      ))
+      && (!('unlockedGames' in data) || (
+        data.unlockedGames is list && data.unlockedGames.size() <= 5
+        && data.unlockedGames.hasOnly(['water-sort', 'ludo', 'monopoly'])
+      ))
+      && (!('unlockedBoardStyles' in data) || (
+        data.unlockedBoardStyles is list && data.unlockedBoardStyles.size() <= 10
+        && data.unlockedBoardStyles.hasOnly(['classic-wood', 'marble-gold', 'emerald-velvet', 'frost-crystal', 'neon-cyber', 'obsidian-ruby'])
       ))
       && data.dailyCompleted is list && data.dailyCompleted.size() <= 10
       && (data.dailyCompleted.size() == 0 || data.dailyCompleted[0] is string)
@@ -426,6 +515,8 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
+      allow delete: if isSuperAdmin() && isValidId(userId)
+        && (!('email' in resource.data) || resource.data.email.lower() != 'mikelads14@gmail.com');
       allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId
         && isValidUserProfile(incoming(), userId)
         && (!('email' in incoming()) || (request.auth.token.email is string && incoming().email.lower() == request.auth.token.email.lower()))
@@ -455,23 +546,42 @@ service cloud.firestore {
             && (isAdmin() || isNotStopped(existing()))
             && (!('email' in incoming()) || (request.auth.token.email is string && incoming().email.lower() == request.auth.token.email.lower()))
             && (
-              // Action: Update profile, avatar, email sync, color mode, or equipped customization
-              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'profilePicture', 'activeTheme', 'colorMode', 'activeBackground', 'activeRunner', 'updatedAt'])
+              // Action: Update profile, avatar, language, slideshow settings, color mode, or equipped customization
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'email', 'profilePicture', 'activeTheme', 'colorMode',
+                'activeBackground', 'activeRunner', 'activeBoardStyle',
+                'language', 'slideshowEnabled', 'slideshowIntervalSec', 'updatedAt'
+              ])
               ||
-              // Action: Unlock theme, background, or runner character with coins, gems, or frostCoins
+              // Action: Unlock theme, background, runner, game, or board style with coins, gems, or frostCoins
               (
-                incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'gems', 'frostCoins', 'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners', 'activeTheme', 'activeBackground', 'activeRunner', 'updatedAt'])
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'coins', 'gems', 'frostCoins',
+                  'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners', 'unlockedGames', 'unlockedBoardStyles',
+                  'activeTheme', 'activeBackground', 'activeRunner', 'activeBoardStyle', 'updatedAt'
+                ])
                 && incoming().coins <= safeCoins(existing(), 0)
                 && incoming().gems <= safeGems(existing(), 0)
                 && incoming().frostCoins <= safeFrost(existing(), 0)
               )
               ||
-              // Action: Record game or daily challenge progress
+              // Action: Record game, daily challenge, weekly XP, or Christmas Season XP progress/claims
               (
-                incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'gems', 'frostCoins', 'xp', 'streakDays', 'lastDailyDate', 'dailyCompleted', 'gamesPlayed', 'gamesWon', 'gameLevels', 'updatedAt'])
-                && incoming().coins <= safeCoins(existing(), 0) + 1000
-                && incoming().gems <= safeGems(existing(), 0) + 100
-                && incoming().frostCoins <= safeFrost(existing(), 0) + 10
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'coins', 'gems', 'frostCoins', 'xp', 'weeklyXp', 'lastWeeklyClaimKey',
+                  'christmasXp', 'claimedChristmasMilestones', 'streakDays', 'lastDailyDate',
+                  'dailyCompleted', 'gamesPlayed', 'gamesWon', 'gameLevels', 'updatedAt'
+                ])
+                && incoming().coins <= safeCoins(existing(), 0) + 2000
+                && incoming().gems <= safeGems(existing(), 0) + 200
+                && incoming().frostCoins <= safeFrost(existing(), 0) + 50
+              )
+              ||
+              // Action: Moderation auto-freeze when chat profanity filter triggers
+              (
+                !isAdmin()
+                && incoming().diff(existing()).affectedKeys().hasOnly(['accountStopped', 'freezeReason', 'updatedAt'])
+                && incoming().accountStopped == true
               )
               ||
               // Action: Repair legacy profile missing required fields, extra keys, or invalid nested structures
@@ -490,18 +600,21 @@ service cloud.firestore {
           isValidDailyRewardClaim(userId)
           ||
           (
-            // Action: Super Admin assigns tier (free/plus/pro/ultra), grants Pro/Ultra coins, or stops/reactivates account
+            // Action: Super Admin assigns tier (free/plus/pro/ultra), grants Pro/Ultra coins, or freezes/unfreezes account
             isSuperAdmin()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['tier', 'isPro', 'proCoinsClaimed', 'coins', 'frostCoins', 'unlockedThemes', 'accountStopped', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'tier', 'isPro', 'proCoinsClaimed', 'coins', 'frostCoins',
+              'unlockedThemes', 'accountStopped', 'freezeReason', 'updatedAt'
+            ])
             && incoming().coins >= safeCoins(existing(), 0)
             && incoming().coins <= safeCoins(existing(), 0) + 10000
           )
           ||
           (
-            // Action: Executive Admin stops/reactivates a non-admin account
+            // Action: Executive Admin freezes/reactivates a non-admin account
             isExecutiveAdmin()
             && (!('email' in existing()) || !(existing().email.lower() in ['mikelads14@gmail.com', 'amarads13@gmail.com', 'amaraads13@gmail.com']))
-            && incoming().diff(existing()).affectedKeys().hasOnly(['accountStopped', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['accountStopped', 'freezeReason', 'updatedAt'])
           )
         );
 
@@ -518,6 +631,7 @@ service cloud.firestore {
     match /leaderboard/{entryId} {
       allow get: if isSignedIn() && isValidId(entryId) && (resource.data.isPublic == true || resource.data.uid == request.auth.uid);
       allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow delete: if isSuperAdmin() && isValidId(entryId);
       allow create: if isSignedIn() && isValidId(entryId) && request.auth.uid == entryId
         && isValidLeaderboardEntry(incoming(), entryId)
         && incoming().updatedAt == request.time;

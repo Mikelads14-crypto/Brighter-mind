@@ -78,6 +78,15 @@ type ThemeId =
   | 'copper-canyon'
   | 'titanium-mist'
   | 'nebula-ultraviolet';
+type LanguageCode = 'en' | 'es' | 'fr' | 'de' | 'pt' | 'ar';
+type BoardStyleId =
+  | 'classic-wood'
+  | 'marble-gold'
+  | 'emerald-velvet'
+  | 'frost-crystal'
+  | 'neon-cyber'
+  | 'obsidian-ruby';
+type PurchasableGameId = 'water-sort' | 'ludo' | 'monopoly';
 type BackgroundId =
   | 'purple-gold-geo'
   | 'frost-glacier'
@@ -94,7 +103,31 @@ type BackgroundId =
   | 'cosmic-nebula'
   | 'sahara-dunes'
   | 'tokyo-lanterns'
-  | 'clean-surface';
+  | 'clean-surface'
+  | 'grand-canyon'
+  | 'venice-canals'
+  | 'london-big-ben'
+  | 'new-york-skyline'
+  | 'pyramids-giza'
+  | 'northern-lights-iceland'
+  | 'banff-emerald-lake'
+  | 'amalfi-coast'
+  | 'petra-rose-city'
+  | 'mount-fuji-dawn'
+  | 'great-barrier-reef'
+  | 'serengeti-savanna'
+  | 'alps-chalet-snow'
+  | 'lantern-festival-taiwan'
+  | 'golden-gate-mist'
+  | 'redwood-cathedral'
+  | 'angkor-wat-sunrise'
+  | 'petronas-twins-night'
+  | 'andromeda-core'
+  | 'saturn-rings-orbit'
+  | 'cyberpunk-metropolis'
+  | 'crystal-ice-cavern'
+  | 'cherry-blossom-river'
+  | 'starlight-observatory';
 type RunnerId =
   | 'volt-sprinter'
   | 'frost-knight'
@@ -106,7 +139,15 @@ type RunnerId =
   | 'ocean-diver'
   | 'emerald-ninja'
   | 'royal-phoenix';
-type ArenaMode = 'word-scramble' | 'math-sprint' | 'trivia-duel' | 'word-swipe';
+type ArenaMode =
+  | 'word-scramble'
+  | 'math-sprint'
+  | 'trivia-duel'
+  | 'word-swipe'
+  | 'chess'
+  | 'ludo'
+  | 'scrabble'
+  | 'monopoly';
 
 type GameModeId =
   | 'puzzles'
@@ -118,7 +159,12 @@ type GameModeId =
   | 'quizzes'
   | 'unscramble'
   | 'color-check'
-  | 'runner';
+  | 'runner'
+  | 'water-sort'
+  | 'ludo'
+  | 'chess'
+  | 'scrabble'
+  | 'monopoly';
 type GameLevels = Record<GameModeId, number>;
 
 const DEFAULT_GAME_LEVELS: GameLevels = {
@@ -132,6 +178,11 @@ const DEFAULT_GAME_LEVELS: GameLevels = {
   unscramble: 1,
   'color-check': 1,
   runner: 1,
+  'water-sort': 1,
+  ludo: 1,
+  chess: 1,
+  scrabble: 1,
+  monopoly: 1,
 };
 
 interface ServerUserRecord {
@@ -145,6 +196,10 @@ interface ServerUserRecord {
   gems: number;
   frostCoins?: number;
   xp: number;
+  weeklyXp?: number;
+  lastWeeklyClaimKey?: string;
+  christmasXp?: number;
+  claimedChristmasMilestones?: number[];
   streakDays: number;
   lastDailyDate: string;
   dailyCompleted: string[];
@@ -155,13 +210,20 @@ interface ServerUserRecord {
   colorMode?: ColorMode;
   activeBackground: BackgroundId;
   activeRunner?: RunnerId;
+  activeBoardStyle?: BoardStyleId;
+  language?: LanguageCode;
+  slideshowEnabled?: boolean;
+  slideshowIntervalSec?: number;
   unlockedThemes: ThemeId[];
   unlockedBackgrounds: BackgroundId[];
   unlockedRunners?: RunnerId[];
+  unlockedGames?: PurchasableGameId[];
+  unlockedBoardStyles?: BoardStyleId[];
   tier?: SubscriptionTier;
   isPro?: boolean;
   proCoinsClaimed?: boolean;
   accountStopped?: boolean;
+  freezeReason?: string;
   lastAdminBonusDate?: string;
   lastDailyTierDate?: string;
   lastMonthlyFrostDate?: string;
@@ -237,7 +299,32 @@ const VALID_BACKGROUNDS: BackgroundId[] = [
   'sahara-dunes',
   'tokyo-lanterns',
   'clean-surface',
+  'grand-canyon',
+  'venice-canals',
+  'london-big-ben',
+  'new-york-skyline',
+  'pyramids-giza',
+  'northern-lights-iceland',
+  'banff-emerald-lake',
+  'amalfi-coast',
+  'petra-rose-city',
+  'mount-fuji-dawn',
+  'great-barrier-reef',
+  'serengeti-savanna',
+  'alps-chalet-snow',
+  'lantern-festival-taiwan',
+  'golden-gate-mist',
+  'redwood-cathedral',
+  'angkor-wat-sunrise',
+  'petronas-twins-night',
+  'andromeda-core',
+  'saturn-rings-orbit',
+  'cyberpunk-metropolis',
+  'crystal-ice-cavern',
+  'cherry-blossom-river',
+  'starlight-observatory',
 ];
+
 const VALID_RUNNERS: RunnerId[] = [
   'volt-sprinter',
   'frost-knight',
@@ -249,6 +336,28 @@ const VALID_RUNNERS: RunnerId[] = [
   'ocean-diver',
   'emerald-ninja',
   'royal-phoenix',
+];
+
+const VALID_BOARD_STYLES: BoardStyleId[] = [
+  'classic-wood',
+  'marble-gold',
+  'emerald-velvet',
+  'frost-crystal',
+  'neon-cyber',
+  'obsidian-ruby',
+];
+
+const VALID_LANGUAGES: LanguageCode[] = ['en', 'es', 'fr', 'de', 'pt', 'ar'];
+
+const VALID_ARENA_MODES: ArenaMode[] = [
+  'word-scramble',
+  'math-sprint',
+  'trivia-duel',
+  'word-swipe',
+  'chess',
+  'ludo',
+  'scrabble',
+  'monopoly',
 ];
 
 const THEME_PRICES: Record<ThemeId, { coins: number; gems: number; frostCoins: number }> = {
@@ -312,6 +421,30 @@ const BACKGROUND_PRICES: Record<BackgroundId, { coins: number; gems: number; fro
   'sahara-dunes': { coins: 150, gems: 6, frostCoins: 4 },
   'tokyo-lanterns': { coins: 200, gems: 9, frostCoins: 5 },
   'clean-surface': { coins: 0, gems: 0, frostCoins: 0 },
+  'grand-canyon': { coins: 130, gems: 5, frostCoins: 3 },
+  'venice-canals': { coins: 145, gems: 6, frostCoins: 3 },
+  'london-big-ben': { coins: 140, gems: 6, frostCoins: 3 },
+  'new-york-skyline': { coins: 160, gems: 7, frostCoins: 4 },
+  'pyramids-giza': { coins: 155, gems: 6, frostCoins: 4 },
+  'northern-lights-iceland': { coins: 175, gems: 7, frostCoins: 4 },
+  'banff-emerald-lake': { coins: 165, gems: 7, frostCoins: 4 },
+  'amalfi-coast': { coins: 160, gems: 7, frostCoins: 4 },
+  'petra-rose-city': { coins: 170, gems: 7, frostCoins: 4 },
+  'mount-fuji-dawn': { coins: 185, gems: 8, frostCoins: 5 },
+  'great-barrier-reef': { coins: 150, gems: 6, frostCoins: 3 },
+  'serengeti-savanna': { coins: 145, gems: 6, frostCoins: 3 },
+  'alps-chalet-snow': { coins: 160, gems: 6, frostCoins: 4 },
+  'lantern-festival-taiwan': { coins: 185, gems: 8, frostCoins: 4 },
+  'golden-gate-mist': { coins: 155, gems: 6, frostCoins: 4 },
+  'redwood-cathedral': { coins: 140, gems: 5, frostCoins: 3 },
+  'angkor-wat-sunrise': { coins: 175, gems: 7, frostCoins: 4 },
+  'petronas-twins-night': { coins: 170, gems: 7, frostCoins: 4 },
+  'andromeda-core': { coins: 210, gems: 9, frostCoins: 5 },
+  'saturn-rings-orbit': { coins: 225, gems: 10, frostCoins: 6 },
+  'cyberpunk-metropolis': { coins: 215, gems: 9, frostCoins: 5 },
+  'crystal-ice-cavern': { coins: 170, gems: 7, frostCoins: 4 },
+  'cherry-blossom-river': { coins: 165, gems: 7, frostCoins: 4 },
+  'starlight-observatory': { coins: 200, gems: 8, frostCoins: 5 },
 };
 
 const RUNNER_PRICES: Record<RunnerId, { coins: number; gems: number; frostCoins: number }> = {
@@ -326,6 +459,32 @@ const RUNNER_PRICES: Record<RunnerId, { coins: number; gems: number; frostCoins:
   'emerald-ninja': { coins: 220, gems: 9, frostCoins: 6 },
   'royal-phoenix': { coins: 350, gems: 15, frostCoins: 8 },
 };
+
+const GAME_PRICES: Record<PurchasableGameId, { coins: number; freeOnTiers: SubscriptionTier[] }> = {
+  'water-sort': { coins: 1500, freeOnTiers: ['pro', 'ultra'] },
+  'ludo': { coins: 200, freeOnTiers: ['pro', 'ultra'] },
+  'monopoly': { coins: 5000, freeOnTiers: ['ultra'] },
+};
+
+const BOARD_STYLE_META: Record<
+  BoardStyleId,
+  { coins: number; gems: number; frostCoins: number; freeOnTiers: SubscriptionTier[] }
+> = {
+  'classic-wood': { coins: 0, gems: 0, frostCoins: 0, freeOnTiers: ['free', 'plus', 'pro', 'ultra'] },
+  'marble-gold': { coins: 180, gems: 7, frostCoins: 4, freeOnTiers: ['plus', 'pro', 'ultra'] },
+  'emerald-velvet': { coins: 200, gems: 8, frostCoins: 5, freeOnTiers: ['plus', 'pro', 'ultra'] },
+  'frost-crystal': { coins: 250, gems: 10, frostCoins: 6, freeOnTiers: ['pro', 'ultra'] },
+  'neon-cyber': { coins: 320, gems: 12, frostCoins: 8, freeOnTiers: ['ultra'] },
+  'obsidian-ruby': { coins: 380, gems: 15, frostCoins: 9, freeOnTiers: ['ultra'] },
+};
+
+const CHRISTMAS_MILESTONES_SERVER = [
+  { xpTarget: 200, rewardCoins: 150, rewardGems: 10, rewardFrostCoins: 3 },
+  { xpTarget: 600, rewardCoins: 300, rewardGems: 20, rewardFrostCoins: 6 },
+  { xpTarget: 1200, rewardCoins: 500, rewardGems: 35, rewardFrostCoins: 10 },
+  { xpTarget: 2200, rewardCoins: 850, rewardGems: 55, rewardFrostCoins: 18 },
+  { xpTarget: 3500, rewardCoins: 1400, rewardGems: 90, rewardFrostCoins: 30 },
+];
 
 function isValidProfilePicture(pic: unknown): pic is string {
   if (typeof pic !== 'string' || pic.length < 1 || pic.length > 300) return false;
@@ -352,6 +511,44 @@ interface ServerActivityRecord {
 const usersById = new Map<string, ServerUserRecord>();
 const userIdByEmail = new Map<string, string>();
 let activityLog: ServerActivityRecord[] = [];
+const gamePlayEvents: Array<{ mode: string; ts: number }> = [];
+
+function recordGamePlayEvent(mode: string): void {
+  const now = Date.now();
+  gamePlayEvents.push({ mode: mode.slice(0, 32), ts: now });
+  const cutoff = now - 24 * 60 * 60 * 1000;
+  while (gamePlayEvents.length > 5000 || (gamePlayEvents.length > 0 && gamePlayEvents[0].ts < cutoff)) {
+    gamePlayEvents.shift();
+  }
+}
+
+function getPlayRateAnalytics() {
+  const now = Date.now();
+  const minCutoff = now - 60 * 1000;
+  const hourCutoff = now - 60 * 60 * 1000;
+  const dayCutoff = now - 24 * 60 * 60 * 1000;
+  let lastMinute = 0;
+  let lastHour = 0;
+  let last24Hours = 0;
+  const byMode: Record<string, number> = {};
+
+  for (const ev of gamePlayEvents) {
+    if (ev.ts >= dayCutoff) {
+      last24Hours += 1;
+      byMode[ev.mode] = (byMode[ev.mode] || 0) + 1;
+      if (ev.ts >= hourCutoff) lastHour += 1;
+      if (ev.ts >= minCutoff) lastMinute += 1;
+    }
+  }
+  return {
+    lastMinute,
+    lastHour,
+    last24Hours,
+    perMinuteRate: Number((lastHour / 60).toFixed(2)),
+    perHourRate: Number((last24Hours / 24).toFixed(2)),
+    byMode,
+  };
+}
 
 function loadStore(): void {
   try {
@@ -536,6 +733,16 @@ function applyTierAndAdminRewards(u: ServerUserRecord): string | null {
   return parts.length > 0 ? `Daily & Tier Perks Claimed: ${parts.join(' & ')}!` : null;
 }
 
+function getCurrentWeekKey(): string {
+  const d = new Date();
+  const date = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const dayNum = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((date.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${date.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
 function sanitizeUser(u: ServerUserRecord) {
   const tier = resolveTier(u);
   return {
@@ -547,6 +754,10 @@ function sanitizeUser(u: ServerUserRecord) {
     gems: u.gems,
     frostCoins: u.frostCoins ?? 0,
     xp: u.xp,
+    weeklyXp: u.weeklyXp ?? 0,
+    lastWeeklyClaimKey: u.lastWeeklyClaimKey || '',
+    christmasXp: u.christmasXp ?? 0,
+    claimedChristmasMilestones: u.claimedChristmasMilestones || [],
     streakDays: u.streakDays,
     lastDailyDate: u.lastDailyDate,
     dailyCompleted: u.dailyCompleted,
@@ -557,13 +768,20 @@ function sanitizeUser(u: ServerUserRecord) {
     colorMode: u.colorMode || 'dark',
     activeBackground: u.activeBackground,
     activeRunner: u.activeRunner || 'volt-sprinter',
+    activeBoardStyle: u.activeBoardStyle || 'classic-wood',
+    language: u.language || 'en',
+    slideshowEnabled: Boolean(u.slideshowEnabled),
+    slideshowIntervalSec: u.slideshowIntervalSec ?? 20,
     unlockedThemes: u.unlockedThemes,
     unlockedBackgrounds: u.unlockedBackgrounds,
     unlockedRunners: u.unlockedRunners?.length ? u.unlockedRunners : (['volt-sprinter'] as RunnerId[]),
+    unlockedGames: u.unlockedGames || [],
+    unlockedBoardStyles: u.unlockedBoardStyles?.length ? u.unlockedBoardStyles : (['classic-wood'] as BoardStyleId[]),
     tier,
     isPro: tier === 'pro' || tier === 'ultra',
     proCoinsClaimed: Boolean(u.proCoinsClaimed),
     accountStopped: Boolean(u.accountStopped),
+    freezeReason: u.freezeReason || '',
     lastAdminBonusDate: u.lastAdminBonusDate || '',
     lastDailyTierDate: u.lastDailyTierDate || '',
     lastMonthlyFrostDate: u.lastMonthlyFrostDate || '',
@@ -972,7 +1190,18 @@ app.get('/api/profile', requireAuth, (req, res) => {
 
 app.patch('/api/profile', requireAuth, (req, res) => {
   const user = (req as express.Request & { authUser: ServerUserRecord }).authUser;
-  const { displayName, profilePicture, activeTheme, colorMode, activeBackground, activeRunner } = req.body ?? {};
+  const {
+    displayName,
+    profilePicture,
+    activeTheme,
+    colorMode,
+    activeBackground,
+    activeRunner,
+    activeBoardStyle,
+    language,
+    slideshowEnabled,
+    slideshowIntervalSec,
+  } = req.body ?? {};
 
   if (typeof displayName === 'string') {
     const clean = displayName.trim().slice(0, 40);
@@ -1005,6 +1234,23 @@ app.patch('/api/profile', requireAuth, (req, res) => {
       user.activeRunner = activeRunner as RunnerId;
     }
   }
+  if (typeof activeBoardStyle === 'string' && VALID_BOARD_STYLES.includes(activeBoardStyle as BoardStyleId)) {
+    const tier = resolveTier(user);
+    const meta = BOARD_STYLE_META[activeBoardStyle as BoardStyleId];
+    const owned = user.unlockedBoardStyles || ['classic-wood'];
+    if (meta.freeOnTiers.includes(tier) || owned.includes(activeBoardStyle as BoardStyleId)) {
+      user.activeBoardStyle = activeBoardStyle as BoardStyleId;
+    }
+  }
+  if (typeof language === 'string' && VALID_LANGUAGES.includes(language as LanguageCode)) {
+    user.language = language as LanguageCode;
+  }
+  if (typeof slideshowEnabled === 'boolean') {
+    user.slideshowEnabled = slideshowEnabled;
+  }
+  if (typeof slideshowIntervalSec === 'number' && Number.isFinite(slideshowIntervalSec)) {
+    user.slideshowIntervalSec = Math.min(300, Math.max(5, Math.floor(slideshowIntervalSec)));
+  }
   user.updatedAt = new Date().toISOString();
   saveStore();
   res.json({ user: sanitizeUser(user) });
@@ -1013,6 +1259,7 @@ app.patch('/api/profile', requireAuth, (req, res) => {
 app.post('/api/profile/unlock', requireAuth, (req, res) => {
   const user = (req as express.Request & { authUser: ServerUserRecord }).authUser;
   const { itemType, itemId, currency } = req.body ?? {};
+  const tier = resolveTier(user);
 
   if (itemType === 'theme' && VALID_THEMES.includes(itemId as ThemeId)) {
     const themeId = itemId as ThemeId;
@@ -1158,20 +1405,100 @@ app.post('/api/profile/unlock', requireAuth, (req, res) => {
     return;
   }
 
+  if (itemType === 'game' && (itemId === 'water-sort' || itemId === 'ludo' || itemId === 'monopoly')) {
+    const gameId = itemId as PurchasableGameId;
+    const rule = GAME_PRICES[gameId];
+    const owned = user.unlockedGames || [];
+    if (rule.freeOnTiers.includes(tier) || owned.includes(gameId)) {
+      res.json({ user: sanitizeUser(user) });
+      return;
+    }
+    if (user.coins < rule.coins) {
+      res.status(400).json({ error: `Need ${rule.coins.toLocaleString()} Coins to unlock ${gameId}.` });
+      return;
+    }
+    user.coins -= rule.coins;
+    user.unlockedGames = Array.from(new Set([...owned, gameId]));
+    user.updatedAt = new Date().toISOString();
+    saveStore();
+    recordServerActivity({
+      source: 'server',
+      uid: user.uid,
+      actorName: user.displayName,
+      actorEmail: user.email,
+      actionType: 'unlock',
+      detail: `Unlocked game "${gameId}"`,
+      coinsDelta: -rule.coins,
+      gemsDelta: 0,
+    });
+    res.json({ user: sanitizeUser(user) });
+    return;
+  }
+
+  if (itemType === 'boardStyle' && VALID_BOARD_STYLES.includes(itemId as BoardStyleId)) {
+    const styleId = itemId as BoardStyleId;
+    const meta = BOARD_STYLE_META[styleId];
+    const owned = user.unlockedBoardStyles || ['classic-wood'];
+    if (meta.freeOnTiers.includes(tier) || owned.includes(styleId)) {
+      user.activeBoardStyle = styleId;
+      saveStore();
+      res.json({ user: sanitizeUser(user) });
+      return;
+    }
+    if (currency === 'gems') {
+      if (user.gems < meta.gems) {
+        res.status(400).json({ error: 'Not enough gems for this board style.' });
+        return;
+      }
+      user.gems -= meta.gems;
+    } else if (currency === 'frostCoins') {
+      const curFrost = user.frostCoins ?? 0;
+      if (curFrost < meta.frostCoins) {
+        res.status(400).json({ error: 'Not enough Frost Coins for this board style.' });
+        return;
+      }
+      user.frostCoins = curFrost - meta.frostCoins;
+    } else {
+      if (user.coins < meta.coins) {
+        res.status(400).json({ error: 'Not enough coins for this board style.' });
+        return;
+      }
+      user.coins -= meta.coins;
+    }
+    user.unlockedBoardStyles = Array.from(new Set([...owned, styleId]));
+    user.activeBoardStyle = styleId;
+    user.updatedAt = new Date().toISOString();
+    saveStore();
+    recordServerActivity({
+      source: 'server',
+      uid: user.uid,
+      actorName: user.displayName,
+      actorEmail: user.email,
+      actionType: 'unlock',
+      detail: `Unlocked 3D board style "${styleId}"`,
+      coinsDelta: currency === 'coins' ? -meta.coins : 0,
+      gemsDelta: currency === 'gems' ? -meta.gems : 0,
+    });
+    res.json({ user: sanitizeUser(user) });
+    return;
+  }
+
   res.status(400).json({ error: 'Invalid unlock item.' });
 });
 
 app.post('/api/profile/complete', requireAuth, (req, res) => {
   const user = (req as express.Request & { authUser: ServerUserRecord }).authUser;
-  const { gameType, won, coinsEarned, gemsEarned, xpEarned, dailyChallengeId, completedLevel } = req.body ?? {};
+  const { gameType, won, coinsEarned, gemsEarned, frostCoinsEarned, xpEarned, dailyChallengeId, completedLevel } =
+    req.body ?? {};
   if (typeof gameType !== 'string' || gameType.length === 0 || gameType.length > 32) {
     res.status(400).json({ error: 'Invalid gameType.' });
     return;
   }
 
-  const safeCoins = Math.min(250, Math.max(0, Math.floor(Number(coinsEarned) || 0)));
-  const safeGems = Math.min(25, Math.max(0, Math.floor(Number(gemsEarned) || 0)));
-  const safeXp = Math.min(600, Math.max(0, Math.floor(Number(xpEarned) || 0)));
+  const safeCoins = Math.min(2000, Math.max(0, Math.floor(Number(coinsEarned) || 0)));
+  const safeGems = Math.min(200, Math.max(0, Math.floor(Number(gemsEarned) || 0)));
+  const safeFrost = Math.min(50, Math.max(0, Math.floor(Number(frostCoinsEarned) || 0)));
+  const safeXp = Math.min(1200, Math.max(0, Math.floor(Number(xpEarned) || 0)));
   const today = getTodayKey();
 
   if (user.lastDailyDate && user.lastDailyDate !== today) {
@@ -1203,13 +1530,17 @@ app.post('/api/profile/complete', requireAuth, (req, res) => {
 
   user.coins = Math.min(10000000, user.coins + safeCoins);
   user.gems = Math.min(1000000, user.gems + safeGems);
+  user.frostCoins = Math.min(1000000, (user.frostCoins ?? 0) + safeFrost);
   user.xp = Math.min(10000000, user.xp + safeXp);
+  user.weeklyXp = Math.min(10000000, (user.weeklyXp ?? 0) + safeXp);
+  user.christmasXp = Math.min(10000000, (user.christmasXp ?? 0) + Math.ceil(safeXp * 0.5));
   user.gamesPlayed += 1;
   if (won === true) {
     user.gamesWon += 1;
   }
   user.updatedAt = new Date().toISOString();
   saveStore();
+  recordGamePlayEvent(gameType);
   recordServerActivity({
     source: 'server',
     uid: user.uid,
@@ -1222,6 +1553,108 @@ app.post('/api/profile/complete', requireAuth, (req, res) => {
   });
 
   res.json({ user: sanitizeUser(user) });
+});
+
+app.post('/api/profile/claim-weekly-xp', requireAuth, (req, res) => {
+  const user = (req as express.Request & { authUser: ServerUserRecord }).authUser;
+  const weekKey = getCurrentWeekKey();
+  if ((user.weeklyXp ?? 0) < 300) {
+    res.status(400).json({ error: 'Earn at least 300 Weekly XP before claiming the weekly award.' });
+    return;
+  }
+  if (user.lastWeeklyClaimKey === weekKey) {
+    res.status(400).json({ error: 'Weekly XP award already claimed this week.' });
+    return;
+  }
+  user.coins = Math.min(10000000, user.coins + 250);
+  user.gems = Math.min(1000000, user.gems + 15);
+  user.frostCoins = Math.min(1000000, (user.frostCoins ?? 0) + 5);
+  user.lastWeeklyClaimKey = weekKey;
+  user.updatedAt = new Date().toISOString();
+  saveStore();
+  recordServerActivity({
+    source: 'server',
+    uid: user.uid,
+    actorName: user.displayName,
+    actorEmail: user.email,
+    actionType: 'daily',
+    detail: `Claimed Weekly XP Award (${weekKey})`,
+    coinsDelta: 250,
+    gemsDelta: 15,
+  });
+  res.json({ user: sanitizeUser(user) });
+});
+
+app.post('/api/profile/claim-christmas-milestone', requireAuth, (req, res) => {
+  const user = (req as express.Request & { authUser: ServerUserRecord }).authUser;
+  const xpTarget = Number(req.body?.xpTarget);
+  const milestone = CHRISTMAS_MILESTONES_SERVER.find((m) => m.xpTarget === xpTarget);
+  if (!milestone) {
+    res.status(400).json({ error: 'Invalid Christmas Season milestone.' });
+    return;
+  }
+  if ((user.christmasXp ?? 0) < milestone.xpTarget) {
+    res.status(400).json({ error: `Need ${milestone.xpTarget} Christmas Season XP to claim.` });
+    return;
+  }
+  const claimed = user.claimedChristmasMilestones || [];
+  if (claimed.includes(milestone.xpTarget)) {
+    res.status(400).json({ error: 'Milestone already claimed.' });
+    return;
+  }
+  user.coins = Math.min(10000000, user.coins + milestone.rewardCoins);
+  user.gems = Math.min(1000000, user.gems + milestone.rewardGems);
+  user.frostCoins = Math.min(1000000, (user.frostCoins ?? 0) + milestone.rewardFrostCoins);
+  user.claimedChristmasMilestones = [...claimed, milestone.xpTarget];
+  user.updatedAt = new Date().toISOString();
+  saveStore();
+  recordServerActivity({
+    source: 'server',
+    uid: user.uid,
+    actorName: user.displayName,
+    actorEmail: user.email,
+    actionType: 'daily',
+    detail: `Claimed Christmas Season ${milestone.xpTarget} XP reward`,
+    coinsDelta: milestone.rewardCoins,
+    gemsDelta: milestone.rewardGems,
+  });
+  res.json({ user: sanitizeUser(user) });
+});
+
+app.post('/api/play-event', (req, res) => {
+  const mode = typeof req.body?.mode === 'string' ? req.body.mode.trim().slice(0, 32) : '';
+  if (mode) {
+    recordGamePlayEvent(mode);
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/moderation/freeze', requireAuth, (req, res) => {
+  const user = (req as express.Request & { authUser: ServerUserRecord }).authUser;
+  const lower = (user.email || '').toLowerCase();
+  if (lower === SUPER_ADMIN_EMAIL || EXECUTIVE_ADMIN_EMAILS.has(lower)) {
+    res.json({ ok: true });
+    return;
+  }
+  const reason =
+    typeof req.body?.reason === 'string' && req.body.reason.trim()
+      ? req.body.reason.trim().slice(0, 200)
+      : 'Automatic moderation freeze: explicit chat language';
+  user.accountStopped = true;
+  user.freezeReason = reason;
+  user.updatedAt = new Date().toISOString();
+  saveStore();
+  recordServerActivity({
+    source: 'arena',
+    uid: user.uid,
+    actorName: user.displayName,
+    actorEmail: user.email,
+    actionType: 'admin',
+    detail: `Auto-froze account (${reason})`,
+    coinsDelta: 0,
+    gemsDelta: 0,
+  });
+  res.json({ ok: true });
 });
 
 app.get('/api/admin/overview', async (req, res) => {
@@ -1259,6 +1692,7 @@ app.get('/api/admin/overview', async (req, res) => {
         isPro: tier === 'pro' || tier === 'ultra',
         proCoinsClaimed: Boolean(u.proCoinsClaimed),
         accountStopped: Boolean(u.accountStopped),
+        freezeReason: u.freezeReason || undefined,
         updatedAt: u.updatedAt,
       };
     });
@@ -1288,6 +1722,7 @@ app.get('/api/admin/overview', async (req, res) => {
       onlinePlayers,
       activeRooms,
       serverActivity: [...activityLog].reverse(),
+      playRateAnalytics: getPlayRateAnalytics(),
     });
   } catch {
     res.status(500).json({ error: 'Failed to verify admin token.' });
@@ -1418,7 +1853,14 @@ app.post('/api/admin/users/:uid/stop', async (req, res) => {
       return;
     }
     const stopped = Boolean(req.body?.stopped);
+    const reason =
+      typeof req.body?.freezeReason === 'string'
+        ? req.body.freezeReason.trim().slice(0, 200)
+        : stopped
+          ? 'Frozen by administrator'
+          : '';
     target.accountStopped = stopped;
+    target.freezeReason = stopped ? reason : '';
     target.updatedAt = new Date().toISOString();
     saveStore();
     recordServerActivity({
@@ -1427,13 +1869,55 @@ app.post('/api/admin/users/:uid/stop', async (req, res) => {
       actorName: verified.adminRole === 'super-admin' ? 'Super Admin' : 'Executive Admin',
       actorEmail: verified.email,
       actionType: 'admin',
-      detail: `${stopped ? 'Stopped' : 'Reactivated'} account ${target.displayName}`,
+      detail: `${stopped ? 'Froze' : 'Reactivated'} account ${target.displayName}`,
       coinsDelta: 0,
       gemsDelta: 0,
     });
     res.json({ user: sanitizeUser(target) });
   } catch {
     res.status(500).json({ error: 'Failed to update account status.' });
+  }
+});
+
+app.delete('/api/admin/users/:uid', async (req, res) => {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Admin authorization token required.' });
+    return;
+  }
+  try {
+    const idToken = header.slice('Bearer '.length).trim();
+    const verified = await verifyFirebaseAdminToken(idToken);
+    if (!verified || verified.adminRole !== 'super-admin') {
+      res.status(403).json({ error: 'Only the Super Admin can delete accounts.' });
+      return;
+    }
+    const target = usersById.get(req.params.uid);
+    if (!target) {
+      res.status(404).json({ error: 'User account not found.' });
+      return;
+    }
+    const lowerTarget = target.email.toLowerCase();
+    if (lowerTarget === SUPER_ADMIN_EMAIL || EXECUTIVE_ADMIN_EMAILS.has(lowerTarget)) {
+      res.status(403).json({ error: 'Administrator accounts cannot be deleted.' });
+      return;
+    }
+    usersById.delete(target.uid);
+    userIdByEmail.delete(lowerTarget);
+    saveStore();
+    recordServerActivity({
+      source: 'server',
+      uid: verified.uid,
+      actorName: 'Super Admin',
+      actorEmail: verified.email,
+      actionType: 'admin',
+      detail: `Deleted account ${target.displayName} (${target.email})`,
+      coinsDelta: 0,
+      gemsDelta: 0,
+    });
+    res.json({ deleted: true, uid: target.uid });
+  } catch {
+    res.status(500).json({ error: 'Failed to delete account.' });
   }
 });
 
@@ -1515,6 +1999,8 @@ app.get('/api/daily', (_req, res) => {
 interface ConnectedClient {
   ws: WebSocket;
   clientId: string;
+  uid?: string;
+  email?: string;
   displayName: string;
   profilePicture?: string;
   theme: string;
@@ -1558,6 +2044,9 @@ interface GameRoom {
   code: string;
   mode: ArenaMode;
   status: 'WAITING' | 'PLAYING' | 'FINISHED';
+  hostClientId: string;
+  maxPlayers: number;
+  minPlayers: number;
   players: RoomPlayer[];
   roundIndex: number;
   totalRounds: number;
@@ -1566,6 +2055,7 @@ interface GameRoom {
   swipeGrid: string[];
   swipeValidWords: string[];
   swipeEndsAt: number;
+  boardState: Record<string, unknown> | null;
   timerHandle: ReturnType<typeof setTimeout> | null;
   winnerId: string | null;
 }
@@ -1581,10 +2071,34 @@ interface ChatMessage {
 const onlineClients = new Map<WebSocket, ConnectedClient>();
 const rooms = new Map<string, GameRoom>();
 const lobbyChat: ChatMessage[] = [];
+const matchmakingQueue = new Map<ArenaMode, ConnectedClient[]>();
+
+const EMOJI_PATTERN = /\p{Extended_Pictographic}|\uFE0F|\u200D/u;
+const EXPLICIT_WORDS_PATTERN =
+  /\b(fuck|fucking|fucker|shit|shitty|bitch|asshole|bastard|dickhead|pussy|cunt|slut|whore|nigger|nigga|faggot|motherfucker|cock|porn|sexting|rape|kill\s*yourself|kys)\b/i;
+
+function getRoomPlayerBounds(mode: ArenaMode): { minPlayers: number; maxPlayers: number } {
+  if (mode === 'chess') return { minPlayers: 2, maxPlayers: 2 };
+  if (mode === 'ludo') return { minPlayers: 2, maxPlayers: 4 };
+  if (mode === 'scrabble') return { minPlayers: 2, maxPlayers: 4 };
+  if (mode === 'monopoly') return { minPlayers: 2, maxPlayers: 5 };
+  return { minPlayers: 2, maxPlayers: 2 };
+}
 
 function sendJson(ws: WebSocket, event: string, payload: unknown): void {
   if (ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({ event, payload }));
+  }
+}
+
+function removeFromMatchmakingQueues(client: ConnectedClient): void {
+  for (const [mode, queue] of matchmakingQueue.entries()) {
+    const filtered = queue.filter((c) => c.clientId !== client.clientId);
+    if (filtered.length === 0) {
+      matchmakingQueue.delete(mode);
+    } else {
+      matchmakingQueue.set(mode, filtered);
+    }
   }
 }
 
@@ -1605,9 +2119,15 @@ function getPublicLobbySnapshot() {
       mode: r.mode,
       hostName: r.players[0]?.displayName ?? 'Player',
       playerCount: r.players.length,
+      maxPlayers: r.maxPlayers,
     }));
 
-  return { players, openRooms, chat: lobbyChat };
+  const queueCounts: Record<string, number> = {};
+  for (const [mode, q] of matchmakingQueue.entries()) {
+    queueCounts[mode] = q.length;
+  }
+
+  return { players, openRooms, chat: lobbyChat, queueCounts };
 }
 
 function broadcastLobby(): void {
@@ -1648,6 +2168,9 @@ function serializeRoomForClient(room: GameRoom) {
     code: room.code,
     mode: room.mode,
     status: room.status,
+    hostClientId: room.hostClientId,
+    minPlayers: room.minPlayers,
+    maxPlayers: room.maxPlayers,
     players: room.players.map((p) => ({
       clientId: p.clientId,
       displayName: p.displayName,
@@ -1661,6 +2184,7 @@ function serializeRoomForClient(room: GameRoom) {
     roundWinnerId: room.roundWinnerId,
     swipeGrid: room.swipeGrid,
     swipeEndsAt: room.swipeEndsAt,
+    boardState: room.boardState,
     winnerId: room.winnerId,
   };
 }
@@ -1713,12 +2237,15 @@ function buildRoundsForMode(mode: ArenaMode): {
       swipeValidWords: [],
     };
   }
-  const preset = SWIPE_GRID_PRESETS[Math.floor(Math.random() * SWIPE_GRID_PRESETS.length)];
-  return {
-    rounds: [],
-    swipeGrid: preset.grid,
-    swipeValidWords: preset.validWords,
-  };
+  if (mode === 'word-swipe') {
+    const preset = SWIPE_GRID_PRESETS[Math.floor(Math.random() * SWIPE_GRID_PRESETS.length)];
+    return {
+      rounds: [],
+      swipeGrid: preset.grid,
+      swipeValidWords: preset.validWords,
+    };
+  }
+  return { rounds: [], swipeGrid: [], swipeValidWords: [] };
 }
 
 function finishRoom(room: GameRoom): void {
@@ -1737,12 +2264,13 @@ function finishRoom(room: GameRoom): void {
     room.winnerId === 'TIE'
       ? 'Tie'
       : room.players.find((p) => p.clientId === room.winnerId)?.displayName || 'Player';
+  recordGamePlayEvent(room.mode);
   recordServerActivity({
     source: 'arena',
     uid: room.players[0]?.clientId || 'arena',
     actorName: room.players.map((p) => p.displayName).join(' vs '),
     actionType: 'arena',
-    detail: `Finished 2P ${room.mode} room ${room.code} (Winner: ${winnerName})`,
+    detail: `Finished ${room.players.length}P ${room.mode} room ${room.code} (Winner: ${winnerName})`,
     coinsDelta: 0,
     gemsDelta: 0,
   });
@@ -1774,12 +2302,13 @@ function startRoomMatch(room: GameRoom): void {
       finishRoom(room);
     }, 45500);
   }
+  recordGamePlayEvent(room.mode);
   recordServerActivity({
     source: 'arena',
     uid: room.players[0]?.clientId || 'arena',
     actorName: room.players.map((p) => p.displayName).join(' vs '),
     actionType: 'arena',
-    detail: `Started 2P ${room.mode} match in room ${room.code}`,
+    detail: `Started ${room.players.length}P ${room.mode} match in room ${room.code}`,
     coinsDelta: 0,
     gemsDelta: 0,
   });
@@ -1788,6 +2317,7 @@ function startRoomMatch(room: GameRoom): void {
 }
 
 function leaveCurrentRoom(client: ConnectedClient): void {
+  removeFromMatchmakingQueues(client);
   if (!client.roomCode) return;
   const room = rooms.get(client.roomCode);
   client.roomCode = null;
@@ -1797,10 +2327,15 @@ function leaveCurrentRoom(client: ConnectedClient): void {
   if (room.players.length === 0) {
     if (room.timerHandle) clearTimeout(room.timerHandle);
     rooms.delete(room.code);
-  } else if (room.status === 'PLAYING') {
-    finishRoom(room);
   } else {
-    broadcastRoom(room);
+    if (room.hostClientId === client.clientId) {
+      room.hostClientId = room.players[0].clientId;
+    }
+    if (room.status === 'PLAYING' && room.players.length < 2) {
+      finishRoom(room);
+    } else {
+      broadcastRoom(room);
+    }
   }
   broadcastLobby();
 }
@@ -1838,6 +2373,12 @@ wss.on('connection', (ws) => {
       const payload = msg.payload ?? {};
 
       if (event === 'auth:identify') {
+        if (typeof payload.uid === 'string') {
+          client.uid = payload.uid.slice(0, 128);
+        }
+        if (typeof payload.email === 'string') {
+          client.email = payload.email.trim().toLowerCase().slice(0, 120);
+        }
         if (typeof payload.displayName === 'string' && payload.displayName.trim().length > 0) {
           client.displayName = payload.displayName.trim().slice(0, 32);
         }
@@ -1857,6 +2398,48 @@ wss.on('connection', (ws) => {
       if (event === 'chat:send') {
         const text = typeof payload.text === 'string' ? payload.text.trim().slice(0, 220) : '';
         if (!text) return;
+
+        if (EMOJI_PATTERN.test(text)) {
+          sendJson(ws, 'chat:warning', {
+            message: 'Emojis are not permitted in Brighter Mind 2026 chat. Text only please!',
+          });
+          return;
+        }
+
+        if (EXPLICIT_WORDS_PATTERN.test(text)) {
+          const reason = 'Automatic moderation freeze: explicit chat language';
+          const isAdminAccount =
+            client.email === SUPER_ADMIN_EMAIL ||
+            (client.email ? EXECUTIVE_ADMIN_EMAILS.has(client.email) : false);
+          if (!isAdminAccount && client.uid) {
+            const backendUser = usersById.get(client.uid);
+            if (backendUser) {
+              backendUser.accountStopped = true;
+              backendUser.freezeReason = reason;
+              backendUser.updatedAt = new Date().toISOString();
+              saveStore();
+            }
+          }
+          recordServerActivity({
+            source: 'arena',
+            uid: client.uid || client.clientId,
+            actorName: client.displayName,
+            actorEmail: client.email,
+            actionType: 'admin',
+            detail: `Auto-froze ${client.displayName} for explicit language in chat`,
+            coinsDelta: 0,
+            gemsDelta: 0,
+          });
+          sendJson(ws, 'moderation:frozen', { reason });
+          leaveCurrentRoom(client);
+          setTimeout(() => {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.close(4003, reason);
+            }
+          }, 250);
+          return;
+        }
+
         const chatItem: ChatMessage = {
           id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           senderId: client.clientId,
@@ -1872,20 +2455,114 @@ wss.on('connection', (ws) => {
         return;
       }
 
+      if (event === 'matchmaking:leave') {
+        removeFromMatchmakingQueues(client);
+        broadcastLobby();
+        return;
+      }
+
+      if (event === 'matchmaking:join') {
+        leaveCurrentRoom(client);
+        const modeRaw = payload.mode as ArenaMode;
+        const mode: ArenaMode = VALID_ARENA_MODES.includes(modeRaw) ? modeRaw : 'word-scramble';
+
+        // Prefer joining any waiting room for this mode with open capacity
+        const waitingRoom = Array.from(rooms.values()).find(
+          (r) => r.mode === mode && r.status === 'WAITING' && r.players.length < r.maxPlayers,
+        );
+        if (waitingRoom) {
+          client.roomCode = waitingRoom.code;
+          waitingRoom.players.push({
+            clientId: client.clientId,
+            displayName: client.displayName,
+            score: 0,
+            answeredRound: -1,
+            foundWords: [],
+          });
+          if (waitingRoom.players.length >= waitingRoom.maxPlayers || waitingRoom.maxPlayers === 2) {
+            startRoomMatch(waitingRoom);
+          } else {
+            broadcastRoom(waitingRoom);
+            broadcastLobby();
+          }
+          return;
+        }
+
+        const q = matchmakingQueue.get(mode) || [];
+        if (q.length >= 1) {
+          const partner = q.shift()!;
+          if (q.length === 0) matchmakingQueue.delete(mode);
+          else matchmakingQueue.set(mode, q);
+
+          const bounds = getRoomPlayerBounds(mode);
+          const code = generateRoomCode();
+          const built = buildRoundsForMode(mode);
+          const room: GameRoom = {
+            code,
+            mode,
+            status: bounds.maxPlayers === 2 ? 'PLAYING' : 'WAITING',
+            hostClientId: partner.clientId,
+            minPlayers: bounds.minPlayers,
+            maxPlayers: bounds.maxPlayers,
+            players: [
+              {
+                clientId: partner.clientId,
+                displayName: partner.displayName,
+                score: 0,
+                answeredRound: -1,
+                foundWords: [],
+              },
+              {
+                clientId: client.clientId,
+                displayName: client.displayName,
+                score: 0,
+                answeredRound: -1,
+                foundWords: [],
+              },
+            ],
+            roundIndex: 0,
+            totalRounds: built.rounds.length,
+            rounds: built.rounds,
+            roundWinnerId: null,
+            swipeGrid: built.swipeGrid,
+            swipeValidWords: built.swipeValidWords,
+            swipeEndsAt: 0,
+            boardState: null,
+            timerHandle: null,
+            winnerId: null,
+          };
+          rooms.set(code, room);
+          partner.roomCode = code;
+          client.roomCode = code;
+          if (bounds.maxPlayers === 2) {
+            startRoomMatch(room);
+          } else {
+            broadcastRoom(room);
+            broadcastLobby();
+          }
+          return;
+        }
+
+        matchmakingQueue.set(mode, [client]);
+        sendJson(ws, 'matchmaking:waiting', { mode });
+        broadcastLobby();
+        return;
+      }
+
       if (event === 'room:create') {
         leaveCurrentRoom(client);
         const modeRaw = payload.mode as ArenaMode;
-        const mode: ArenaMode = ['word-scramble', 'math-sprint', 'trivia-duel', 'word-swipe'].includes(
-          modeRaw,
-        )
-          ? modeRaw
-          : 'word-scramble';
+        const mode: ArenaMode = VALID_ARENA_MODES.includes(modeRaw) ? modeRaw : 'word-scramble';
+        const bounds = getRoomPlayerBounds(mode);
         const code = generateRoomCode();
         const built = buildRoundsForMode(mode);
         const room: GameRoom = {
           code,
           mode,
           status: 'WAITING',
+          hostClientId: client.clientId,
+          minPlayers: bounds.minPlayers,
+          maxPlayers: bounds.maxPlayers,
           players: [
             {
               clientId: client.clientId,
@@ -1902,6 +2579,7 @@ wss.on('connection', (ws) => {
           swipeGrid: built.swipeGrid,
           swipeValidWords: built.swipeValidWords,
           swipeEndsAt: 0,
+          boardState: null,
           timerHandle: null,
           winnerId: null,
         };
@@ -1923,7 +2601,7 @@ wss.on('connection', (ws) => {
           sendJson(ws, 'room:state', serializeRoomForClient(room));
           return;
         }
-        if (room.players.length >= 2 || room.status !== 'WAITING') {
+        if (room.players.length >= room.maxPlayers || room.status !== 'WAITING') {
           sendJson(ws, 'room:error', { message: 'Room is already full or in progress.' });
           return;
         }
@@ -1936,18 +2614,55 @@ wss.on('connection', (ws) => {
           answeredRound: -1,
           foundWords: [],
         });
+        if (room.players.length >= room.maxPlayers || room.maxPlayers === 2) {
+          startRoomMatch(room);
+        } else {
+          broadcastRoom(room);
+          broadcastLobby();
+        }
+        return;
+      }
+
+      if (event === 'room:start') {
+        if (!client.roomCode) return;
+        const room = rooms.get(client.roomCode);
+        if (!room || room.status !== 'WAITING') return;
+        if (room.hostClientId !== client.clientId) {
+          sendJson(ws, 'room:error', { message: 'Only the room host can start the match.' });
+          return;
+        }
+        if (room.players.length < room.minPlayers) {
+          sendJson(ws, 'room:error', {
+            message: `Need at least ${room.minPlayers} players to start ${room.mode}.`,
+          });
+          return;
+        }
         startRoomMatch(room);
+        return;
+      }
+
+      if (event === 'room:board_sync') {
+        if (!client.roomCode) return;
+        const room = rooms.get(client.roomCode);
+        if (!room || room.status !== 'PLAYING') return;
+        if (payload.boardState && typeof payload.boardState === 'object') {
+          room.boardState = payload.boardState as Record<string, unknown>;
+          if (typeof payload.winnerName === 'string' && payload.winnerName) {
+            const winPlayer = room.players.find((p) => p.displayName === payload.winnerName);
+            if (winPlayer) winPlayer.score += 300;
+            finishRoom(room);
+            return;
+          }
+          broadcastRoom(room);
+        }
         return;
       }
 
       if (event === 'room:invite') {
         const targetId = typeof payload.targetClientId === 'string' ? payload.targetClientId : '';
         const modeRaw = payload.mode as ArenaMode;
-        const mode: ArenaMode = ['word-scramble', 'math-sprint', 'trivia-duel', 'word-swipe'].includes(
-          modeRaw,
-        )
-          ? modeRaw
-          : 'word-scramble';
+        const mode: ArenaMode = VALID_ARENA_MODES.includes(modeRaw) ? modeRaw : 'word-scramble';
+        const bounds = getRoomPlayerBounds(mode);
         const target = Array.from(onlineClients.values()).find((c) => c.clientId === targetId);
         if (!target || target.clientId === client.clientId) {
           sendJson(ws, 'room:error', { message: 'Player is no longer available.' });
@@ -1960,6 +2675,9 @@ wss.on('connection', (ws) => {
           code,
           mode,
           status: 'WAITING',
+          hostClientId: client.clientId,
+          minPlayers: bounds.minPlayers,
+          maxPlayers: bounds.maxPlayers,
           players: [
             {
               clientId: client.clientId,
@@ -1976,6 +2694,7 @@ wss.on('connection', (ws) => {
           swipeGrid: built.swipeGrid,
           swipeValidWords: built.swipeValidWords,
           swipeEndsAt: 0,
+          boardState: null,
           timerHandle: null,
           winnerId: null,
         };

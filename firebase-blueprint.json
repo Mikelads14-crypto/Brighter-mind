@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated player profile, currency balances (Coins, Gems, Frost Coins), subscription tier (free, plus, pro, ultra), account state, theme/mode preferences, runners, and daily progress.",
+      "description": "Authenticated player profile, currency balances (Coins, Gems, Frost Coins), subscription tier (free, plus, pro, ultra), account state, language, slideshow, unlocked games/styles, XP awards, and daily progress.",
       "type": "object",
       "properties": {
         "uid": {
@@ -25,83 +25,37 @@
           "maxLength": 600,
           "description": "Preset avatar key (avatar:*), uploaded server avatar path, or HTTPS photo URL."
         },
-        "coins": {
-          "type": "integer"
-        },
-        "gems": {
-          "type": "integer"
-        },
-        "frostCoins": {
-          "type": "integer"
-        },
-        "xp": {
-          "type": "integer"
-        },
-        "streakDays": {
-          "type": "integer"
-        },
-        "lastDailyDate": {
-          "type": "string",
-          "maxLength": 20
-        },
+        "coins": { "type": "integer" },
+        "gems": { "type": "integer" },
+        "frostCoins": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "weeklyXp": { "type": "integer" },
+        "lastWeeklyClaimKey": { "type": "string", "maxLength": 24 },
+        "christmasXp": { "type": "integer" },
+        "claimedChristmasMilestones": { "type": "array" },
+        "streakDays": { "type": "integer" },
+        "lastDailyDate": { "type": "string", "maxLength": 20 },
         "dailyCompleted": {
           "type": "array",
           "description": "Completed daily challenge IDs for the current date."
         },
-        "gamesPlayed": {
-          "type": "integer"
-        },
-        "gamesWon": {
-          "type": "integer"
-        },
+        "gamesPlayed": { "type": "integer" },
+        "gamesWon": { "type": "integer" },
         "gameLevels": {
           "type": "object",
-          "description": "Highest unlocked level (1-1000) across all 10 game modes."
+          "description": "Highest unlocked level (1-1000) across all 15 game modes."
         },
         "activeTheme": {
           "type": "string",
           "enum": [
-            "purple-gold",
-            "frost",
-            "halloween",
-            "christmas",
-            "ocean-blue",
-            "sunset-amber",
-            "emerald-aurora",
-            "cyber-cherry",
-            "sahara-dusk",
-            "lavender-cloud",
-            "midnight-carbon",
-            "arctic-mint",
-            "royal-sapphire",
-            "crimson-velvet",
-            "solar-eclipse",
-            "matcha-zen",
-            "cobalt-volt",
-            "rose-quartz",
-            "volcanic-ash",
-            "northern-violet",
-            "golden-ivory",
-            "deep-amethyst",
-            "coral-lagoon",
-            "nordic-slate",
-            "synthwave-dusk",
-            "forest-moss",
-            "honeycomb-gold",
-            "cherry-blossom",
-            "starlight-indigo",
-            "bronze-steampunk",
-            "glacier-cyan",
-            "plum-berry",
-            "turquoise-mirage",
-            "obsidian-ruby",
-            "mocha-cream",
-            "citrine-splash",
-            "plasma-teal",
-            "peony-blush",
-            "copper-canyon",
-            "titanium-mist",
-            "nebula-ultraviolet"
+            "purple-gold", "frost", "halloween", "christmas", "ocean-blue", "sunset-amber",
+            "emerald-aurora", "cyber-cherry", "sahara-dusk", "lavender-cloud", "midnight-carbon",
+            "arctic-mint", "royal-sapphire", "crimson-velvet", "solar-eclipse", "matcha-zen",
+            "cobalt-volt", "rose-quartz", "volcanic-ash", "northern-violet", "golden-ivory",
+            "deep-amethyst", "coral-lagoon", "nordic-slate", "synthwave-dusk", "forest-moss",
+            "honeycomb-gold", "cherry-blossom", "starlight-indigo", "bronze-steampunk", "glacier-cyan",
+            "plum-berry", "turquoise-mirage", "obsidian-ruby", "mocha-cream", "citrine-splash",
+            "plasma-teal", "peony-blush", "copper-canyon", "titanium-mist", "nebula-ultraviolet"
           ]
         },
         "colorMode": {
@@ -111,81 +65,53 @@
         "activeBackground": {
           "type": "string",
           "enum": [
-            "purple-gold-geo",
-            "frost-glacier",
-            "halloween-manor",
-            "christmas-wonderland",
-            "ocean-reef",
-            "aurora-night",
-            "paris-eiffel",
-            "santorini-greece",
-            "machu-picchu",
-            "kyoto-sakura",
-            "colosseum-rome",
-            "taj-mahal",
-            "cosmic-nebula",
-            "sahara-dunes",
-            "tokyo-lanterns",
-            "clean-surface"
+            "purple-gold-geo", "frost-glacier", "halloween-manor", "christmas-wonderland",
+            "ocean-reef", "aurora-night", "paris-eiffel", "santorini-greece", "machu-picchu",
+            "kyoto-sakura", "colosseum-rome", "taj-mahal", "cosmic-nebula", "sahara-dunes",
+            "tokyo-lanterns", "clean-surface", "grand-canyon", "venice-canals", "london-big-ben",
+            "new-york-skyline", "pyramids-giza", "northern-lights-iceland", "banff-emerald-lake",
+            "amalfi-coast", "petra-rose-city", "mount-fuji-dawn", "great-barrier-reef",
+            "serengeti-savanna", "alps-chalet-snow", "lantern-festival-taiwan", "golden-gate-mist",
+            "redwood-cathedral", "angkor-wat-sunrise", "petronas-twins-night", "andromeda-core",
+            "saturn-rings-orbit", "cyberpunk-metropolis", "crystal-ice-cavern", "cherry-blossom-river",
+            "starlight-observatory"
           ]
         },
         "activeRunner": {
           "type": "string",
           "enum": [
-            "volt-sprinter",
-            "frost-knight",
-            "pumpkin-phantom",
-            "santa-dash",
-            "cyber-fox",
-            "samurai-blade",
-            "astro-explorer",
-            "ocean-diver",
-            "emerald-ninja",
-            "royal-phoenix"
+            "volt-sprinter", "frost-knight", "pumpkin-phantom", "santa-dash", "cyber-fox",
+            "samurai-blade", "astro-explorer", "ocean-diver", "emerald-ninja", "royal-phoenix"
           ]
         },
-        "unlockedThemes": {
-          "type": "array"
+        "activeBoardStyle": {
+          "type": "string",
+          "enum": ["classic-wood", "marble-gold", "emerald-velvet", "frost-crystal", "neon-cyber", "obsidian-ruby"]
         },
-        "unlockedBackgrounds": {
-          "type": "array"
+        "language": {
+          "type": "string",
+          "enum": ["en", "es", "fr", "de", "pt", "ar"]
         },
-        "unlockedRunners": {
-          "type": "array"
-        },
+        "slideshowEnabled": { "type": "boolean" },
+        "slideshowIntervalSec": { "type": "integer" },
+        "unlockedThemes": { "type": "array" },
+        "unlockedBackgrounds": { "type": "array" },
+        "unlockedRunners": { "type": "array" },
+        "unlockedGames": { "type": "array" },
+        "unlockedBoardStyles": { "type": "array" },
         "tier": {
           "type": "string",
           "enum": ["free", "plus", "pro", "ultra"]
         },
-        "isPro": {
-          "type": "boolean"
-        },
-        "proCoinsClaimed": {
-          "type": "boolean"
-        },
-        "accountStopped": {
-          "type": "boolean"
-        },
-        "lastAdminBonusDate": {
-          "type": "string",
-          "maxLength": 20
-        },
-        "lastDailyTierDate": {
-          "type": "string",
-          "maxLength": 20
-        },
-        "lastMonthlyFrostDate": {
-          "type": "string",
-          "maxLength": 20
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "isPro": { "type": "boolean" },
+        "proCoinsClaimed": { "type": "boolean" },
+        "accountStopped": { "type": "boolean" },
+        "freezeReason": { "type": "string", "maxLength": 200 },
+        "lastAdminBonusDate": { "type": "string", "maxLength": 20 },
+        "lastDailyTierDate": { "type": "string", "maxLength": 20 },
+        "lastMonthlyFrostDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "uid",
@@ -218,39 +144,14 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "gameType": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 32
-        },
-        "score": {
-          "type": "integer"
-        },
-        "coinsEarned": {
-          "type": "integer"
-        },
-        "gemsEarned": {
-          "type": "integer"
-        },
-        "dateKey": {
-          "type": "string",
-          "minLength": 8,
-          "maxLength": 20
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "gameType": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "score": { "type": "integer" },
+        "coinsEarned": { "type": "integer" },
+        "gemsEarned": { "type": "integer" },
+        "dateKey": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "uid",
-        "gameType",
-        "score",
-        "coinsEarned",
-        "gemsEarned",
-        "dateKey",
-        "createdAt"
-      ]
+      "required": ["uid", "gameType", "score", "coinsEarned", "gemsEarned", "dateKey", "createdAt"]
     },
     "LeaderboardEntry": {
       "title": "LeaderboardEntry",
@@ -263,55 +164,19 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "displayName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 40
-        },
-        "profilePicture": {
-          "type": "string",
-          "maxLength": 600
-        },
-        "xp": {
-          "type": "integer"
-        },
-        "coins": {
-          "type": "integer"
-        },
-        "gems": {
-          "type": "integer"
-        },
-        "frostCoins": {
-          "type": "integer"
-        },
-        "gamesWon": {
-          "type": "integer"
-        },
-        "tier": {
-          "type": "string",
-          "enum": ["free", "plus", "pro", "ultra"]
-        },
-        "isPro": {
-          "type": "boolean"
-        },
-        "isPublic": {
-          "type": "boolean"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "profilePicture": { "type": "string", "maxLength": 600 },
+        "xp": { "type": "integer" },
+        "coins": { "type": "integer" },
+        "gems": { "type": "integer" },
+        "frostCoins": { "type": "integer" },
+        "gamesWon": { "type": "integer" },
+        "tier": { "type": "string", "enum": ["free", "plus", "pro", "ultra"] },
+        "isPro": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "uid",
-        "displayName",
-        "xp",
-        "coins",
-        "gems",
-        "gamesWon",
-        "isPublic",
-        "updatedAt"
-      ]
+      "required": ["uid", "displayName", "xp", "coins", "gems", "gamesWon", "isPublic", "updatedAt"]
     },
     "ActivityLog": {
       "title": "ActivityLog",
@@ -324,69 +189,35 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "actorName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 40
-        },
-        "actorEmail": {
-          "type": "string",
-          "maxLength": 120
-        },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "actorEmail": { "type": "string", "maxLength": 120 },
         "actionType": {
           "type": "string",
           "enum": ["login", "signup", "game", "unlock", "daily", "admin"]
         },
-        "detail": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200
-        },
-        "coinsDelta": {
-          "type": "integer"
-        },
-        "gemsDelta": {
-          "type": "integer"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "detail": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "coinsDelta": { "type": "integer" },
+        "gemsDelta": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "uid",
-        "actorName",
-        "actionType",
-        "detail",
-        "coinsDelta",
-        "gemsDelta",
-        "createdAt"
-      ]
+      "required": ["uid", "actorName", "actionType", "detail", "coinsDelta", "gemsDelta", "createdAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
-      "schema": {
-        "$ref": "#/entities/UserProfile"
-      },
+      "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private player profile, wallet, subscription tier, account state, customization, and daily streak tracking."
     },
     "/users/{userId}/progress/{progressId}": {
-      "schema": {
-        "$ref": "#/entities/ProgressEntry"
-      },
+      "schema": { "$ref": "#/entities/ProgressEntry" },
       "description": "History of completed games and daily challenges owned by the user."
     },
     "/leaderboard/{entryId}": {
-      "schema": {
-        "$ref": "#/entities/LeaderboardEntry"
-      },
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
       "description": "Public non-PII standings visible to authenticated players."
     },
     "/activity/{activityId}": {
-      "schema": {
-        "$ref": "#/entities/ActivityLog"
-      },
+      "schema": { "$ref": "#/entities/ActivityLog" },
       "description": "Chronological app activity feed visible to verified admin accounts."
     }
   }

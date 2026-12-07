@@ -5,10 +5,12 @@ import {
   Crown,
   Footprints,
   Gem,
+  Globe,
   Image as ImageIcon,
   LogOut,
   Moon,
   Palette,
+  PlayCircle,
   Save,
   Search,
   ShieldCheck,
@@ -24,6 +26,7 @@ import { AVATAR_PRESETS, PlayerAvatar } from './PlayerAvatar';
 import { PWAInstallButton } from './PWAControls';
 import { RunnerCharacterPreview } from './RunnerCharacterPreview';
 import { useApp, type PurchaseCurrency } from '../context/AppContext';
+import { LANGUAGE_OPTIONS } from '../data/i18n';
 import {
   BACKGROUND_OPTIONS,
   RUNNER_CHARACTERS,
@@ -31,7 +34,7 @@ import {
   TIER_META,
   type ThemeCategory,
 } from '../data/themes';
-import type { BackgroundId, ThemeId } from '../types/app';
+import type { BackgroundId, LanguageCode, ThemeId } from '../types/app';
 
 const THEME_CATEGORIES: Array<'All' | ThemeCategory> = [
   'All',
@@ -84,6 +87,10 @@ export function ProfilePage() {
     isSuperAdmin,
     isExecutiveAdmin,
     visualResolutionTier,
+    language,
+    setLanguage,
+    updateSlideshowSettings,
+    t,
     toggleColorMode,
     updateDisplayName,
     updateProfilePicture,
@@ -320,6 +327,71 @@ export function ProfilePage() {
             </div>
           </div>
 
+          {/* Language & Background Slideshow Settings */}
+          <div className="bm-well rounded-2xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
+                <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--bm-accent)' }} />
+                <span>{t('languageLabel')}</span>
+              </div>
+              <select
+                aria-label={t('languageLabel')}
+                value={language}
+                onChange={(e) => {
+                  setLanguage(e.target.value as LanguageCode);
+                  showNotice('Language updated!', 2000);
+                }}
+                className="bm-input min-h-[36px] px-3 rounded-xl text-xs font-semibold outline-none cursor-pointer"
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code} className="bg-slate-900 text-white">
+                    {opt.nativeName} ({opt.label})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="border-t bm-border-hairline pt-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs sm:text-sm font-semibold flex items-center gap-2">
+                  <PlayCircle className="w-4 h-4 shrink-0" style={{ color: 'var(--bm-accent)' }} />
+                  <span>{t('slideshowTitle')}</span>
+                </p>
+                <p className="text-[11px] opacity-75 mt-0.5">{t('slideshowDesc')}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !user.slideshowEnabled;
+                    updateSlideshowSettings(next, user.slideshowIntervalSec || 20);
+                    showNotice(next ? 'Background slideshow enabled!' : 'Background slideshow paused.', 2200);
+                  }}
+                  className={`min-h-[34px] px-3 rounded-xl text-xs font-bold cursor-pointer transition ${
+                    user.slideshowEnabled ? 'bm-btn-accent' : 'bm-control'
+                  }`}
+                >
+                  {user.slideshowEnabled ? 'Slideshow ON' : 'Slideshow OFF'}
+                </button>
+                <select
+                  aria-label="Slideshow Interval"
+                  value={user.slideshowIntervalSec || 20}
+                  onChange={(e) => {
+                    const sec = Number(e.target.value);
+                    updateSlideshowSettings(Boolean(user.slideshowEnabled), sec);
+                    showNotice(`Slideshow interval set to ${sec}s.`, 2000);
+                  }}
+                  className="bm-input min-h-[34px] px-2.5 rounded-xl text-xs font-mono-num outline-none cursor-pointer"
+                >
+                  <option value={10} className="bg-slate-900 text-white">10s</option>
+                  <option value={20} className="bg-slate-900 text-white">20s</option>
+                  <option value={30} className="bg-slate-900 text-white">30s</option>
+                  <option value={60} className="bg-slate-900 text-white">60s</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
           {isAdmin && (
             <div className="bm-well rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs sm:text-sm opacity-95">
@@ -404,9 +476,15 @@ export function ProfilePage() {
               </p>
             </div>
             <div className="bm-well p-4 rounded-2xl">
-              <p className="text-xs opacity-75">Games · Win Rate</p>
+              <p className="text-xs opacity-75">Weekly · Xmas XP</p>
+              <p className="font-mono-num text-base font-bold mt-1">
+                {user.weeklyXp ?? 0}W <span className="text-xs font-normal opacity-75">/ {user.christmasXp ?? 0}S</span>
+              </p>
+            </div>
+            <div className="bm-well p-4 rounded-2xl col-span-2 sm:col-span-3 lg:col-span-2">
+              <p className="text-xs opacity-75">Games Played · Win Rate</p>
               <p className="font-mono-num text-lg font-bold mt-1">
-                {user.gamesPlayed} <span className="text-xs font-normal opacity-75">({winRate}%)</span>
+                {user.gamesPlayed} <span className="text-xs font-normal opacity-75">({winRate}% wins)</span>
               </p>
             </div>
           </div>

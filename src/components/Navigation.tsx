@@ -11,19 +11,19 @@ import { PlayerAvatar } from './PlayerAvatar';
 import { useApp } from '../context/AppContext';
 import type { NavTab } from '../types/app';
 
-const BASE_DESKTOP_LINKS: Array<{ id: NavTab; label: string }> = [
-  { id: 'home', label: 'Home' },
-  { id: 'games', label: 'Games' },
-  { id: 'daily', label: 'Daily' },
-  { id: 'arena', label: 'Arena' },
-  { id: 'shop', label: 'Shop' },
+const BASE_DESKTOP_LINKS: Array<{ id: NavTab; labelKey: string }> = [
+  { id: 'home', labelKey: 'navHome' },
+  { id: 'games', labelKey: 'navGames' },
+  { id: 'daily', labelKey: 'navDaily' },
+  { id: 'arena', labelKey: 'navArena' },
+  { id: 'shop', labelKey: 'navShop' },
 ];
 
 export function TopHeader() {
-  const { activeTab, setActiveTab, user, isAdmin } = useApp();
+  const { activeTab, setActiveTab, user, isAdmin, t } = useApp();
 
   const links = isAdmin
-    ? [...BASE_DESKTOP_LINKS, { id: 'admin' as NavTab, label: 'Admin' }]
+    ? [...BASE_DESKTOP_LINKS, { id: 'admin' as NavTab, labelKey: 'navAdmin' }]
     : BASE_DESKTOP_LINKS;
 
   return (
@@ -33,10 +33,10 @@ export function TopHeader() {
         <button
           type="button"
           onClick={() => setActiveTab('home')}
-          className="font-display text-xl font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer"
+          className="font-display text-lg sm:text-xl font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer"
           style={{ color: 'var(--bm-text)' }}
         >
-          BrightMind
+          {t('brand')}
         </button>
 
         {/* Zone 2: Concise single-line text nav links */}
@@ -58,7 +58,7 @@ export function TopHeader() {
                   ...(active ? { textDecorationColor: 'var(--bm-accent)' } : {}),
                 }}
               >
-                {item.label}
+                {t(item.labelKey)}
               </button>
             );
           })}
@@ -72,7 +72,7 @@ export function TopHeader() {
               onClick={() => setActiveTab(activeTab === 'login' ? 'signup' : 'login')}
               className="bm-btn-accent px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
             >
-              {activeTab === 'login' ? 'Sign Up' : 'Log In'}
+              {activeTab === 'login' ? t('signUp') : t('logIn')}
             </button>
           ) : (
             <button
@@ -95,23 +95,23 @@ export function TopHeader() {
 }
 
 export function MobileBottomNav() {
-  const { activeTab, setActiveTab, isAdmin } = useApp();
-  const tabs: Array<{ id: NavTab; label: string; icon: typeof Home }> = isAdmin
+  const { activeTab, setActiveTab, isAdmin, t } = useApp();
+  const tabs: Array<{ id: NavTab; labelKey: string; icon: typeof Home }> = isAdmin
     ? [
-        { id: 'home', label: 'Home', icon: Home },
-        { id: 'games', label: 'Games', icon: Gamepad2 },
-        { id: 'arena', label: 'Arena', icon: Swords },
-        { id: 'shop', label: 'Shop', icon: ShoppingBag },
-        { id: 'profile', label: 'Profile', icon: User },
-        { id: 'admin', label: 'Admin', icon: ShieldCheck },
+        { id: 'home', labelKey: 'navHome', icon: Home },
+        { id: 'games', labelKey: 'navGames', icon: Gamepad2 },
+        { id: 'arena', labelKey: 'navArena', icon: Swords },
+        { id: 'shop', labelKey: 'navShop', icon: ShoppingBag },
+        { id: 'profile', labelKey: 'navProfile', icon: User },
+        { id: 'admin', labelKey: 'navAdmin', icon: ShieldCheck },
       ]
     : [
-        { id: 'home', label: 'Home', icon: Home },
-        { id: 'games', label: 'Games', icon: Gamepad2 },
-        { id: 'daily', label: 'Daily', icon: CalendarCheck2 },
-        { id: 'arena', label: 'Arena', icon: Swords },
-        { id: 'shop', label: 'Shop', icon: ShoppingBag },
-        { id: 'profile', label: 'Profile', icon: User },
+        { id: 'home', labelKey: 'navHome', icon: Home },
+        { id: 'games', labelKey: 'navGames', icon: Gamepad2 },
+        { id: 'daily', labelKey: 'navDaily', icon: CalendarCheck2 },
+        { id: 'arena', labelKey: 'navArena', icon: Swords },
+        { id: 'shop', labelKey: 'navShop', icon: ShoppingBag },
+        { id: 'profile', labelKey: 'navProfile', icon: User },
       ];
 
   return (
@@ -131,7 +131,7 @@ export function MobileBottomNav() {
             style={active ? { color: 'var(--bm-accent)' } : { color: 'var(--bm-muted)' }}
           >
             <Icon className="w-5 h-5" />
-            <span className="text-[10px] font-medium tracking-tight">{tab.label}</span>
+            <span className="text-[10px] font-medium tracking-tight">{t(tab.labelKey)}</span>
           </button>
         );
       })}

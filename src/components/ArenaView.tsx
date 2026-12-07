@@ -1,17 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Bot,
   Check,
   Coins,
   Copy,
   Gem,
   MessageSquare,
+  Play,
   Send,
+  ShieldAlert,
+  Sparkles,
   Swords,
   Users,
   X,
 } from 'lucide-react';
 import { PlayerAvatar } from './PlayerAvatar';
+import { MusicBar } from './MusicBar';
+import { Chess3DGame, type ChessSyncedState, type PieceColor } from './games/Chess3DGame';
+import { LudoGame, type LudoColor, type LudoSyncedState } from './games/LudoGame';
+import { Monopoly3DGame, type MonopolySyncedState } from './games/Monopoly3DGame';
+import { Scrabble3DGame, type ScrabbleSyncedState } from './games/Scrabble3DGame';
 import { useApp } from '../context/AppContext';
 import { playSound } from '../data/gamesContent';
 import type { ArenaMode } from '../types/app';
@@ -30,6 +39,7 @@ interface OpenRoomSummary {
   mode: ArenaMode;
   hostName: string;
   playerCount: number;
+  maxPlayers?: number;
 }
 
 interface ChatMessage {
@@ -52,6 +62,9 @@ interface ActiveRoomState {
   code: string;
   mode: ArenaMode;
   status: 'WAITING' | 'PLAYING' | 'FINISHED';
+  hostClientId?: string;
+  minPlayers?: number;
+  maxPlayers?: number;
   players: RoomPlayerState[];
   roundIndex: number;
   totalRounds: number;
@@ -68,6 +81,7 @@ interface ActiveRoomState {
   roundWinnerId: string | null;
   swipeGrid: string[];
   swipeEndsAt: number;
+  boardState?: unknown;
   winnerId: string | null;
 }
 
@@ -78,14 +92,21 @@ interface IncomingInvite {
 }
 
 const MODE_NAMES: Record<ArenaMode, string> = {
-  'word-scramble': 'Word Unscramble Duel',
-  'math-sprint': 'Math Sprint Duel',
-  'trivia-duel': 'Science & Riddle Showdown',
-  'word-swipe': 'Word Swipe Battle',
+  'word-scramble': 'Word Unscramble Duel (2P)',
+  'math-sprint': 'Math Sprint Duel (2P)',
+  'trivia-duel': 'Science & Riddle Showdown (2P)',
+  'word-swipe': 'Word Swipe Battle (2P)',
+  chess: 'Chess 3D Arena (2P)',
+  ludo: 'Ludo Arena (2–4P)',
+  scrabble: 'Scrabble 3D (2–4P)',
+  monopoly: 'Monopoly 3D (2–5P)',
 };
 
+const LUDO_SEAT_COLORS: LudoColor[] = ['red', 'green', 'yellow', 'blue'];
+const EMOJI_PATTERN = /\p{Extended_Pictographic}|\uFE0F|\u200D/u;
+
 export function ArenaView() {
-  const { user, isOnline, recordGameCompletion } = useApp();
+  const { user, isOnline, recordGameCompletion, freezeForModeration, t } = useApp();
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rewardedRoomRef = useRef<string | null>(null);
@@ -96,7 +117,10 @@ export function ArenaView() {
   const [openRooms, setOpenRooms] = useState<OpenRoomSummary[]>([]);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState('');
+  const [chatNotice, setChatNotice] = useState<string | null>(null);
+  const [frozenBanner, setFrozenBanner] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState<ArenaMode>('word-scramble');
+  const [matchmakingMode, setMatchmakingMode] = useState<ArenaMode | null>(null);
   const [joinCode, setJoinCode] = useState('');
   const [room, setRoom] = useState<ActiveRoomState | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
@@ -127,6 +151,8 @@ export function ArenaView() {
           JSON.stringify({
             event: 'auth:identify',
             payload: {
+              uid: user.uid,
+              email: user.email,
               displayName: user.displayName,
               profilePicture: user.profilePicture,
               theme: user.activeTheme,
@@ -149,8 +175,20 @@ export function ArenaView() {
             }
           } else if (msg.event === 'chat:message') {
             setChat((prev) => [...prev.slice(-39), msg.payload as unknown as ChatMessage]);
+          } else if (msg.event === 'chat:warning') {
+            playSound('error');
+            setChatNotice(String(msg.payload.message || 'Emojis are not permitted in chat.'));
+          } else if (msg.event === 'moderation:frozen') {
+            const reason = String(msg.payload.reason || 'Automatic moderation freeze.');
+            setFrozenBanner(reason);
+            setRoom(null);
+            setMatchmakingMode(null);
+            freezeForModeration(reason);
+          } else if (msg.event === 'matchmaking:waiting') {
+            setMatchmakingMode((msg.payload.mode as ArenaMode) || null);
           } else if (msg.event === 'room:state') {
             setRoom(msg.payload as unknown as ActiveRoomState);
+            setMatchmakingMode(null);
             setRoomError(null);
             setScrambleInput('');
           } else if (msg.event === 'room:error') {
@@ -192,6 +230,8 @@ export function ArenaView() {
         JSON.stringify({
           event: 'auth:identify',
           payload: {
+            uid: user.uid,
+            email: user.email,
             displayName: user.displayName,
             profilePicture: user.profilePicture,
             theme: user.activeTheme,
@@ -200,7 +240,7 @@ export function ArenaView() {
         }),
       );
     }
-  }, [user.activeTheme, user.displayName, user.profilePicture, user.xp]);
+  }, [user.activeTheme, user.displayName, user.email, user.profilePicture, user.uid, user.xp]);
 
   // Countdown for Word Swipe multiplayer
   useEffect(() => {
@@ -240,8 +280,15 @@ export function ArenaView() {
 
   const sendChat = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chatDraft.trim()) return;
-    emit('chat:send', { text: chatDraft.trim() });
+    const text = chatDraft.trim();
+    if (!text) return;
+    if (EMOJI_PATTERN.test(text)) {
+      playSound('error');
+      setChatNotice('Emojis are not allowed in Brighter Mind 2026 chat. Text only please.');
+      return;
+    }
+    setChatNotice(null);
+    emit('chat:send', { text });
     setChatDraft('');
   };
 
@@ -265,8 +312,14 @@ export function ArenaView() {
 
   // Active Multiplayer Room View
   if (room) {
+    const mySeatIdx = Math.max(
+      0,
+      room.players.findIndex((p) => p.clientId === myClientId),
+    );
     const me = room.players.find((p) => p.clientId === myClientId);
-    const opponent = room.players.find((p) => p.clientId !== myClientId);
+    const maxP = room.maxPlayers ?? 2;
+    const minP = room.minPlayers ?? 2;
+    const isHost = room.hostClientId ? room.hostClientId === myClientId : mySeatIdx === 0;
 
     const isAdjacent = (a: number, b: number) => {
       const r1 = Math.floor(a / 4);
@@ -296,26 +349,39 @@ export function ArenaView() {
     };
 
     return (
-      <div className="max-w-4xl mx-auto space-y-6 pb-10">
+      <div className="max-w-5xl mx-auto space-y-6 pb-10">
         <div className="bm-card rounded-3xl p-5 sm:p-7 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b bm-border-hairline pb-4">
             <div>
               <p className="text-xs opacity-75">
                 Room Code: <span className="font-mono-num font-bold">{room.code}</span> ·{' '}
-                {MODE_NAMES[room.mode]}
+                {MODE_NAMES[room.mode]} · {room.players.length}/{maxP} Players
               </p>
               <h1 className="font-display text-2xl font-extrabold">
                 {room.status === 'WAITING'
-                  ? 'Waiting for Second Player...'
+                  ? `Waiting for Players (${room.players.length}/${maxP})...`
                   : room.status === 'PLAYING'
                     ? room.mode === 'word-swipe'
                       ? `Live Battle · ${swipeSecondsLeft}s left`
-                      : `Round ${room.roundIndex + 1} of ${room.totalRounds}`
+                      : room.totalRounds > 0
+                        ? `Round ${room.roundIndex + 1} of ${room.totalRounds}`
+                        : `Live ${MODE_NAMES[room.mode]}`
                     : 'Match Finished'}
               </h1>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <MusicBar compact />
+              {room.status === 'WAITING' && isHost && room.players.length >= minP && (
+                <button
+                  type="button"
+                  onClick={() => emit('room:start')}
+                  className="bm-btn-accent min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Start Match</span>
+                </button>
+              )}
               {room.status === 'WAITING' && (
                 <button
                   type="button"
@@ -344,32 +410,45 @@ export function ArenaView() {
           </div>
 
           {/* Scoreboard */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="bm-well rounded-2xl p-4">
-              <p className="text-xs opacity-75">You</p>
-              <p className="font-display text-lg font-bold truncate">
-                {me?.displayName || user.displayName}
-              </p>
-              <p className="font-mono-num text-2xl font-bold mt-1" style={{ color: 'var(--bm-accent)' }}>
-                {me?.score ?? 0} pts
-              </p>
-            </div>
-            <div className="bm-well rounded-2xl p-4">
-              <p className="text-xs opacity-75">Opponent</p>
-              <p className="font-display text-lg font-bold truncate">
-                {opponent ? opponent.displayName : 'Open Seat...'}
-              </p>
-              <p className="font-mono-num text-2xl font-bold mt-1">
-                {opponent ? `${opponent.score} pts` : '—'}
-              </p>
-            </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {room.players.map((pl, idx) => (
+              <div key={pl.clientId} className="bm-well rounded-2xl p-3.5">
+                <p className="text-[11px] opacity-75">
+                  {pl.clientId === myClientId ? 'You' : `Seat ${idx + 1}`}
+                </p>
+                <p className="font-display text-base font-bold truncate">{pl.displayName}</p>
+                <p
+                  className="font-mono-num text-xl font-bold mt-1"
+                  style={pl.clientId === myClientId ? { color: 'var(--bm-accent)' } : undefined}
+                >
+                  {pl.score} pts
+                </p>
+              </div>
+            ))}
+            {room.players.length < maxP &&
+              Array.from({ length: maxP - room.players.length }).map((_, emptyIdx) => (
+                <div key={`empty-${emptyIdx}`} className="bm-well rounded-2xl p-3.5 opacity-60">
+                  <p className="text-[11px] opacity-75">Open Seat</p>
+                  <p className="font-display text-base font-bold">Waiting...</p>
+                  <p className="font-mono-num text-xl font-bold mt-1">—</p>
+                </div>
+              ))}
           </div>
 
           {room.status === 'WAITING' && (
-            <div className="py-10 text-center space-y-3">
+            <div className="py-8 text-center space-y-3">
               <p className="text-sm opacity-85">
-                Share room code <strong className="font-mono-num text-lg">{room.code}</strong> with another player, or invite someone from the online lobby.
+                Share room code <strong className="font-mono-num text-lg">{room.code}</strong> with players, or invite someone from the online lobby.
               </p>
+              {maxP > 2 && (
+                <p className="text-xs opacity-75">
+                  {room.players.length < minP
+                    ? `Need at least ${minP} players to start.`
+                    : isHost
+                      ? 'Minimum player count reached — click Start Match anytime or wait for more players.'
+                      : 'Minimum player count reached — waiting for room host to start.'}
+                </p>
+              )}
             </div>
           )}
 
@@ -422,6 +501,62 @@ export function ArenaView() {
                 </button>
               </div>
             </div>
+          )}
+
+          {room.status === 'PLAYING' && room.mode === 'chess' && (
+            <Chess3DGame
+              onlineColor={(mySeatIdx === 0 ? 'w' : 'b') as PieceColor}
+              externalState={(room.boardState as ChessSyncedState | null) || null}
+              onSyncState={(next) => {
+                const winnerName =
+                  next.winner === 'w'
+                    ? room.players[0]?.displayName
+                    : next.winner === 'b'
+                      ? room.players[1]?.displayName
+                      : undefined;
+                emit('room:board_sync', { boardState: next, winnerName });
+              }}
+            />
+          )}
+
+          {room.status === 'PLAYING' && room.mode === 'ludo' && (
+            <LudoGame
+              onlineSeatColor={LUDO_SEAT_COLORS[mySeatIdx] || 'red'}
+              externalState={(room.boardState as LudoSyncedState | null) || null}
+              onSyncState={(next) => {
+                const winIdx = next.winner ? LUDO_SEAT_COLORS.indexOf(next.winner) : -1;
+                const winnerName = winIdx >= 0 ? room.players[winIdx]?.displayName : undefined;
+                emit('room:board_sync', { boardState: next, winnerName });
+              }}
+            />
+          )}
+
+          {room.status === 'PLAYING' && room.mode === 'scrabble' && (
+            <Scrabble3DGame
+              onlineSeatIdx={mySeatIdx}
+              externalState={(room.boardState as ScrabbleSyncedState | null) || null}
+              onSyncState={(next) => {
+                const winnerName =
+                  next.winnerIdx !== null
+                    ? room.players[next.winnerIdx]?.displayName
+                    : undefined;
+                emit('room:board_sync', { boardState: next, winnerName });
+              }}
+            />
+          )}
+
+          {room.status === 'PLAYING' && room.mode === 'monopoly' && (
+            <Monopoly3DGame
+              onlineSeatIdx={mySeatIdx}
+              externalState={(room.boardState as MonopolySyncedState | null) || null}
+              onSyncState={(next) => {
+                const winnerName =
+                  next.winnerId !== null
+                    ? room.players[next.winnerId]?.displayName
+                    : undefined;
+                emit('room:board_sync', { boardState: next, winnerName });
+              }}
+            />
           )}
 
           {room.status === 'PLAYING' && room.currentRound && (
@@ -570,7 +705,7 @@ export function ArenaView() {
       {/* Arena Header */}
       <div className="bm-card rounded-3xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2">
-          <div className="flex items-center gap-2 text-xs opacity-85">
+          <div className="flex flex-wrap items-center gap-2 text-xs opacity-85">
             <span
               className={`w-2 h-2 rounded-full ${
                 !isOnline ? 'bg-red-500' : connected ? 'bg-emerald-500' : 'bg-amber-500'
@@ -587,24 +722,47 @@ export function ArenaView() {
             <span className="font-mono-num">{isOnline ? `${players.length} Online` : 'Offline'}</span>
           </div>
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold">
-            Two-Player Arena & Online Lobby
+            Multiplayer Arena & Online Lobby
           </h1>
           <p className="text-sm opacity-85 max-w-2xl">
             {isOnline
-              ? 'Create a room, join by code, or invite an online player to race head-to-head in real time.'
-              : 'You are currently offline. Live multiplayer rooms and chat are paused, while Practice Match vs Bot and all 10 solo games stay playable.'}
+              ? 'Create a room, Quick Auto-Match, join by code, or challenge players in 2P–5P live Chess 3D, Ludo, Scrabble 3D, Monopoly 3D & rapid duels.'
+              : 'You are currently offline. Live multiplayer rooms and chat are paused, while Practice Match vs Bot and solo games remain playable.'}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setPracticeBotActive(true)}
-          className="bm-btn-accent min-h-[46px] px-5 py-2.5 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <Bot className="w-4 h-4" />
-          <span>Practice Match vs Bot</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <MusicBar compact />
+          <button
+            type="button"
+            onClick={() => setPracticeBotActive(true)}
+            className="bm-btn-accent min-h-[46px] px-5 py-2.5 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+          >
+            <Bot className="w-4 h-4" />
+            <span>Practice Match vs Bot</span>
+          </button>
+        </div>
       </div>
+
+      {/* Matchmaking & Chat Rules Banner */}
+      <div className="bm-card rounded-2xl p-4 sm:p-5 space-y-2">
+        <div className="flex items-center gap-2 font-display text-sm font-bold">
+          <ShieldAlert className="w-4 h-4" style={{ color: 'var(--bm-coin-color)' }} />
+          <span>{t('matchmakingRulesTitle')}</span>
+        </div>
+        <ul className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs opacity-85">
+          <li>1. Quick Auto-Match pairs open lobbies or queues automatically (Chess 2P · Ludo/Scrabble 2–4P · Monopoly 2–5P).</li>
+          <li>2. Text-only chat: emojis are blocked automatically in all lobby conversations.</li>
+          <li>3. Explicit or abusive language triggers an automatic account freeze for safety.</li>
+        </ul>
+      </div>
+
+      {frozenBanner && (
+        <div role="alert" className="bm-error-box rounded-xl px-4 py-3 text-sm flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{frozenBanner}</span>
+        </div>
+      )}
 
       {roomError && (
         <div role="alert" className="bm-error-box rounded-xl px-4 py-3 text-sm">
@@ -618,7 +776,7 @@ export function ArenaView() {
           <div className="bm-card rounded-3xl p-6 space-y-5">
             <h2 className="font-display text-xl font-bold flex items-center gap-2">
               <Swords className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
-              <span>Create or Join Match</span>
+              <span>Create, Auto-Match, or Join</span>
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -636,22 +794,46 @@ export function ArenaView() {
               ))}
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3 pt-1">
+            <div className="flex flex-wrap gap-2.5 pt-1">
               <button
                 type="button"
                 disabled={!connected}
                 onClick={() => emit('room:create', { mode: selectedMode })}
                 className="bm-btn-accent min-h-[46px] px-5 py-2.5 rounded-xl font-bold text-sm cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                Create 2-Player Room
+                Create Room
               </button>
+
+              {matchmakingMode ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    emit('matchmaking:leave');
+                    setMatchmakingMode(null);
+                  }}
+                  className="bm-control min-h-[46px] px-5 py-2.5 rounded-xl font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 animate-spin" />
+                  <span>Searching ({MODE_NAMES[matchmakingMode]}) · Cancel</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!connected}
+                  onClick={() => emit('matchmaking:join', { mode: selectedMode })}
+                  className="bm-control min-h-[46px] px-5 py-2.5 rounded-xl font-bold text-sm inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Quick Auto-Match</span>
+                </button>
+              )}
 
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (joinCode.trim()) emit('room:join', { roomCode: joinCode.trim() });
                 }}
-                className="flex-1 flex gap-2"
+                className="flex-1 min-w-[200px] flex gap-2"
               >
                 <input
                   type="text"
@@ -676,7 +858,7 @@ export function ArenaView() {
             <h2 className="font-display text-xl font-bold">Open Rooms</h2>
             {openRooms.length === 0 ? (
               <p className="text-sm opacity-75">
-                No waiting rooms right now. Create one above or invite a player on the right.
+                No waiting rooms right now. Create one above, click Quick Auto-Match, or invite a player on the right.
               </p>
             ) : (
               <div className="bm-divide-hairline">
@@ -687,7 +869,7 @@ export function ArenaView() {
                         {r.hostName} · {MODE_NAMES[r.mode]}
                       </p>
                       <p className="text-xs opacity-75 font-mono-num">
-                        Code: {r.code} · {r.playerCount}/2 Players
+                        Code: {r.code} · {r.playerCount}/{r.maxPlayers ?? 2} Players
                       </p>
                     </div>
                     <button
@@ -750,15 +932,24 @@ export function ArenaView() {
           </div>
 
           <div className="bm-card rounded-3xl p-6 space-y-4">
-            <h2 className="font-display text-xl font-bold flex items-center gap-2">
-              <MessageSquare className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
-              <span>Online Lobby Chat</span>
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-xl font-bold flex items-center gap-2">
+                <MessageSquare className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
+                <span>Online Lobby Chat</span>
+              </h2>
+              <span className="text-[11px] opacity-70">No emojis · Moderated</span>
+            </div>
+
+            {chatNotice && (
+              <div role="alert" className="bm-error-box rounded-xl px-3 py-2 text-xs">
+                {chatNotice}
+              </div>
+            )}
 
             <div className="bm-well h-52 overflow-y-auto space-y-2.5 pr-1 rounded-2xl p-3">
               {chat.length === 0 ? (
                 <p className="text-xs opacity-65 text-center py-8">
-                  Say hello or share a room code to find a match partner.
+                  Say hello or share a room code to find a match partner (text only).
                 </p>
               ) : (
                 chat.map((c) => (
@@ -778,7 +969,7 @@ export function ArenaView() {
                 value={chatDraft}
                 onChange={(e) => setChatDraft(e.target.value)}
                 maxLength={220}
-                placeholder="Write a message..."
+                placeholder="Write a text-only message..."
                 className="bm-input flex-1 min-h-[44px] px-3.5 rounded-xl text-sm focus:outline-none"
               />
               <button

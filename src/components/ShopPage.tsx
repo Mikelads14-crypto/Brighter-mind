@@ -2,9 +2,12 @@ import { useMemo, useState } from 'react';
 import {
   Check,
   Coins,
+  Crown,
   Footprints,
+  Gamepad2,
   Gem,
   Image as ImageIcon,
+  LayoutGrid,
   Moon,
   Palette,
   Rotate3d,
@@ -18,14 +21,16 @@ import { RunnerCharacterPreview } from './RunnerCharacterPreview';
 import { useApp, type PurchaseCurrency } from '../context/AppContext';
 import {
   BACKGROUND_OPTIONS,
+  BOARD_STYLE_OPTIONS,
+  PURCHASABLE_GAMES,
   RUNNER_CHARACTERS,
   THEME_OPTIONS,
   TIER_META,
   type ThemeCategory,
 } from '../data/themes';
-import type { BackgroundId, RunnerId, ThemeId } from '../types/app';
+import type { BackgroundId, BoardStyleId, PurchasableGameId, RunnerId, ThemeId } from '../types/app';
 
-type ShopTab = 'backgrounds' | 'themes' | 'runners';
+type ShopTab = 'backgrounds' | 'runners' | 'themes' | 'games';
 const THEME_CATEGORIES: Array<'All' | ThemeCategory> = [
   'All',
   'Frost & Winter',
@@ -38,8 +43,13 @@ export function ShopPage() {
   const {
     user,
     isSuperAdmin,
+    effectiveTier,
     visualResolutionTier,
     toggleColorMode,
+    canUseGame,
+    unlockGame,
+    canUseBoardStyle,
+    selectOrUnlockBoardStyle,
     selectOrUnlockTheme,
     selectOrUnlockBackground,
     selectOrUnlockRunner,
@@ -74,6 +84,18 @@ export function ShopPage() {
   const handleRunner = async (id: RunnerId, currency: PurchaseCurrency) => {
     const res = await selectOrUnlockRunner(id, currency);
     if (res.ok) showNotice('3D Runner character equipped for BrightRun Dash!');
+    else if (res.error) showNotice(res.error, 3000);
+  };
+
+  const handleUnlockGame = async (id: PurchasableGameId) => {
+    const res = await unlockGame(id);
+    if (res.ok) showNotice('Game unlocked! Launching ready anytime.');
+    else if (res.error) showNotice(res.error, 3000);
+  };
+
+  const handleBoardStyle = async (id: BoardStyleId, currency: PurchaseCurrency) => {
+    const res = await selectOrUnlockBoardStyle(id, currency);
+    if (res.ok) showNotice('3D Board style equipped for Chess & Scrabble!');
     else if (res.error) showNotice(res.error, 3000);
   };
 
@@ -215,6 +237,16 @@ export function ShopPage() {
           >
             <Palette className="w-4 h-4" />
             <span>Themes ({THEME_OPTIONS.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('games')}
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition ${
+              tab === 'games' ? 'bm-btn-accent' : 'bm-control'
+            }`}
+          >
+            <Gamepad2 className="w-4 h-4" />
+            <span>Games & 3D Boards</span>
           </button>
         </div>
 
@@ -561,6 +593,163 @@ export function ShopPage() {
                 </div>
               );
             })}
+          </div>
+        </section>
+      )}
+
+      {/* Games & 3D Board Styles Tab */}
+      {tab === 'games' && (
+        <section className="space-y-8">
+          <div className="space-y-4">
+            <div className="flex items-center gap-2.5">
+              <Gamepad2 className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
+              <div>
+                <h2 className="font-display text-2xl font-bold">Premium Board & Puzzle Add-Ons</h2>
+                <p className="text-xs sm:text-sm opacity-80">
+                  Water Sort & Ludo are FREE on Pro & Ultra; Monopoly 3D is FREE on Ultra! Chess & Scrabble are free for everyone.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {PURCHASABLE_GAMES.map((g) => {
+                const unlocked = canUseGame(g.id);
+                const freeByTier = isSuperAdmin || g.freeOnTiers.includes(effectiveTier);
+                return (
+                  <div key={g.id} className="bm-card rounded-2xl p-5 flex flex-col justify-between gap-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-display text-lg font-bold">{g.title}</h3>
+                        {freeByTier ? (
+                          <span className="text-[11px] font-bold inline-flex items-center gap-1 text-emerald-400">
+                            <Crown className="w-3.5 h-3.5" /> Free ({TIER_META[effectiveTier]?.label})
+                          </span>
+                        ) : unlocked ? (
+                          <span className="text-[11px] font-bold inline-flex items-center gap-1 text-emerald-400">
+                            <Check className="w-3.5 h-3.5" /> Unlocked
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-xs opacity-80 leading-relaxed">{g.summary}</p>
+                    </div>
+
+                    {unlocked ? (
+                      <button
+                        type="button"
+                        onClick={() => launchGame(g.id)}
+                        className="bm-btn-accent min-h-[44px] w-full rounded-xl text-xs font-bold cursor-pointer"
+                      >
+                        Play {g.title}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleUnlockGame(g.id)}
+                        className="bm-btn-accent min-h-[44px] w-full rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Coins className="w-4 h-4" />
+                        <span>Unlock for {g.priceCoins.toLocaleString()} Coins</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex items-center gap-2.5">
+              <LayoutGrid className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
+              <div>
+                <h2 className="font-display text-2xl font-bold">
+                  3D Chess & Scrabble Board Styles ({BOARD_STYLE_OPTIONS.length})
+                </h2>
+                <p className="text-xs sm:text-sm opacity-80">
+                  Plus gets half free (3 styles), Pro gets 4 free, and Ultra gets all 6 free!
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {BOARD_STYLE_OPTIONS.map((st) => {
+                const unlocked = canUseBoardStyle(st.id);
+                const active = (user.activeBoardStyle || 'classic-wood') === st.id;
+                const freeOnTier = isSuperAdmin || st.freeOnTiers.includes(effectiveTier);
+                return (
+                  <div key={st.id} className="bm-card rounded-2xl p-5 flex flex-col justify-between gap-4">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-6 h-6 rounded-md border bm-border-hairline"
+                            style={{ backgroundColor: st.lightSquare }}
+                          />
+                          <span
+                            className="w-6 h-6 rounded-md border bm-border-hairline"
+                            style={{ backgroundColor: st.darkSquare }}
+                          />
+                          <span
+                            className="w-6 h-6 rounded-md border bm-border-hairline"
+                            style={{ backgroundColor: st.accentHex }}
+                          />
+                        </div>
+                        {active ? (
+                          <span className="text-xs font-bold inline-flex items-center gap-1 text-emerald-400">
+                            <Check className="w-3.5 h-3.5" /> Active
+                          </span>
+                        ) : freeOnTier ? (
+                          <span className="text-[11px] font-semibold opacity-75">Free on Tier</span>
+                        ) : null}
+                      </div>
+
+                      <div>
+                        <h3 className="font-display text-base font-bold">{st.name}</h3>
+                        <p className="text-xs opacity-75 mt-0.5">{st.subtitle}</p>
+                      </div>
+                    </div>
+
+                    {unlocked ? (
+                      <button
+                        type="button"
+                        onClick={() => handleBoardStyle(st.id, 'coins')}
+                        className={`min-h-[42px] w-full rounded-xl text-xs font-bold cursor-pointer ${
+                          active ? 'bm-control' : 'bm-btn-accent hover:brightness-105'
+                        }`}
+                      >
+                        {active ? 'Equipped' : 'Equip 3D Style'}
+                      </button>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleBoardStyle(st.id, 'coins')}
+                          className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-coin-color)' }} />
+                          <span>{st.priceCoins}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleBoardStyle(st.id, 'gems')}
+                          className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Gem className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-gem-color)' }} />
+                          <span>{st.priceGems}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleBoardStyle(st.id, 'frostCoins')}
+                          className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Snowflake className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-frost-color)' }} />
+                          <span>{st.priceFrostCoins}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </section>
       )}

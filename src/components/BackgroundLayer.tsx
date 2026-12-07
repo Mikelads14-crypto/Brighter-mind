@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BACKGROUND_OPTIONS } from '../data/themes';
 import { useApp } from '../context/AppContext';
 
@@ -13,11 +13,50 @@ const SNOWFLAKES = [
   { left: '91%', size: 5, duration: 12.5, delay: 2.7 },
 ];
 
+const STARS = [
+  { left: '12%', top: '14%', size: 3 },
+  { left: '24%', top: '8%', size: 2 },
+  { left: '38%', top: '18%', size: 3 },
+  { left: '51%', top: '11%', size: 2 },
+  { left: '64%', top: '16%', size: 3 },
+  { left: '78%', top: '9%', size: 2 },
+  { left: '88%', top: '21%', size: 3 },
+  { left: '17%', top: '34%', size: 2 },
+  { left: '83%', top: '38%', size: 2 },
+];
+
 export function BackgroundLayer() {
-  const { user, visualResolutionTier } = useApp();
+  const { user, visualResolutionTier, isSuperAdmin } = useApp();
   const [failedPath, setFailedPath] = useState<string | null>(null);
+  const [slideOffset, setSlideOffset] = useState(0);
+
+  const unlockedBgList = useMemo(() => {
+    if (isSuperAdmin) return BACKGROUND_OPTIONS.map((b) => b.id);
+    return user.unlockedBackgrounds.length > 0 ? user.unlockedBackgrounds : [user.activeBackground];
+  }, [isSuperAdmin, user.activeBackground, user.unlockedBackgrounds]);
+
+  useEffect(() => {
+    if (!user.slideshowEnabled || unlockedBgList.length <= 1) {
+      setSlideOffset(0);
+      return;
+    }
+    const intervalMs = Math.max(5, Number(user.slideshowIntervalSec) || 20) * 1000;
+    const handle = setInterval(() => {
+      setSlideOffset((n) => n + 1);
+    }, intervalMs);
+    return () => clearInterval(handle);
+  }, [unlockedBgList.length, user.slideshowEnabled, user.slideshowIntervalSec]);
+
+  const effectiveBgId = useMemo(() => {
+    if (!user.slideshowEnabled || unlockedBgList.length <= 1) {
+      return user.activeBackground;
+    }
+    const baseIdx = Math.max(0, unlockedBgList.indexOf(user.activeBackground));
+    return unlockedBgList[(baseIdx + slideOffset) % unlockedBgList.length];
+  }, [slideOffset, unlockedBgList, user.activeBackground, user.slideshowEnabled]);
+
   const bgOption =
-    BACKGROUND_OPTIONS.find((b) => b.id === user.activeBackground) || BACKGROUND_OPTIONS[0];
+    BACKGROUND_OPTIONS.find((b) => b.id === effectiveBgId) || BACKGROUND_OPTIONS[0];
   const showImage = Boolean(bgOption.imagePath && failedPath !== bgOption.imagePath);
   const isLight = user.colorMode === 'light';
 
@@ -42,7 +81,7 @@ export function BackgroundLayer() {
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-0 -z-10 overflow-hidden pointer-events-none"
+      className="fixed inset-0 -z-10 overflow-hidden pointer-events-none transition-all duration-700"
       style={{ background: bgOption.fallbackGradient }}
     >
       {showImage && bgOption.imagePath && (
@@ -52,13 +91,13 @@ export function BackgroundLayer() {
           referrerPolicy="no-referrer"
           decoding="async"
           onError={() => setFailedPath(bgOption.imagePath)}
-          className={`w-full h-full object-cover transition-all duration-500 ${backdropClass}`}
+          className={`w-full h-full object-cover transition-all duration-700 ${backdropClass}`}
         />
       )}
 
       {/* Adaptive Scrim — crystal clarity for 1K Plus, 4K Pro & 5K Ultra accounts */}
       <div
-        className="absolute inset-0 transition-all duration-300"
+        className="absolute inset-0 transition-all duration-500"
         style={{ background: scrimVar }}
       />
 
@@ -78,6 +117,20 @@ export function BackgroundLayer() {
           }}
         />
       )}
+
+      {bgOption.hasStarEffect &&
+        STARS.map((st, idx) => (
+          <span
+            key={`star-${idx}`}
+            className="absolute rounded-full bg-white/80 animate-pulse"
+            style={{
+              left: st.left,
+              top: st.top,
+              width: `${st.size}px`,
+              height: `${st.size}px`,
+            }}
+          />
+        ))}
 
       {(bgOption.hasSnowEffect ||
         user.activeTheme === 'christmas' ||

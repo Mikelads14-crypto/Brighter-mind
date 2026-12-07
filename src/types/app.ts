@@ -2,6 +2,25 @@ export type ColorMode = 'dark' | 'light';
 
 export type SubscriptionTier = 'free' | 'plus' | 'pro' | 'ultra';
 
+export type LanguageCode = 'en' | 'es' | 'fr' | 'de' | 'pt' | 'ar';
+
+export type MusicTrackId =
+  | 'stuck-in-loop'
+  | 'saltwater-sleigh'
+  | 'jingle-bells'
+  | 'merry-christmas'
+  | 'joy-to-the-world';
+
+export type BoardStyleId =
+  | 'classic-wood'
+  | 'marble-gold'
+  | 'emerald-velvet'
+  | 'frost-crystal'
+  | 'neon-cyber'
+  | 'obsidian-ruby';
+
+export type PurchasableGameId = 'water-sort' | 'ludo' | 'monopoly';
+
 export type ThemeId =
   | 'purple-gold'
   | 'frost'
@@ -61,7 +80,31 @@ export type BackgroundId =
   | 'cosmic-nebula'
   | 'sahara-dunes'
   | 'tokyo-lanterns'
-  | 'clean-surface';
+  | 'clean-surface'
+  | 'grand-canyon'
+  | 'venice-canals'
+  | 'london-big-ben'
+  | 'new-york-skyline'
+  | 'pyramids-giza'
+  | 'northern-lights-iceland'
+  | 'banff-emerald-lake'
+  | 'amalfi-coast'
+  | 'petra-rose-city'
+  | 'mount-fuji-dawn'
+  | 'great-barrier-reef'
+  | 'serengeti-savanna'
+  | 'alps-chalet-snow'
+  | 'lantern-festival-taiwan'
+  | 'golden-gate-mist'
+  | 'redwood-cathedral'
+  | 'angkor-wat-sunrise'
+  | 'petronas-twins-night'
+  | 'andromeda-core'
+  | 'saturn-rings-orbit'
+  | 'cyberpunk-metropolis'
+  | 'crystal-ice-cavern'
+  | 'cherry-blossom-river'
+  | 'starlight-observatory';
 
 export type RunnerId =
   | 'volt-sprinter'
@@ -96,9 +139,22 @@ export type GameModeId =
   | 'quizzes'
   | 'unscramble'
   | 'color-check'
-  | 'runner';
+  | 'runner'
+  | 'water-sort'
+  | 'ludo'
+  | 'chess'
+  | 'scrabble'
+  | 'monopoly';
 
-export type ArenaMode = 'word-scramble' | 'math-sprint' | 'trivia-duel' | 'word-swipe';
+export type ArenaMode =
+  | 'word-scramble'
+  | 'math-sprint'
+  | 'trivia-duel'
+  | 'word-swipe'
+  | 'chess'
+  | 'ludo'
+  | 'scrabble'
+  | 'monopoly';
 
 export type AdminRole = 'super-admin' | 'executive-admin' | null;
 
@@ -113,6 +169,10 @@ export interface UserProfile {
   gems: number;
   frostCoins: number;
   xp: number;
+  weeklyXp?: number;
+  lastWeeklyClaimKey?: string;
+  christmasXp?: number;
+  claimedChristmasMilestones?: number[];
   streakDays: number;
   lastDailyDate?: string;
   dailyCompleted: string[];
@@ -123,13 +183,20 @@ export interface UserProfile {
   colorMode: ColorMode;
   activeBackground: BackgroundId;
   activeRunner: RunnerId;
+  activeBoardStyle?: BoardStyleId;
+  language?: LanguageCode;
+  slideshowEnabled?: boolean;
+  slideshowIntervalSec?: number;
   unlockedThemes: ThemeId[];
   unlockedBackgrounds: BackgroundId[];
   unlockedRunners: RunnerId[];
+  unlockedGames?: PurchasableGameId[];
+  unlockedBoardStyles?: BoardStyleId[];
   tier: SubscriptionTier;
   isPro?: boolean;
   proCoinsClaimed?: boolean;
   accountStopped?: boolean;
+  freezeReason?: string;
   lastAdminBonusDate?: string;
   lastDailyTierDate?: string;
   lastMonthlyFrostDate?: string;
@@ -191,5 +258,6 @@ export interface AdminAccountSummary {
   isPro?: boolean;
   proCoinsClaimed?: boolean;
   accountStopped?: boolean;
+  freezeReason?: string;
   updatedAt?: string;
 }

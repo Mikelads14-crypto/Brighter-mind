@@ -1,4 +1,11 @@
-import type { BackgroundId, RunnerId, SubscriptionTier, ThemeId } from '../types/app';
+import type {
+  BackgroundId,
+  BoardStyleId,
+  PurchasableGameId,
+  RunnerId,
+  SubscriptionTier,
+  ThemeId,
+} from '../types/app';
 
 export type ThemeCategory = 'Frost & Winter' | 'Space & Neon' | 'Nature & Earth' | 'Royal & Classic';
 
@@ -25,7 +32,151 @@ export interface BackgroundOption {
   priceGems: number;
   priceFrostCoins: number;
   hasSnowEffect?: boolean;
+  hasStarEffect?: boolean;
 }
+
+export interface PurchasableGameOption {
+  id: PurchasableGameId;
+  title: string;
+  priceCoins: number;
+  freeOnTiers: SubscriptionTier[];
+  summary: string;
+}
+
+export interface BoardStyleOption {
+  id: BoardStyleId;
+  name: string;
+  subtitle: string;
+  lightSquare: string;
+  darkSquare: string;
+  frameColor: string;
+  accentHex: string;
+  priceCoins: number;
+  priceGems: number;
+  priceFrostCoins: number;
+  freeOnTiers: SubscriptionTier[];
+}
+
+export const PURCHASABLE_GAMES: PurchasableGameOption[] = [
+  {
+    id: 'water-sort',
+    title: 'Water Sort 1000',
+    priceCoins: 1500,
+    freeOnTiers: ['pro', 'ultra'],
+    summary: '1,000 color-pouring bottles (100 Easy · 200 Medium · 300 Hard · 400 Trifficult). Free on Pro & Ultra!',
+  },
+  {
+    id: 'ludo',
+    title: 'Ludo Arena',
+    priceCoins: 200,
+    freeOnTiers: ['pro', 'ultra'],
+    summary: '4-color classic board (Red, Green, Blue, Yellow) with 1–4 humans vs bots or live multiplayer. Free on Pro & Ultra!',
+  },
+  {
+    id: 'monopoly',
+    title: 'Monopoly 3D',
+    priceCoins: 5000,
+    freeOnTiers: ['ultra'],
+    summary: 'Interactive 3D property empire (4–5 players, bots or multiplayer). Free on Ultra!',
+  },
+];
+
+export const BOARD_STYLE_OPTIONS: BoardStyleOption[] = [
+  {
+    id: 'classic-wood',
+    name: 'Heirloom Walnut',
+    subtitle: 'Warm maple & toasted walnut tournament finish',
+    lightSquare: '#f3e5cb',
+    darkSquare: '#7c4a26',
+    frameColor: '#3f2310',
+    accentHex: '#f59e0b',
+    priceCoins: 0,
+    priceGems: 0,
+    priceFrostCoins: 0,
+    freeOnTiers: ['free', 'plus', 'pro', 'ultra'],
+  },
+  {
+    id: 'marble-gold',
+    name: 'Ivory & Onyx Marble',
+    subtitle: 'Polished Carrara veins trimmed with brushed gold',
+    lightSquare: '#f8fafc',
+    darkSquare: '#1e293b',
+    frameColor: '#0f172a',
+    accentHex: '#facc15',
+    priceCoins: 180,
+    priceGems: 7,
+    priceFrostCoins: 4,
+    freeOnTiers: ['plus', 'pro', 'ultra'],
+  },
+  {
+    id: 'emerald-velvet',
+    name: 'Grandmaster Velvet',
+    subtitle: 'Emerald felt inlay with champagne birch tiles',
+    lightSquare: '#ecfdf5',
+    darkSquare: '#065f46',
+    frameColor: '#022c22',
+    accentHex: '#34d399',
+    priceCoins: 200,
+    priceGems: 8,
+    priceFrostCoins: 5,
+    freeOnTiers: ['plus', 'pro', 'ultra'],
+  },
+  {
+    id: 'frost-crystal',
+    name: 'Glacier Frost Crystal',
+    subtitle: 'Translucent ice quartz and sapphire fjord slate',
+    lightSquare: '#e0f2fe',
+    darkSquare: '#0369a1',
+    frameColor: '#082f49',
+    accentHex: '#38bdf8',
+    priceCoins: 250,
+    priceGems: 10,
+    priceFrostCoins: 6,
+    freeOnTiers: ['pro', 'ultra'],
+  },
+  {
+    id: 'neon-cyber',
+    name: 'Synthwave Laser Grid',
+    subtitle: 'Holographic slate trimmed in ultraviolet neon',
+    lightSquare: '#312e81',
+    darkSquare: '#0f172a',
+    frameColor: '#090d1f',
+    accentHex: '#22d3ee',
+    priceCoins: 320,
+    priceGems: 12,
+    priceFrostCoins: 8,
+    freeOnTiers: ['ultra'],
+  },
+  {
+    id: 'obsidian-ruby',
+    name: 'Imperial Obsidian Ruby',
+    subtitle: 'Midnight basalt paired with crimson crown gold',
+    lightSquare: '#fef2f2',
+    darkSquare: '#7f1d1d',
+    frameColor: '#25070c',
+    accentHex: '#f43f5e',
+    priceCoins: 380,
+    priceGems: 15,
+    priceFrostCoins: 9,
+    freeOnTiers: ['ultra'],
+  },
+];
+
+export interface ChristmasMilestone {
+  xpTarget: number;
+  title: string;
+  rewardGems: number;
+  rewardFrostCoins: number;
+  rewardCoins: number;
+}
+
+export const CHRISTMAS_MILESTONES: ChristmasMilestone[] = [
+  { xpTarget: 200, title: 'Snowflake Starter', rewardCoins: 150, rewardGems: 10, rewardFrostCoins: 3 },
+  { xpTarget: 600, title: 'Sleigh Sprinter', rewardCoins: 300, rewardGems: 20, rewardFrostCoins: 6 },
+  { xpTarget: 1200, title: 'Evergreen Tactician', rewardCoins: 500, rewardGems: 35, rewardFrostCoins: 10 },
+  { xpTarget: 2200, title: 'Aurora Grandmaster', rewardCoins: 850, rewardGems: 55, rewardFrostCoins: 18 },
+  { xpTarget: 3500, title: 'Frost Star Champion', rewardCoins: 1400, rewardGems: 90, rewardFrostCoins: 30 },
+];
 
 export type RunnerPowerId =
   | 'volt-surge'
@@ -91,7 +242,7 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     dailyFrostCoins: 0,
     monthlyFrostCoins: 0,
     themesIncluded: 1,
-    summary: 'Starter profile · Unlock items with Coins, Gems, or Frost Coins',
+    summary: 'Starter profile · Unlock items & board styles with Coins, Gems, or Frost Coins',
   },
   plus: {
     id: 'plus',
@@ -102,7 +253,7 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     dailyFrostCoins: 0,
     monthlyFrostCoins: 2,
     themesIncluded: 4,
-    summary: '4 Themes · 1K Backgrounds · +500 Coins & +50 Gems daily · +2 Frost Coins monthly',
+    summary: '4 Themes · 1K Backgrounds · Half Chess/Scrabble styles · +500 Coins & +50 Gems daily · +2 Frost monthly',
   },
   pro: {
     id: 'pro',
@@ -113,7 +264,7 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     dailyFrostCoins: 25,
     monthlyFrostCoins: 0,
     themesIncluded: 1,
-    summary: '4K Backgrounds · +10,000 Coin Pro Welcome · +25 Frost Coins daily',
+    summary: '4K Backgrounds · Water Sort & Ludo FREE · 4 Board Styles · +10,000 Coin Welcome · +25 Frost daily',
   },
   ultra: {
     id: 'ultra',
@@ -124,7 +275,7 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     dailyFrostCoins: 50,
     monthlyFrostCoins: 0,
     themesIncluded: 4,
-    summary: '5K Ultra Backgrounds · +10,000 Coin Welcome · +50 Frost Coins daily',
+    summary: '5K Ultra Backgrounds · Water Sort, Ludo, Monopoly & ALL Styles FREE · +10,000 Coins · +50 Frost daily',
   },
 };
 
@@ -250,7 +401,6 @@ export const THEME_OPTIONS: ThemeOption[] = [
     priceGems: 7,
     priceFrostCoins: 4,
   },
-  // 30 Additional Themes
   {
     id: 'arctic-mint',
     name: 'Arctic Mint Frost',
@@ -559,6 +709,7 @@ export const THEME_OPTIONS: ThemeOption[] = [
   },
 ];
 
+// 40 Scenic Backgrounds across Signature, Seasonal, Tourist Attractions, and Cosmic
 export const BACKGROUND_OPTIONS: BackgroundOption[] = [
   {
     id: 'purple-gold-geo',
@@ -704,6 +855,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     priceCoins: 220,
     priceGems: 10,
     priceFrostCoins: 6,
+    hasStarEffect: true,
   },
   {
     id: 'ocean-reef',
@@ -737,6 +889,306 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     priceCoins: 0,
     priceGems: 0,
     priceFrostCoins: 0,
+  },
+  // +24 Additional Scenic Backgrounds (Total 40!)
+  {
+    id: 'grand-canyon',
+    name: 'Grand Canyon Sunset · USA',
+    subtitle: 'Layered terracotta sandstone plateaus glowing at dusk',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 75% 22%, rgba(251, 146, 60, 0.55) 0%, transparent 45%), linear-gradient(180deg, #1f1024 0%, #7c2d12 48%, #c2410c 78%, #290e07 100%)',
+    priceCoins: 130,
+    priceGems: 5,
+    priceFrostCoins: 3,
+  },
+  {
+    id: 'venice-canals',
+    name: 'Venice Grand Canal · Italy',
+    subtitle: 'Warm palazzo reflections rippling over indigo lagoon waters',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 25% 28%, rgba(250, 204, 21, 0.35) 0%, transparent 42%), linear-gradient(155deg, #0f172a 0%, #1e3a8a 45%, #b45309 85%, #451a03 100%)',
+    priceCoins: 145,
+    priceGems: 6,
+    priceFrostCoins: 3,
+  },
+  {
+    id: 'london-big-ben',
+    name: 'Thames & Big Ben · London',
+    subtitle: 'Amber clocktower glow above foggy cobalt riverside skies',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 70% 25%, rgba(253, 224, 71, 0.32) 0%, transparent 40%), linear-gradient(145deg, #090d1f 0%, #1e293b 52%, #0c4a6e 100%)',
+    priceCoins: 140,
+    priceGems: 6,
+    priceFrostCoins: 3,
+  },
+  {
+    id: 'new-york-skyline',
+    name: 'Manhattan Emerald Twilight',
+    subtitle: 'Golden tower reflections glimmering over harbor waters',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 50% 80%, rgba(56, 189, 248, 0.28) 0%, transparent 55%), linear-gradient(160deg, #090918 0%, #1e1b4b 50%, #0f172a 100%)',
+    priceCoins: 160,
+    priceGems: 7,
+    priceFrostCoins: 4,
+    hasStarEffect: true,
+  },
+  {
+    id: 'pyramids-giza',
+    name: 'Pyramids of Giza · Egypt',
+    subtitle: 'Golden desert silhouettes crowned by violet starlight',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 60% 20%, rgba(251, 191, 36, 0.45) 0%, transparent 40%), linear-gradient(175deg, #170d2e 0%, #4a2315 55%, #b45309 100%)',
+    priceCoins: 155,
+    priceGems: 6,
+    priceFrostCoins: 4,
+    hasStarEffect: true,
+  },
+  {
+    id: 'northern-lights-iceland',
+    name: 'Iceland Aurora Fjord',
+    subtitle: 'Dancing emerald & violet ribbons mirrored in glacial ice',
+    category: 'Seasonal',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(ellipse at 35% 22%, rgba(52, 211, 153, 0.52) 0%, transparent 55%), radial-gradient(ellipse at 72% 35%, rgba(167, 139, 250, 0.42) 0%, transparent 50%), linear-gradient(180deg, #03111c 0%, #063038 55%, #0a192f 100%)',
+    priceCoins: 175,
+    priceGems: 7,
+    priceFrostCoins: 4,
+    hasSnowEffect: true,
+  },
+  {
+    id: 'banff-emerald-lake',
+    name: 'Banff Emerald Alpine · Canada',
+    subtitle: 'Pine ridges surrounding jewel-toned glacial turquoise waters',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 50% 18%, rgba(186, 230, 253, 0.35) 0%, transparent 45%), linear-gradient(180deg, #0f172a 0%, #0d4a46 52%, #0d9488 100%)',
+    priceCoins: 165,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'amalfi-coast',
+    name: 'Amalfi Lemon Cliffs · Italy',
+    subtitle: 'Mediterranean azure cove illuminated by golden afternoon sun',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 80% 20%, rgba(253, 224, 71, 0.42) 0%, transparent 42%), linear-gradient(145deg, #0c4a6e 0%, #0284c7 48%, #f59e0b 100%)',
+    priceCoins: 160,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'petra-rose-city',
+    name: 'Petra Rose Canyon · Jordan',
+    subtitle: 'Carved rose-sandstone colonnades lit by warm desert amber',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 50% 30%, rgba(251, 113, 133, 0.35) 0%, transparent 50%), linear-gradient(160deg, #270e18 0%, #881337 46%, #d97706 100%)',
+    priceCoins: 170,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'mount-fuji-dawn',
+    name: 'Mount Fuji Snow Dawn · Japan',
+    subtitle: 'Pastel rose sunrise brushing silver-white volcanic snows',
+    category: 'Seasonal',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 50% 25%, rgba(251, 207, 232, 0.45) 0%, transparent 48%), linear-gradient(180deg, #1e1b4b 0%, #6d28d9 40%, #db2777 75%, #0f172a 100%)',
+    priceCoins: 185,
+    priceGems: 8,
+    priceFrostCoins: 5,
+    hasSnowEffect: true,
+  },
+  {
+    id: 'great-barrier-reef',
+    name: 'Coral Atoll Sunlight',
+    subtitle: 'Sunbeams cutting through sapphire & seafoam reef lagoons',
+    category: 'Signature',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 40% 15%, rgba(103, 232, 249, 0.5) 0%, transparent 48%), linear-gradient(165deg, #042f2e 0%, #0e7490 50%, #083344 100%)',
+    priceCoins: 150,
+    priceGems: 6,
+    priceFrostCoins: 3,
+  },
+  {
+    id: 'serengeti-savanna',
+    name: 'Serengeti Acacia Horizon',
+    subtitle: 'Fiery amber crimson savanna beneath wide open dusk skies',
+    category: 'Signature',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 50% 60%, rgba(249, 115, 22, 0.58) 0%, transparent 52%), linear-gradient(180deg, #1f0a1d 0%, #7c2d12 60%, #451a03 100%)',
+    priceCoins: 145,
+    priceGems: 6,
+    priceFrostCoins: 3,
+  },
+  {
+    id: 'alps-chalet-snow',
+    name: 'Swiss Alps Winter Chalet',
+    subtitle: 'Cozy hearth-lit peaks surrounded by gentle falling snowflakes',
+    category: 'Seasonal',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 22% 72%, rgba(251, 146, 60, 0.35) 0%, transparent 38%), linear-gradient(175deg, #082f49 0%, #1e3a8a 45%, #334155 100%)',
+    priceCoins: 160,
+    priceGems: 6,
+    priceFrostCoins: 4,
+    hasSnowEffect: true,
+  },
+  {
+    id: 'lantern-festival-taiwan',
+    name: 'Pingxi Sky Lanterns Night',
+    subtitle: 'Hundreds of warm golden lanterns rising into velvet night',
+    category: 'Seasonal',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 30% 45%, rgba(251, 191, 36, 0.42) 0%, transparent 34%), radial-gradient(circle at 72% 30%, rgba(249, 115, 22, 0.4) 0%, transparent 30%), linear-gradient(180deg, #090d1f 0%, #2e1065 65%, #1e1b4b 100%)',
+    priceCoins: 185,
+    priceGems: 8,
+    priceFrostCoins: 4,
+    hasStarEffect: true,
+  },
+  {
+    id: 'golden-gate-mist',
+    name: 'Golden Gate Fog · San Francisco',
+    subtitle: 'Vermilion steel bridge towers emerging from silver marine mist',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 65% 25%, rgba(253, 186, 116, 0.35) 0%, transparent 45%), linear-gradient(160deg, #1e293b 0%, #9a3412 52%, #0f172a 100%)',
+    priceCoins: 155,
+    priceGems: 6,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'redwood-cathedral',
+    name: 'Sequoia Forest Cathedral',
+    subtitle: 'Golden sunbeams piercing ancient emerald woodland mist',
+    category: 'Signature',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 45% 18%, rgba(250, 204, 21, 0.32) 0%, transparent 45%), linear-gradient(170deg, #052e16 0%, #14532d 55%, #064e3b 100%)',
+    priceCoins: 140,
+    priceGems: 5,
+    priceFrostCoins: 3,
+  },
+  {
+    id: 'angkor-wat-sunrise',
+    name: 'Angkor Wat Sunrise · Cambodia',
+    subtitle: 'Lotus temple silhouettes reflected across violet dawn water',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 50% 42%, rgba(251, 146, 60, 0.45) 0%, transparent 45%), linear-gradient(180deg, #311042 0%, #9d174d 50%, #1e1b4b 100%)',
+    priceCoins: 175,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'petronas-twins-night',
+    name: 'Kuala Lumpur Silver Spires',
+    subtitle: 'Polished glass skyline gleaming over midnight emerald gardens',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 50% 25%, rgba(103, 232, 249, 0.35) 0%, transparent 46%), linear-gradient(165deg, #090d16 0%, #0f766e 50%, #1e293b 100%)',
+    priceCoins: 170,
+    priceGems: 7,
+    priceFrostCoins: 4,
+    hasStarEffect: true,
+  },
+  {
+    id: 'andromeda-core',
+    name: 'Andromeda Spiral Core',
+    subtitle: 'Warm amber galactic nucleus wrapped in deep violet dust',
+    category: 'Cosmic',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(ellipse at 52% 48%, rgba(251, 191, 36, 0.42) 0%, rgba(168, 85, 247, 0.35) 38%, transparent 72%), linear-gradient(135deg, #040512 0%, #1e103d 55%, #020617 100%)',
+    priceCoins: 210,
+    priceGems: 9,
+    priceFrostCoins: 5,
+    hasStarEffect: true,
+  },
+  {
+    id: 'saturn-rings-orbit',
+    name: 'Saturn Golden Rings Orbit',
+    subtitle: 'Crystalline planetary rings shimmering in zero-G starlight',
+    category: 'Cosmic',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 60% 40%, rgba(253, 224, 71, 0.38) 0%, rgba(56, 189, 248, 0.25) 45%, transparent 70%), linear-gradient(150deg, #030712 0%, #172554 55%, #0f172a 100%)',
+    priceCoins: 225,
+    priceGems: 10,
+    priceFrostCoins: 6,
+    hasStarEffect: true,
+  },
+  {
+    id: 'cyberpunk-metropolis',
+    name: 'Neo-Tokyo Cyber Grid',
+    subtitle: 'Holographic magenta and cyan skylines over rain-washed glass',
+    category: 'Cosmic',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 25% 28%, rgba(236, 72, 153, 0.45) 0%, transparent 45%), radial-gradient(circle at 80% 70%, rgba(34, 211, 238, 0.38) 0%, transparent 45%), linear-gradient(160deg, #09061a 0%, #3b0764 55%, #083344 100%)',
+    priceCoins: 215,
+    priceGems: 9,
+    priceFrostCoins: 5,
+  },
+  {
+    id: 'crystal-ice-cavern',
+    name: 'Crystal Glacier Cavern',
+    subtitle: 'Refracted sapphire diamond light inside an Arctic ice vault',
+    category: 'Seasonal',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 50% 24%, rgba(224, 242, 254, 0.5) 0%, transparent 48%), linear-gradient(175deg, #082f49 0%, #0369a1 45%, #0f172a 100%)',
+    priceCoins: 170,
+    priceGems: 7,
+    priceFrostCoins: 4,
+    hasSnowEffect: true,
+  },
+  {
+    id: 'cherry-blossom-river',
+    name: 'Sakura Petal River',
+    subtitle: 'Pastel pink twilight sky above tranquil cherry blossom waters',
+    category: 'Seasonal',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 35% 25%, rgba(244, 114, 182, 0.42) 0%, transparent 46%), linear-gradient(155deg, #2e1065 0%, #831843 52%, #1e1b4b 100%)',
+    priceCoins: 165,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'starlight-observatory',
+    name: 'Atacama Desert Observatory',
+    subtitle: 'Crisp Milky Way band arcing over high-altitude telescope domes',
+    category: 'Cosmic',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(ellipse at 48% 35%, rgba(129, 140, 248, 0.42) 0%, transparent 55%), linear-gradient(180deg, #020617 0%, #1e1b4b 58%, #312e81 100%)',
+    priceCoins: 200,
+    priceGems: 8,
+    priceFrostCoins: 5,
+    hasStarEffect: true,
   },
 ];
 

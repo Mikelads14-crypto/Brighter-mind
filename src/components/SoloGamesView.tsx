@@ -12,12 +12,20 @@ import {
   Lock,
   RotateCcw,
   Shuffle,
+  Snowflake,
   Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BrightRunDash3D } from './BrightRunDash3D';
+import { MusicBar } from './MusicBar';
+import { Chess3DGame } from './games/Chess3DGame';
+import { LudoGame } from './games/LudoGame';
+import { Monopoly3DGame } from './games/Monopoly3DGame';
+import { Scrabble3DGame } from './games/Scrabble3DGame';
+import { WaterSortGame } from './games/WaterSortGame';
+import { isRealEnglishWord } from '../data/englishWords';
 import { isSoundEnabled, playSound, setSoundEnabled } from '../data/gamesContent';
 import {
   generateChoiceLevel,
@@ -29,13 +37,14 @@ import {
   getLevelModeSummary,
   getLevelTier,
 } from '../data/levelGenerator';
-import type { GameModeId } from '../types/app';
+import { PURCHASABLE_GAMES } from '../data/themes';
+import type { GameModeId, PurchasableGameId } from '../types/app';
 
 const MODE_LABELS: Record<GameModeId, { title: string; short: string; subtitle: string }> = {
   'word-swipe': {
     title: 'Word Swipe',
     short: 'Word Swipe',
-    subtitle: 'Boxless progressive 5×5 to 9×9 grids — swipe horizontally, vertically, diagonally & backwards with no timer.',
+    subtitle: 'Boxless progressive 5×5 to 9×9 grids across world topics — real extra words go into your Bonus Word Basket!',
   },
   'color-check': {
     title: 'Color Check',
@@ -45,7 +54,32 @@ const MODE_LABELS: Record<GameModeId, { title: string; short: string; subtitle: 
   runner: {
     title: 'BrightRun Dash 3D',
     short: '3D Runner',
-    subtitle: '3D 3-lane endless runner — dodge hurdles, switch lanes, collect coins & gems, and trigger unique runner powers.',
+    subtitle: 'Endless 3D 3-lane dash — switch lanes, dodge hurdles, collect Coins, Gems & Frost Coins, and unleash runner powers.',
+  },
+  'water-sort': {
+    title: 'Water Sort 1000',
+    short: 'Water Sort',
+    subtitle: 'Sort colored liquid tubes across 1,000 levels: 100 Easy, 200 Medium, 300 Hard & 400 Trifficult.',
+  },
+  ludo: {
+    title: 'Ludo Arena',
+    short: 'Ludo',
+    subtitle: 'Classic 4-color board (Red, Green, Yellow, Blue) with 1–4 humans vs bots on phone, tablet, or desktop.',
+  },
+  chess: {
+    title: 'Chess 3D',
+    short: 'Chess 3D',
+    subtitle: 'Play 3D Chess vs smart AI or pass-and-play with unlockable Plus, Pro & Ultra board styles.',
+  },
+  scrabble: {
+    title: 'Scrabble 3D',
+    short: 'Scrabble 3D',
+    subtitle: '3D crossword board with 1–4 players vs bots and customizable wooden, crystal & neon board styles.',
+  },
+  monopoly: {
+    title: 'Monopoly 3D',
+    short: 'Monopoly 3D',
+    subtitle: '3D property empire (4–5 players with bots or pass-and-play on phones & tablets).',
   },
   puzzles: {
     title: 'Sliding Tile Puzzle',
@@ -88,11 +122,14 @@ export function SoloGamesView() {
   const {
     activeGameMode,
     activeDailyId,
+    canUseGame,
     isAdmin,
     isSuperAdmin,
     launchGame,
     recordGameCompletion,
     spendCoinsForHint,
+    t,
+    unlockGame,
     user,
   } = useApp();
 
@@ -107,6 +144,7 @@ export function SoloGamesView() {
     String(allLevelsUnlocked ? 1 : Math.min(1000, Math.max(1, unlockedLevel))),
   );
   const [lockNotice, setLockNotice] = useState<string | null>(null);
+  const [unlockNotice, setUnlockNotice] = useState<string | null>(null);
   const [muted, setMuted] = useState(!isSoundEnabled());
   const [runKey, setRunKey] = useState(0);
 
@@ -115,6 +153,7 @@ export function SoloGamesView() {
     score: number;
     coinsEarned: number;
     gemsEarned: number;
+    frostCoinsEarned: number;
     xpEarned: number;
     label: string;
     playedLevel: number;
@@ -127,6 +166,7 @@ export function SoloGamesView() {
       setSelectedLevel(lv);
       setLevelInput(String(lv));
       setLockNotice(null);
+      setUnlockNotice(null);
       setSummary(null);
       setRunKey((k) => k + 1);
     }
@@ -139,6 +179,7 @@ export function SoloGamesView() {
     setSelectedLevel(lv);
     setLevelInput(String(lv));
     setLockNotice(null);
+    setUnlockNotice(null);
     setSummary(null);
     setRunKey((k) => k + 1);
     launchGame(nextMode, null);
@@ -174,6 +215,7 @@ export function SoloGamesView() {
     gemsEarned: number,
     xpEarned: number,
     label: string,
+    frostCoinsEarned = 0,
   ) => {
     playSound(won ? 'win' : 'error');
     setSummary({
@@ -181,6 +223,7 @@ export function SoloGamesView() {
       score,
       coinsEarned,
       gemsEarned,
+      frostCoinsEarned,
       xpEarned,
       label,
       playedLevel: selectedLevel,
@@ -191,35 +234,54 @@ export function SoloGamesView() {
       won,
       coinsEarned,
       gemsEarned,
+      frostCoinsEarned,
       xpEarned,
       dailyChallengeId: activeDailyId,
       completedLevel: selectedLevel,
     });
   };
 
+  const handleUnlockCurrentGame = async () => {
+    const res = await unlockGame(mode as PurchasableGameId);
+    if (!res.ok) {
+      setUnlockNotice(res.error || 'Unable to unlock this game.');
+    } else {
+      playSound('win');
+      setUnlockNotice(null);
+    }
+  };
+
   const tier = getLevelTier(selectedLevel);
   const isWordSwipe = mode === 'word-swipe';
+  const lockedGameRule = !canUseGame(mode)
+    ? PURCHASABLE_GAMES.find((g) => g.id === mode) || null
+    : null;
 
   return (
     <div className="space-y-5 pb-10">
       {/* Mode Switcher Bar */}
       <div className="bm-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 max-w-full">
-          {(Object.keys(MODE_LABELS) as GameModeId[]).map((id) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => switchMode(id)}
-              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
-                mode === id ? 'bm-btn-accent' : 'bm-control'
-              }`}
-            >
-              {MODE_LABELS[id].short}
-            </button>
-          ))}
+          {(Object.keys(MODE_LABELS) as GameModeId[]).map((id) => {
+            const locked = !canUseGame(id);
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => switchMode(id)}
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  mode === id ? 'bm-btn-accent' : 'bm-control'
+                }`}
+              >
+                {locked && <Lock className="w-3 h-3 opacity-80" />}
+                <span>{MODE_LABELS[id].short}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <MusicBar compact />
           <span className="font-mono-num text-xs inline-flex items-center gap-1 font-semibold">
             <Coins className="w-3.5 h-3.5" style={{ color: 'var(--bm-coin-color)' }} />
             {user.coins}
@@ -227,6 +289,10 @@ export function SoloGamesView() {
           <span className="font-mono-num text-xs inline-flex items-center gap-1 font-semibold">
             <Gem className="w-3.5 h-3.5" style={{ color: 'var(--bm-gem-color)' }} />
             {user.gems}
+          </span>
+          <span className="font-mono-num text-xs inline-flex items-center gap-1 font-semibold">
+            <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--bm-frost-color)' }} />
+            {user.frostCoins}
           </span>
           <button
             type="button"
@@ -408,13 +474,18 @@ export function SoloGamesView() {
             >
               {summary.score} pts
             </p>
-            <div className="flex items-center justify-center gap-6 text-sm font-mono-num">
+            <div className="flex flex-wrap items-center justify-center gap-6 text-sm font-mono-num">
               <span className="inline-flex items-center gap-1.5">
                 <Coins className="w-4 h-4 text-amber-500" />+{summary.coinsEarned} Coins
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Gem className="w-4 h-4 text-cyan-500" />+{summary.gemsEarned} Gems
               </span>
+              {summary.frostCoinsEarned > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Snowflake className="w-4 h-4 text-sky-400" />+{summary.frostCoinsEarned} Frost
+                </span>
+              )}
               <span>+{summary.xpEarned} XP</span>
             </div>
 
@@ -446,12 +517,39 @@ export function SoloGamesView() {
               </button>
             </div>
           </div>
+        ) : lockedGameRule ? (
+          <div className="py-10 px-4 text-center max-w-lg mx-auto space-y-5">
+            <div className="w-14 h-14 rounded-2xl bm-well mx-auto flex items-center justify-center">
+              <Lock className="w-7 h-7" style={{ color: 'var(--bm-coin-color)' }} />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="font-display text-2xl font-extrabold">{lockedGameRule.title}</h2>
+              <p className="text-sm opacity-80">{lockedGameRule.summary}</p>
+            </div>
+            {unlockNotice && (
+              <div role="alert" className="bm-error-box rounded-xl px-4 py-2.5 text-xs">
+                {unlockNotice}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={handleUnlockCurrentGame}
+                className="bm-btn-accent min-h-[46px] px-6 py-2.5 rounded-xl font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Coins className="w-4 h-4" />
+                <span>Unlock for {lockedGameRule.priceCoins.toLocaleString()} Coins</span>
+              </button>
+            </div>
+          </div>
         ) : mode === 'word-swipe' ? (
           <WordSwipeGame
             key={`ws-${selectedLevel}-${runKey}`}
             level={selectedLevel}
             onComplete={handleFinish}
             onSpendHint={() => spendCoinsForHint(15)}
+            basketTitle={t('wordBasketTitle')}
+            basketHint={t('wordBasketHint')}
           />
         ) : mode === 'color-check' ? (
           <ColorCheckGame
@@ -462,6 +560,36 @@ export function SoloGamesView() {
         ) : mode === 'runner' ? (
           <BrightRunDash3D
             key={`run-${selectedLevel}-${runKey}`}
+            level={selectedLevel}
+            onComplete={handleFinish}
+          />
+        ) : mode === 'water-sort' ? (
+          <WaterSortGame
+            key={`wsort-${selectedLevel}-${runKey}`}
+            level={selectedLevel}
+            onComplete={handleFinish}
+          />
+        ) : mode === 'ludo' ? (
+          <LudoGame
+            key={`ludo-${selectedLevel}-${runKey}`}
+            level={selectedLevel}
+            onComplete={handleFinish}
+          />
+        ) : mode === 'chess' ? (
+          <Chess3DGame
+            key={`chess-${selectedLevel}-${runKey}`}
+            level={selectedLevel}
+            onComplete={handleFinish}
+          />
+        ) : mode === 'scrabble' ? (
+          <Scrabble3DGame
+            key={`scrabble-${selectedLevel}-${runKey}`}
+            level={selectedLevel}
+            onComplete={handleFinish}
+          />
+        ) : mode === 'monopoly' ? (
+          <Monopoly3DGame
+            key={`monopoly-${selectedLevel}-${runKey}`}
             level={selectedLevel}
             onComplete={handleFinish}
           />
@@ -595,6 +723,8 @@ function WordSwipeGame({
   level,
   onComplete,
   onSpendHint,
+  basketTitle,
+  basketHint,
 }: {
   level: number;
   onComplete: (
@@ -607,10 +737,13 @@ function WordSwipeGame({
     label: string,
   ) => void;
   onSpendHint: () => boolean;
+  basketTitle: string;
+  basketHint: string;
 }) {
   const levelData = useMemo(() => generateWordSwipeLevel(level), [level]);
   const [path, setPath] = useState<number[]>([]);
   const [foundPaths, setFoundPaths] = useState<FoundWordPath[]>([]);
+  const [basketWords, setBasketWords] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
   const [hintCell, setHintCell] = useState<number | null>(null);
   const [lastFoundWord, setLastFoundWord] = useState<string | null>(null);
@@ -625,6 +758,7 @@ function WordSwipeGame({
   useEffect(() => {
     setPath([]);
     setFoundPaths([]);
+    setBasketWords([]);
     setHintCell(null);
     setLastFoundWord(null);
     completedRef.current = false;
@@ -643,8 +777,10 @@ function WordSwipeGame({
   }, [foundPaths]);
 
   const score = useMemo(
-    () => foundWords.reduce((acc, w) => acc + w.length * 40, 0),
-    [foundWords],
+    () =>
+      foundWords.reduce((acc, w) => acc + w.length * 40, 0) +
+      basketWords.length * 35,
+    [basketWords.length, foundWords],
   );
 
   const checkWord = (wordPath: number[]) => {
@@ -663,6 +799,22 @@ function WordSwipeGame({
 
     setPath([]);
     if (!matched) {
+      const extraWord = isRealEnglishWord(forward)
+        ? forward
+        : isRealEnglishWord(backward)
+          ? backward
+          : null;
+      if (extraWord) {
+        if (basketWords.includes(extraWord)) {
+          setStatusMsg(`"${extraWord}" is already in your Bonus Word Basket!`);
+          return;
+        }
+        playSound('success');
+        setBasketWords((prev) => [...prev, extraWord]);
+        setLastFoundWord(`BASKET: ${extraWord}`);
+        setStatusMsg(`Added "${extraWord}" to Word Basket! (+5 Coins · +15 XP)`);
+        return;
+      }
       playSound('error');
       setStatusMsg(`"${forward}" is not in this level's word list.`);
       return;
@@ -688,16 +840,23 @@ function WordSwipeGame({
 
     if (nextFoundPaths.length === levelData.targetWords.length && !completedRef.current) {
       completedRef.current = true;
-      const finalScore = nextFoundPaths.reduce((acc, f) => acc + f.word.length * 40, 0) + level * 5;
+      const basketBonusCoins = basketWords.length * 5;
+      const basketBonusXp = basketWords.length * 15;
+      const finalScore =
+        nextFoundPaths.reduce((acc, f) => acc + f.word.length * 40, 0) +
+        basketWords.length * 35 +
+        level * 5;
       setTimeout(() => {
         onComplete(
           'word-swipe',
           finalScore,
           true,
-          levelData.tier.coinReward,
+          levelData.tier.coinReward + basketBonusCoins,
           levelData.tier.gemReward,
-          levelData.tier.xpReward,
-          `Level ${level} Complete!`,
+          levelData.tier.xpReward + basketBonusXp,
+          basketWords.length > 0
+            ? `Level ${level} Complete! (+${basketWords.length} Basket Bonus)`
+            : `Level ${level} Complete!`,
         );
       }, 550);
     }
@@ -752,12 +911,13 @@ function WordSwipeGame({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       {/* Left: Boxless Open Letter Canvas (Progressive 5x5..9x9, No Timer) */}
       <div className="lg:col-span-7 flex flex-col items-center space-y-4">
-        <div className="w-full max-w-lg flex items-center justify-between text-sm">
+        <div className="w-full max-w-lg flex flex-wrap items-center justify-between gap-2 text-sm">
           <span className="font-semibold text-slate-700">
-            {levelData.gridSize}×{levelData.gridSize} Grid · {foundPaths.length}/{levelData.targetWords.length} Found
+            {levelData.gridSize}×{levelData.gridSize} Grid · Topic:{' '}
+            <strong className="text-violet-700">{levelData.topicName}</strong>
           </span>
           <span className="font-mono-num text-xs font-semibold text-slate-500">
-            No Timer · Boxless Canvas
+            {foundPaths.length}/{levelData.targetWords.length} Found · No Timer
           </span>
         </div>
 
@@ -961,6 +1121,28 @@ function WordSwipeGame({
             );
           })}
         </ul>
+
+        <div className="pt-3 border-t border-slate-200 space-y-2">
+          <div className="flex items-center justify-between">
+            <h4 className="font-display text-sm font-bold text-slate-800">{basketTitle}</h4>
+            <span className="font-mono-num text-xs font-semibold text-amber-700">
+              {basketWords.length} (+{basketWords.length * 5}c · +{basketWords.length * 15} XP)
+            </span>
+          </div>
+          <p className="text-xs text-slate-500">{basketHint}</p>
+          {basketWords.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {basketWords.map((bw) => (
+                <span
+                  key={bw}
+                  className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 font-mono-num text-xs font-bold"
+                >
+                  {bw}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
 
         <p className="pt-3 border-t border-slate-200 text-xs text-slate-500 leading-relaxed">
           Tip: Drag directly over open letters in a straight line (forward or backwards), or tap the first letter then the last letter and click Submit Word.

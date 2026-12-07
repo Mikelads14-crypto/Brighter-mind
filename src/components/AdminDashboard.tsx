@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Ban,
+  BarChart3,
   CheckCircle2,
   Coins,
   Crown,
@@ -11,6 +12,7 @@ import {
   Search,
   ShieldCheck,
   Snowflake,
+  Trash2,
   Users,
   Wifi,
 } from 'lucide-react';
@@ -19,6 +21,15 @@ import { useApp } from '../context/AppContext';
 import { THEME_OPTIONS, TIER_META } from '../data/themes';
 import { ADMIN_EMAIL, EXECUTIVE_ADMIN_EMAILS, auth, fetchAdminFirestoreOverview } from '../firebase';
 import type { ActivityLogItem, AdminAccountSummary, SubscriptionTier } from '../types/app';
+
+interface PlayRateAnalytics {
+  lastMinute: number;
+  lastHour: number;
+  last24Hours: number;
+  perMinuteRate: number;
+  perHourRate: number;
+  byMode: Record<string, number>;
+}
 
 interface OnlinePlayerInfo {
   clientId: string;
@@ -67,11 +78,14 @@ export function AdminDashboard() {
     launchGame,
     adminSetUserTier,
     adminSetUserStopped,
+    adminDeleteUser,
   } = useApp();
   const [accounts, setAccounts] = useState<AdminAccountSummary[]>([]);
   const [activities, setActivities] = useState<ActivityLogItem[]>([]);
   const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayerInfo[]>([]);
   const [activeRooms, setActiveRooms] = useState<ActiveRoomInfo[]>([]);
+  const [playRate, setPlayRate] = useState<PlayRateAnalytics | null>(null);
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
@@ -108,6 +122,7 @@ export function AdminDashboard() {
             onlinePlayers: OnlinePlayerInfo[];
             activeRooms: ActiveRoomInfo[];
             serverActivity: ActivityLogItem[];
+            playRateAnalytics?: PlayRateAnalytics;
           }>;
         }),
       ]);
@@ -127,6 +142,7 @@ export function AdminDashboard() {
       setActivities(combinedActivity);
       setOnlinePlayers(serverResp.onlinePlayers || []);
       setActiveRooms(serverResp.activeRooms || []);
+      setPlayRate(serverResp.playRateAnalytics || null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load admin overview.');
     } finally {
@@ -176,7 +192,8 @@ export function AdminDashboard() {
   const handleToggleStop = async (acc: AdminAccountSummary) => {
     setBusyUid(acc.uid);
     const nextStopped = !acc.accountStopped;
-    const res = await adminSetUserStopped(acc.provider, acc.uid, nextStopped);
+    const reason = nextStopped ? 'Frozen by administrator' : '';
+    const res = await adminSetUserStopped(acc.provider, acc.uid, nextStopped, reason);
     setBusyUid(null);
     if (!res.ok) {
       showActionMsg(res.error || 'Unable to update account status.');
@@ -185,15 +202,30 @@ export function AdminDashboard() {
     setAccounts((prev) =>
       prev.map((item) =>
         item.uid === acc.uid && item.provider === acc.provider
-          ? { ...item, accountStopped: nextStopped }
+          ? { ...item, accountStopped: nextStopped, freezeReason: reason }
           : item,
       ),
     );
     showActionMsg(
       nextStopped
-        ? `Account ${acc.displayName} has been stopped.`
+        ? `Account ${acc.displayName} has been frozen.`
         : `Account ${acc.displayName} has been reactivated.`,
     );
+  };
+
+  const handleDeleteAccount = async (acc: AdminAccountSummary) => {
+    setBusyUid(acc.uid);
+    const res = await adminDeleteUser(acc.provider, acc.uid);
+    setBusyUid(null);
+    setConfirmDeleteKey(null);
+    if (!res.ok) {
+      showActionMsg(res.error || 'Unable to delete account.');
+      return;
+    }
+    setAccounts((prev) =>
+      prev.filter((item) => !(item.uid === acc.uid && item.provider === acc.provider)),
+    );
+    showActionMsg(`Deleted account ${acc.displayName}.`);
   };
 
   const filteredAccounts = useMemo(() => {
@@ -363,6 +395,57 @@ export function AdminDashboard() {
         </div>
       </section>
 
+      {/* Main Admin Game Play Rate Analytics */}
+      {isSuperAdmin && playRate && (
+        <section className="bm-card rounded-3xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold flex items-center gap-2">
+              <BarChart3 className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
+              <span>Game Play Rate Analytics (Live)</span>
+            </h2>
+            <span className="font-mono-num text-xs opacity-75">
+              {playRate.perMinuteRate}/min · {playRate.perHourRate}/hr avg
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bm-well rounded-2xl p-3.5">
+              <p className="text-[11px] opacity-70">Last 60 Seconds</p>
+              <p className="font-mono-num text-2xl font-extrabold">{playRate.lastMinute}</p>
+            </div>
+            <div className="bm-well rounded-2xl p-3.5">
+              <p className="text-[11px] opacity-70">Last Hour</p>
+              <p className="font-mono-num text-2xl font-extrabold">{playRate.lastHour}</p>
+            </div>
+            <div className="bm-well rounded-2xl p-3.5">
+              <p className="text-[11px] opacity-70">Last 24 Hours</p>
+              <p className="font-mono-num text-2xl font-extrabold">{playRate.last24Hours}</p>
+            </div>
+            <div className="bm-well rounded-2xl p-3.5">
+              <p className="text-[11px] opacity-70">Modes Tracked</p>
+              <p className="font-mono-num text-2xl font-extrabold">
+                {Object.keys(playRate.byMode).length}
+              </p>
+            </div>
+          </div>
+
+          {Object.keys(playRate.byMode).length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {Object.entries(playRate.byMode)
+                .sort((a, b) => b[1] - a[1])
+                .map(([modeKey, count]) => (
+                  <span
+                    key={modeKey}
+                    className="bm-well px-3 py-1.5 rounded-xl text-xs font-mono-num"
+                  >
+                    {modeKey}: <strong>{count}</strong>
+                  </span>
+                ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {actionMsg && (
         <div role="status" className="bm-card-solid rounded-xl px-4 py-3 text-sm font-semibold text-center">
           {actionMsg}
@@ -473,7 +556,14 @@ export function AdminDashboard() {
                       </td>
                       <td className="py-3 px-3 text-xs font-semibold">
                         {acc.accountStopped ? (
-                          <span className="text-red-400">Stopped</span>
+                          <div>
+                            <span className="text-red-400">Frozen</span>
+                            {acc.freezeReason && (
+                              <p className="text-[10px] opacity-75 max-w-[160px] truncate">
+                                {acc.freezeReason}
+                              </p>
+                            )}
+                          </div>
                         ) : effectiveTier === 'ultra' ? (
                           <span style={{ color: 'var(--bm-frost-color)' }}>Ultra 5K</span>
                         ) : effectiveTier === 'pro' ? (
@@ -537,7 +627,7 @@ export function AdminDashboard() {
                               className={`min-h-[36px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                                 acc.accountStopped
                                   ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                                  : 'bg-red-600/85 text-white hover:bg-red-500'
+                                  : 'bg-amber-600/90 text-white hover:bg-amber-500'
                               }`}
                             >
                               {acc.accountStopped ? (
@@ -548,10 +638,43 @@ export function AdminDashboard() {
                               ) : (
                                 <>
                                   <Ban className="w-3.5 h-3.5" />
-                                  <span>Stop Account</span>
+                                  <span>Freeze</span>
                                 </>
                               )}
                             </button>
+                          )}
+
+                          {isSuperAdmin && !protectedAdmin && (
+                            confirmDeleteKey === `${acc.provider}-${acc.uid}` ? (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={isBusy || !isOnline}
+                                  onClick={() => handleDeleteAccount(acc)}
+                                  className="min-h-[34px] px-2.5 rounded-lg bg-red-600 text-white text-[11px] font-bold cursor-pointer"
+                                >
+                                  Confirm
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteKey(null)}
+                                  className="min-h-[34px] px-2 rounded-lg bm-control text-[11px] font-semibold cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy || !isOnline}
+                                onClick={() => setConfirmDeleteKey(`${acc.provider}-${acc.uid}`)}
+                                className="min-h-[36px] px-2.5 rounded-lg bg-red-700/85 text-white hover:bg-red-600 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                title={`Delete ${acc.displayName}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete</span>
+                              </button>
+                            )
                           )}
 
                           {protectedAdmin && (

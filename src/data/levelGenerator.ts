@@ -1,4 +1,5 @@
 import type { GameModeId } from '../types/app';
+import { WORLD_TOPICS_SWIPE_BANKS } from './englishWords';
 
 export interface LevelTierInfo {
   name: string;
@@ -73,33 +74,10 @@ function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
 // 1. WORD SWIPE 1000-LEVEL GENERATOR (Progressive 5x5 -> 6x6 -> 7x7 -> 8x8 -> 9x9)
 // ============================================================================
 
-const SWIPE_WORDS_EASY = [
-  'STAR', 'MOON', 'WIND', 'FIRE', 'WAVE', 'TREE', 'GOLD', 'SNOW', 'RAIN', 'LEAF',
-  'MIND', 'CODE', 'PLAY', 'QUIZ', 'GRID', 'TILE', 'GEMS', 'COIN', 'PATH', 'TIME',
-  'BLUE', 'CYAN', 'PINE', 'SHIP', 'BOAT', 'LAMP', 'BOOK', 'SEED', 'PEAK', 'GLOW',
-  'RING', 'KING', 'SONG', 'ECHO', 'DAWN', 'DUSK', 'MIST', 'SALT', 'IRON', 'CLAY',
-  'FROST', 'STORM', 'SPARK', 'PEARL', 'CROWN', 'RIVER', 'CLOUD', 'FLAME', 'PRISM', 'ORBIT',
-  'COMET', 'CORAL', 'OCEAN', 'STONE', 'LIGHT', 'MAPLE', 'PULSE', 'QUEST', 'LUNAR', 'SOLAR',
-];
-
-const SWIPE_WORDS_MEDIUM = [
-  'PLANET', 'PUZZLE', 'GALAXY', 'CIPHER', 'ZENITH', 'QUARTZ', 'WINTER', 'BEACON',
-  'ORCHID', 'COBALT', 'SUMMIT', 'VECTOR', 'FOSSIL', 'CANOPY', 'NEBULA', 'BRIDGE',
-  'SPARKS', 'PRISMS', 'FROSTY', 'AURORA', 'ANCHOR', 'CASTLE', 'FOREST', 'RIVERS',
-  'BRIGHT', 'SILVER', 'CORALS', 'STREAM', 'MEADOW', 'MIRAGE', 'COMETS', 'ORBITS',
-  'VORTEX', 'MATRIX', 'SONNET', 'RIDDLE', 'BREEZE', 'VALLEY', 'SHADOW', 'FLAMES',
-];
-
-const SWIPE_WORDS_HARD = [
-  'QUANTUM', 'HORIZON', 'ECLIPSE', 'CRYSTAL', 'COMPASS', 'LANTERN', 'GLACIER', 'PHOENIX',
-  'LABYRINTH', 'SPECTRUM', 'MOMENTUM', 'CATALYST', 'RADIANT', 'TRIUMPH', 'HARMONY',
-  'EVERGREEN', 'SNOWFALL', 'STARLIGHT', 'THUNDER', 'MONARCH', 'DIAMOND', 'ISOTOPE',
-  'NEUTRON', 'GRAVITY', 'SOLSTICE', 'ODYSSEY', 'PARADOX', 'PINNACLE', 'VELOCITY',
-  'SAPPHIRE', 'EMERALD', 'ALCHEMY', 'DYNAMOS', 'TEMPEST', 'KINGDOM', 'FORTUNE',
-];
 
 export interface GeneratedWordSwipeLevel {
   level: number;
+  topicName: string;
   gridSize: number;
   grid: string[];
   targetWords: string[];
@@ -136,22 +114,20 @@ export function generateWordSwipeLevel(level: number): GeneratedWordSwipeLevel {
   const tier = getLevelTier(clamped);
   const gridSize = getWordSwipeGridSize(clamped);
 
-  let targetCount = 5;
-  let pool = SWIPE_WORDS_EASY;
+  const topicCount = WORLD_TOPICS_SWIPE_BANKS.length;
+  const primaryIdx = (clamped - 1) % topicCount;
+  const secondaryIdx = (primaryIdx + 7 + Math.floor((clamped - 1) / topicCount)) % topicCount;
+  const primaryBank = WORLD_TOPICS_SWIPE_BANKS[primaryIdx];
+  const secondaryBank = WORLD_TOPICS_SWIPE_BANKS[secondaryIdx];
 
-  if (gridSize === 6) {
-    targetCount = 6;
-    pool = [...SWIPE_WORDS_EASY, ...SWIPE_WORDS_MEDIUM];
-  } else if (gridSize === 7) {
-    targetCount = 7;
-    pool = [...SWIPE_WORDS_EASY.slice(20), ...SWIPE_WORDS_MEDIUM, ...SWIPE_WORDS_HARD.slice(0, 14)];
-  } else if (gridSize === 8) {
-    targetCount = 8;
-    pool = [...SWIPE_WORDS_MEDIUM, ...SWIPE_WORDS_HARD.slice(0, 26)];
-  } else if (gridSize === 9) {
-    targetCount = 9;
-    pool = [...SWIPE_WORDS_MEDIUM.slice(10), ...SWIPE_WORDS_HARD];
-  }
+  const cycleShift = (Math.floor((clamped - 1) / topicCount) * 5) % primaryBank.words.length;
+  const rotatedPrimary = [
+    ...primaryBank.words.slice(cycleShift),
+    ...primaryBank.words.slice(0, cycleShift),
+  ];
+
+  const targetCount = gridSize === 5 ? 5 : gridSize === 6 ? 6 : gridSize === 7 ? 7 : gridSize === 8 ? 8 : 9;
+  const pool = Array.from(new Set([...rotatedPrimary, ...secondaryBank.words]));
 
   let bestGrid: Array<string | null> = Array(gridSize * gridSize).fill(null);
   let bestPlaced: string[] = [];
@@ -163,7 +139,16 @@ export function generateWordSwipeLevel(level: number): GeneratedWordSwipeLevel {
     const grid: Array<string | null> = Array(totalCells).fill(null);
     const placedWords: string[] = [];
     const wordPaths: Record<string, number[]> = {};
-    const candidates = shuffleWithRng(pool, rng).filter((w) => w.length <= gridSize);
+
+    const primaryFittable = shuffleWithRng(
+      rotatedPrimary.filter((w) => w.length <= gridSize),
+      rng,
+    );
+    const secondaryFittable = shuffleWithRng(
+      secondaryBank.words.filter((w) => w.length <= gridSize && !primaryFittable.includes(w)),
+      rng,
+    );
+    const candidates = [...primaryFittable, ...secondaryFittable];
 
     const tryPlaceStraightWord = (word: string, preferBackwards: boolean): boolean => {
       const startCells = shuffleWithRng(
@@ -224,11 +209,11 @@ export function generateWordSwipeLevel(level: number): GeneratedWordSwipeLevel {
     }
 
     if (placedWords.length < targetCount) {
-      const extras = shuffleWithRng(
-        [...SWIPE_WORDS_EASY, ...SWIPE_WORDS_MEDIUM, ...SWIPE_WORDS_HARD],
+      const fallbackWords = shuffleWithRng(
+        pool.filter((w) => !placedWords.includes(w) && w.length <= gridSize),
         rng,
-      ).filter((w) => !placedWords.includes(w) && w.length <= gridSize);
-      for (const word of extras) {
+      );
+      for (const word of fallbackWords) {
         if (placedWords.length >= targetCount) break;
         if (tryPlaceStraightWord(word, placedWords.length % 2 === 1)) {
           placedWords.push(word);
@@ -253,6 +238,7 @@ export function generateWordSwipeLevel(level: number): GeneratedWordSwipeLevel {
 
   return {
     level: clamped,
+    topicName: primaryBank.topic,
     gridSize,
     grid: filledGrid,
     targetWords: bestPlaced,
@@ -1073,7 +1059,7 @@ export function getLevelModeSummary(mode: GameModeId, level: number): string {
   const tier = getLevelTier(level);
   if (mode === 'word-swipe') {
     const gs = getWordSwipeGridSize(level);
-    return `${tier.name} · ${gs}×${gs} Grid`;
+    return `${tier.name} · ${gs}×${gs} Topics`;
   }
   if (mode === 'puzzles') {
     const size = level <= 40 ? '3×3' : level <= 350 ? '4×4' : '5×5';
@@ -1083,8 +1069,30 @@ export function getLevelModeSummary(mode: GameModeId, level: number): string {
     return `${tier.name} · Stroop & Shade`;
   }
   if (mode === 'runner') {
-    const dist = 220 + Math.min(480, Math.floor(Math.min(1000, Math.max(1, level)) * 0.48));
-    return `${tier.name} · ${dist}m Target`;
+    return 'Endless 3D Dash';
+  }
+  if (mode === 'water-sort') {
+    const bracket =
+      level <= 100
+        ? 'Easy (1–100)'
+        : level <= 300
+          ? 'Medium (101–300)'
+          : level <= 600
+            ? 'Hard (301–600)'
+            : 'Trifficult (601–1000)';
+    return bracket;
+  }
+  if (mode === 'ludo') {
+    return '4-Color Tactics';
+  }
+  if (mode === 'chess') {
+    return '3D Grandmaster';
+  }
+  if (mode === 'scrabble') {
+    return '3D Word Cross';
+  }
+  if (mode === 'monopoly') {
+    return '3D Tycoon 4–5P';
   }
   return `${tier.name} Tier`;
 }
