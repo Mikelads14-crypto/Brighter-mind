@@ -53,15 +53,15 @@ service cloud.firestore {
     }
 
     function safeCoins(data, fallback) {
-      return ('coins' in data && data.coins is int) ? data.coins : fallback;
+      return ('coins' in data && data.coins is number) ? data.coins : fallback;
     }
 
     function safeGems(data, fallback) {
-      return ('gems' in data && data.gems is int) ? data.gems : fallback;
+      return ('gems' in data && data.gems is number) ? data.gems : fallback;
     }
 
     function safeFrost(data, fallback) {
-      return ('frostCoins' in data && data.frostCoins is int) ? data.frostCoins : fallback;
+      return ('frostCoins' in data && data.frostCoins is number) ? data.frostCoins : fallback;
     }
 
     function existingTier(data) {
@@ -508,15 +508,20 @@ service cloud.firestore {
     function isLegacyProfileNeedsRepair(data, userId) {
       return !isValidUserProfile(data, userId)
       || !('gameLevels' in data)
-      || (isAdmin() && (existingTier(data) != (isSuperAdmin() ? 'ultra' : 'pro') || !('isPro' in data) || data.isPro != true))
-      || (isAutoPlusUser() && existingTier(data) == 'free');
+      || !('weeklyXp' in data)
+      || !('christmasXp' in data)
+      || !('language' in data)
+      || !('activeBoardStyle' in data)
+      || (request.auth.token.email is string && (!('email' in data) || !(data.email is string) || data.email.lower() != request.auth.token.email.lower()))
+      || (isAdmin() && (existingTier(data) != (isSuperAdmin() ? 'ultra' : 'pro') || !('isPro' in data) || data.isPro != true || ('accountStopped' in data && data.accountStopped == true) || data.unlockedThemes.size() < 30 || data.unlockedBackgrounds.size() < 12))
+      || (isAutoPlusUser() && (existingTier(data) == 'free' || data.unlockedThemes.size() < 4));
     }
 
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
       allow delete: if isSuperAdmin() && isValidId(userId)
-        && (!('email' in resource.data) || resource.data.email.lower() != 'mikelads14@gmail.com');
+        && (!('email' in resource.data) || !(resource.data.email is string) || resource.data.email.lower() != 'mikelads14@gmail.com');
       allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId
         && isValidUserProfile(incoming(), userId)
         && (!('email' in incoming()) || (request.auth.token.email is string && incoming().email.lower() == request.auth.token.email.lower()))
@@ -536,13 +541,13 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isSignedIn() && isValidId(userId)
-        && isValidUserProfile(incoming(), userId)
         && (!('uid' in existing()) || incoming().uid == existing().uid)
         && (!('createdAt' in existing()) || !(existing().createdAt is timestamp) || incoming().createdAt == existing().createdAt)
         && incoming().updatedAt == request.time
         && (
           (
-            request.auth.uid == userId
+            isValidUserProfile(incoming(), userId)
+            && request.auth.uid == userId
             && (isAdmin() || isNotStopped(existing()))
             && (!('email' in incoming()) || (request.auth.token.email is string && incoming().email.lower() == request.auth.token.email.lower()))
             && (
@@ -587,17 +592,20 @@ service cloud.firestore {
               // Action: Repair legacy profile missing required fields, extra keys, or invalid nested structures
               (
                 isLegacyProfileNeedsRepair(existing(), userId)
-                && incoming().coins <= safeCoins(existing(), 200)
-                && incoming().gems <= safeGems(existing(), 20)
-                && incoming().frostCoins <= safeFrost(existing(), 0)
+                && incoming().coins <= (safeCoins(existing(), 200) < 0 ? 0 : safeCoins(existing(), 200))
+                && incoming().gems <= (safeGems(existing(), 20) < 0 ? 0 : safeGems(existing(), 20))
+                && incoming().frostCoins <= (safeFrost(existing(), 0) < 0 ? 0 : safeFrost(existing(), 0))
                 && isTierValidForOwner(existingTier(existing()))
                 && (isAdmin() || !('accountStopped' in incoming()) || incoming().accountStopped == (('accountStopped' in existing() && existing().accountStopped is bool) ? existing().accountStopped : false))
-                && (!('lastDailyTierDate' in existing()) || !(existing().lastDailyTierDate is string) || existing().lastDailyTierDate.size() == 0 || ('lastDailyTierDate' in incoming() && incoming().lastDailyTierDate == existing().lastDailyTierDate))
+                && (!('lastDailyTierDate' in existing()) || !(existing().lastDailyTierDate is string) || existing().lastDailyTierDate.size() < 8 || existing().lastDailyTierDate.size() > 20 || ('lastDailyTierDate' in incoming() && incoming().lastDailyTierDate == existing().lastDailyTierDate))
               )
             )
           )
           ||
-          isValidDailyRewardClaim(userId)
+          (
+            isValidUserProfile(incoming(), userId)
+            && isValidDailyRewardClaim(userId)
+          )
           ||
           (
             // Action: Super Admin assigns tier (free/plus/pro/ultra), grants Pro/Ultra coins, or freezes/unfreezes account
@@ -606,15 +614,21 @@ service cloud.firestore {
               'tier', 'isPro', 'proCoinsClaimed', 'coins', 'frostCoins',
               'unlockedThemes', 'accountStopped', 'freezeReason', 'updatedAt'
             ])
-            && incoming().coins >= safeCoins(existing(), 0)
-            && incoming().coins <= safeCoins(existing(), 0) + 10000
+            && (!('tier' in incoming()) || (incoming().tier is string && incoming().tier in ['free', 'plus', 'pro', 'ultra']))
+            && (!('isPro' in incoming()) || incoming().isPro is bool)
+            && (!('proCoinsClaimed' in incoming()) || incoming().proCoinsClaimed is bool)
+            && (!('accountStopped' in incoming()) || incoming().accountStopped is bool)
+            && (!('freezeReason' in incoming()) || (incoming().freezeReason is string && incoming().freezeReason.size() <= 200))
+            && (!('coins' in incoming()) || (incoming().coins is int && incoming().coins >= safeCoins(existing(), 0) && incoming().coins <= safeCoins(existing(), 0) + 10000))
           )
           ||
           (
             // Action: Executive Admin freezes/reactivates a non-admin account
             isExecutiveAdmin()
-            && (!('email' in existing()) || !(existing().email.lower() in ['mikelads14@gmail.com', 'amarads13@gmail.com', 'amaraads13@gmail.com']))
+            && (!('email' in existing()) || !(existing().email is string) || !(existing().email.lower() in ['mikelads14@gmail.com', 'amarads13@gmail.com', 'amaraads13@gmail.com']))
             && incoming().diff(existing()).affectedKeys().hasOnly(['accountStopped', 'freezeReason', 'updatedAt'])
+            && incoming().accountStopped is bool
+            && (!('freezeReason' in incoming()) || (incoming().freezeReason is string && incoming().freezeReason.size() <= 200))
           )
         );
 

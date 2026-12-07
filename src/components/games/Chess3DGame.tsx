@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Bot, Crown, RotateCcw, Users } from 'lucide-react';
+import { AlertTriangle, Bot, Crown, Eye, Grid2x2, RotateCcw, Users } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { playSound } from '../../data/gamesContent';
 import { getLevelTier } from '../../data/levelGenerator';
@@ -12,6 +12,7 @@ import { MusicBar } from '../MusicBar';
 
 export type PieceColor = 'w' | 'b';
 export type PieceType = 'P' | 'N' | 'B' | 'R' | 'Q' | 'K';
+export type ChessViewMode = '3d-angled' | '3d-top' | '2d-clear';
 
 export interface ChessPiece {
   color: PieceColor;
@@ -36,6 +37,23 @@ const PIECE_VALUES: Record<PieceType, number> = {
   R: 500,
   Q: 900,
   K: 20000,
+};
+
+const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
+
+const UNICODE_PIECES: Record<PieceColor, Record<PieceType, string>> = {
+  w: { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙' },
+  b: { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' },
+};
+
+const SOLID_GLYPHS: Record<PieceType, string> = {
+  K: '♚',
+  Q: '♛',
+  R: '♜',
+  B: '♝',
+  N: '♞',
+  P: '♟',
 };
 
 function createInitialBoard(): ChessBoard {
@@ -238,7 +256,6 @@ function pickBotMove(board: ChessBoard): [number, number] | null {
     if (whiteReplies.length === 0) {
       worstForBlack = isKingInCheck(afterBlack, 'w') ? 100000 : 0;
     } else {
-      // Sample top captures + checks to keep 60fps instant
       for (const [wFrom, wTo] of whiteReplies.slice(0, 28)) {
         const sc = evaluateBoardForBlack(applyMoveOnBoard(afterBlack, wFrom, wTo));
         if (sc < worstForBlack) worstForBlack = sc;
@@ -253,74 +270,166 @@ function pickBotMove(board: ChessBoard): [number, number] | null {
   return bestMove;
 }
 
-function build3DChessPiece(piece: ChessPiece): THREE.Group {
+function computeCapturedPieces(board: ChessBoard): { whiteLost: PieceType[]; blackLost: PieceType[] } {
+  const startCounts: Record<PieceType, number> = { P: 8, N: 2, B: 2, R: 2, Q: 1, K: 1 };
+  const curW: Record<PieceType, number> = { P: 0, N: 0, B: 0, R: 0, Q: 0, K: 0 };
+  const curB: Record<PieceType, number> = { P: 0, N: 0, B: 0, R: 0, Q: 0, K: 0 };
+  for (const p of board) {
+    if (!p) continue;
+    if (p.color === 'w') curW[p.type]++;
+    else curB[p.type]++;
+  }
+  const order: PieceType[] = ['Q', 'R', 'B', 'N', 'P'];
+  const whiteLost: PieceType[] = [];
+  const blackLost: PieceType[] = [];
+  for (const t of order) {
+    for (let i = 0; i < Math.max(0, startCounts[t] - curW[t]); i++) whiteLost.push(t);
+    for (let i = 0; i < Math.max(0, startCounts[t] - curB[t]); i++) blackLost.push(t);
+  }
+  return { whiteLost, blackLost };
+}
+
+function createCoordinateStripTexture(
+  labels: string[],
+  bgHex: string,
+  textHex: string,
+  horizontal: boolean,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = horizontal ? 1024 : 96;
+  canvas.height = horizontal ? 96 : 1024;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = textHex;
+    ctx.font = 'bold 42px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    labels.forEach((lbl, idx) => {
+      if (horizontal) {
+        const x = ((idx + 0.5) / labels.length) * canvas.width;
+        ctx.fillText(lbl, x, canvas.height / 2);
+      } else {
+        const y = ((idx + 0.5) / labels.length) * canvas.height;
+        ctx.fillText(lbl, canvas.width / 2, y);
+      }
+    });
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function build3DChessPiece(piece: ChessPiece, isSelected: boolean): THREE.Group {
   const g = new THREE.Group();
   const isWhite = piece.color === 'w';
-  const mat = new THREE.MeshStandardMaterial({
-    color: isWhite ? 0xf8fafc : 0x1e293b,
-    roughness: isWhite ? 0.25 : 0.35,
-    metalness: isWhite ? 0.12 : 0.45,
-  });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: isWhite ? 0xfacc15 : 0x38bdf8,
-    roughness: 0.25,
-    metalness: 0.75,
+
+  // High-contrast materials so White & Black pieces stay clearly readable on every board style
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: isWhite ? 0xfffdf5 : 0x262936,
+    roughness: isWhite ? 0.24 : 0.28,
+    metalness: isWhite ? 0.08 : 0.32,
+    emissive: isSelected ? (isWhite ? 0xf59e0b : 0x38bdf8) : isWhite ? 0x000000 : 0x0f172a,
+    emissiveIntensity: isSelected ? 0.28 : isWhite ? 0 : 0.35,
   });
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.14, 18), mat);
-  base.position.y = 0.07;
+  // Bright collar & rim ring ensure dark pieces pop cleanly against dark squares
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: isWhite ? 0xd97706 : 0xe2e8f0,
+    roughness: 0.22,
+    metalness: 0.72,
+    emissive: isWhite ? 0x451a03 : 0x334155,
+    emissiveIntensity: isWhite ? 0.1 : 0.35,
+  });
+
+  const rimRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.35, 0.032, 10, 24),
+    accentMat,
+  );
+  rimRing.rotation.x = Math.PI / 2;
+  rimRing.position.y = 0.04;
+  g.add(rimRing);
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.38, 0.15, 22), bodyMat);
+  base.position.y = 0.075;
   base.castShadow = true;
   g.add(base);
 
   if (piece.type === 'P') {
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 0.38, 16), mat);
-    stem.position.y = 0.32;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), mat);
-    head.position.y = 0.58;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.26, 0.44, 18), bodyMat);
+    stem.position.y = 0.34;
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.03, 8, 18), accentMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 0.52;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 14), bodyMat);
+    head.position.y = 0.68;
     stem.castShadow = true;
     head.castShadow = true;
-    g.add(stem, head);
+    g.add(stem, collar, head);
   } else if (piece.type === 'R') {
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 0.54, 16), mat);
-    tower.position.y = 0.41;
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.24, 0.14, 8), accentMat);
-    crown.position.y = 0.72;
-    g.add(tower, crown);
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.29, 0.6, 18), bodyMat);
+    tower.position.y = 0.45;
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.26, 0.16, 8), accentMat);
+    crown.position.y = 0.8;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 12), bodyMat);
+    cap.position.y = 0.89;
+    tower.castShadow = true;
+    g.add(tower, crown, cap);
   } else if (piece.type === 'N') {
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 0.4, 14), mat);
-    body.position.y = 0.34;
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.32), mat);
-    neck.position.set(0, 0.6, isWhite ? -0.04 : 0.04);
-    neck.rotation.x = isWhite ? -0.35 : 0.35;
-    const mane = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.26, 0.1), accentMat);
-    mane.position.set(0, 0.65, isWhite ? 0.12 : -0.12);
-    g.add(body, neck, mane);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.29, 0.42, 16), bodyMat);
+    body.position.y = 0.36;
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.3), bodyMat);
+    neck.position.set(0, 0.66, isWhite ? -0.02 : 0.02);
+    neck.rotation.x = isWhite ? -0.28 : 0.28;
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.28), bodyMat);
+    snout.position.set(0, 0.84, isWhite ? -0.16 : 0.16);
+    snout.rotation.x = isWhite ? 0.22 : -0.22;
+    const mane = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.36, 0.12), accentMat);
+    mane.position.set(0, 0.72, isWhite ? 0.14 : -0.14);
+    body.castShadow = true;
+    neck.castShadow = true;
+    g.add(body, neck, snout, mane);
   } else if (piece.type === 'B') {
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.26, 0.56, 16), mat);
-    body.position.y = 0.42;
-    const mitre = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.3, 14), mat);
-    mitre.position.y = 0.82;
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), accentMat);
-    tip.position.y = 1.0;
-    g.add(body, mitre, tip);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.29, 0.62, 18), bodyMat);
+    body.position.y = 0.46;
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.032, 8, 18), accentMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 0.76;
+    const mitre = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.36, 16), bodyMat);
+    mitre.position.y = 0.94;
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), accentMat);
+    tip.position.y = 1.15;
+    body.castShadow = true;
+    mitre.castShadow = true;
+    g.add(body, collar, mitre, tip);
   } else if (piece.type === 'Q') {
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.68, 18), mat);
-    body.position.y = 0.48;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.045, 8, 18), accentMat);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.31, 0.74, 20), bodyMat);
+    body.position.y = 0.52;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.045, 10, 20), accentMat);
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.84;
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), accentMat);
-    orb.position.y = 0.96;
-    g.add(body, ring, orb);
+    ring.position.y = 0.92;
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.18, 0.16, 10), accentMat);
+    crown.position.y = 1.02;
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 12), accentMat);
+    orb.position.y = 1.16;
+    body.castShadow = true;
+    g.add(body, ring, crown, orb);
   } else {
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.29, 0.74, 18), mat);
-    body.position.y = 0.51;
-    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.08), accentMat);
-    crossV.position.y = 1.02;
-    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.08), accentMat);
-    crossH.position.y = 1.04;
-    g.add(body, crossV, crossH);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.32, 0.82, 20), bodyMat);
+    body.position.y = 0.56;
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 10, 20), accentMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 0.97;
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.3, 0.09), accentMat);
+    crossV.position.y = 1.16;
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.09, 0.09), accentMat);
+    crossH.position.y = 1.19;
+    body.castShadow = true;
+    g.add(body, collar, crossV, crossH);
   }
+
+  g.scale.setScalar(1.08);
   return g;
 }
 
@@ -349,10 +458,11 @@ export function Chess3DGame({
   const tier = useMemo(() => getLevelTier(level), [level]);
 
   const [vsBot, setVsBot] = useState(true);
+  const [viewMode, setViewMode] = useState<ChessViewMode>('3d-angled');
   const [localState, setLocalState] = useState<ChessSyncedState>(() => ({
     board: createInitialBoard(),
     turn: 'w',
-    status: 'White moves first! Click any White 3D piece.',
+    status: 'White moves first. Select any White piece to see legal moves.',
     winner: null,
   }));
   const [selectedSquare, setSelectedSquare] = useState<number | null>(null);
@@ -368,6 +478,15 @@ export function Chess3DGame({
     BOARD_STYLE_OPTIONS.find((s) => s.id === activeStyleId) || BOARD_STYLE_OPTIONS[0];
 
   const mountRef = useRef<HTMLDivElement | null>(null);
+
+  const checkedKingIdx = useMemo(() => {
+    if (isKingInCheck(state.board, state.turn)) {
+      return state.board.findIndex((p) => p && p.color === state.turn && p.type === 'K');
+    }
+    return -1;
+  }, [state.board, state.turn]);
+
+  const captured = useMemo(() => computeCapturedPieces(state.board), [state.board]);
 
   const legalTargets = useMemo(() => {
     if (selectedSquare === null || state.winner) return [];
@@ -473,8 +592,11 @@ export function Chess3DGame({
   const handleSquareClickRef = useRef(handleSquareClick);
   handleSquareClickRef.current = handleSquareClick;
 
+  const showing2D = viewMode === '2d-clear' || webglError;
+
   // 3D WebGL Scene
   useEffect(() => {
+    if (showing2D) return;
     const container = mountRef.current;
     if (!container) return;
 
@@ -490,72 +612,136 @@ export function Chess3DGame({
       return;
     }
 
-    const w = Math.max(320, container.clientWidth || 680);
-    const h = Math.max(320, container.clientHeight || 440);
+    const w = Math.max(320, container.clientWidth || 720);
+    const h = Math.max(380, container.clientHeight || 500);
     renderer.setSize(w, h);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
     renderer.shadowMap.enabled = !isSoftwareGl;
 
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#090d1a');
+    scene.background = new THREE.Color('#131b2e');
 
-    const camera = new THREE.PerspectiveCamera(44, w / h, 0.2, 60);
+    const camera = new THREE.PerspectiveCamera(42, w / h, 0.2, 60);
     const isFlipped = onlineColor === 'b';
-    camera.position.set(0, 9.2, isFlipped ? -8.4 : 8.4);
-    camera.lookAt(0, 0, 0);
+    if (viewMode === '3d-top') {
+      camera.position.set(0, 11.4, isFlipped ? -2.2 : 2.2);
+    } else {
+      camera.position.set(0, 8.2, isFlipped ? -6.9 : 6.9);
+    }
+    camera.lookAt(0, 0.1, 0);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.85);
-    const dir = new THREE.DirectionalLight(0xfffbeb, 1.9);
-    dir.position.set(5, 11, 6);
-    dir.castShadow = !isSoftwareGl;
-    scene.add(hemi, dir);
+    // Bright studio 3-point lighting so both White and Black pieces have clear edges
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x334155, 1.15);
+    const keyDir = new THREE.DirectionalLight(0xfffbeb, 2.1);
+    keyDir.position.set(5, 12, 6);
+    keyDir.castShadow = !isSoftwareGl;
+    const rimDir = new THREE.DirectionalLight(0xcbd5e1, 1.25);
+    rimDir.position.set(-6, 8, -7);
+    scene.add(hemi, keyDir, rimDir);
 
     const boardGroup = new THREE.Group();
     const frameMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(9.0, 0.4, 9.0),
+      new THREE.BoxGeometry(9.2, 0.42, 9.2),
       new THREE.MeshStandardMaterial({
         color: new THREE.Color(styleMeta.frameColor),
-        roughness: 0.45,
-        metalness: 0.35,
+        roughness: 0.42,
+        metalness: 0.3,
       }),
     );
-    frameMesh.position.y = -0.22;
+    frameMesh.position.y = -0.23;
     frameMesh.receiveShadow = true;
     boardGroup.add(frameMesh);
 
-    const squareMeshes: THREE.Mesh[] = [];
+    // Coordinate labels on the frame perimeter (a-h / 1-8)
+    const coordTextures: THREE.CanvasTexture[] = [];
+    const fileLabels = isFlipped ? [...FILES].reverse() : FILES;
+    const rankLabels = isFlipped ? [...RANKS].reverse() : RANKS;
+
+    const bottomFileTex = createCoordinateStripTexture(fileLabels, styleMeta.frameColor, '#f8fafc', true);
+    const topFileTex = createCoordinateStripTexture(fileLabels, styleMeta.frameColor, '#f8fafc', true);
+    const leftRankTex = createCoordinateStripTexture(rankLabels, styleMeta.frameColor, '#f8fafc', false);
+    const rightRankTex = createCoordinateStripTexture(rankLabels, styleMeta.frameColor, '#f8fafc', false);
+    coordTextures.push(bottomFileTex, topFileTex, leftRankTex, rightRankTex);
+
+    const horizStripGeo = new THREE.PlaneGeometry(8.0, 0.46);
+    horizStripGeo.rotateX(-Math.PI / 2);
+    const vertStripGeo = new THREE.PlaneGeometry(0.46, 8.0);
+    vertStripGeo.rotateX(-Math.PI / 2);
+
+    const bottomStrip = new THREE.Mesh(
+      horizStripGeo,
+      new THREE.MeshBasicMaterial({ map: bottomFileTex }),
+    );
+    bottomStrip.position.set(0, -0.015, isFlipped ? -4.28 : 4.28);
+    const topStrip = new THREE.Mesh(
+      horizStripGeo,
+      new THREE.MeshBasicMaterial({ map: topFileTex }),
+    );
+    topStrip.position.set(0, -0.015, isFlipped ? 4.28 : -4.28);
+    const leftStrip = new THREE.Mesh(
+      vertStripGeo,
+      new THREE.MeshBasicMaterial({ map: leftRankTex }),
+    );
+    leftStrip.position.set(isFlipped ? 4.28 : -4.28, -0.015, 0);
+    const rightStrip = new THREE.Mesh(
+      vertStripGeo,
+      new THREE.MeshBasicMaterial({ map: rightRankTex }),
+    );
+    rightStrip.position.set(isFlipped ? -4.28 : 4.28, -0.015, 0);
+    boardGroup.add(bottomStrip, topStrip, leftStrip, rightStrip);
+
     const lightMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(styleMeta.lightSquare),
-      roughness: 0.4,
+      roughness: 0.42,
     });
     const darkMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(styleMeta.darkSquare),
-      roughness: 0.4,
+      roughness: 0.42,
     });
     const selMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(styleMeta.accentHex),
       emissive: new THREE.Color(styleMeta.accentHex),
-      emissiveIntensity: 0.5,
+      emissiveIntensity: 0.55,
     });
-    const legalMat = new THREE.MeshStandardMaterial({
+    const lastMoveMat = new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0xfacc15,
+      emissiveIntensity: 0.35,
+    });
+    const checkMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xdc2626,
+      emissiveIntensity: 0.65,
+    });
+    const legalDotMat = new THREE.MeshStandardMaterial({
       color: 0x34d399,
       emissive: 0x10b981,
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.7,
+    });
+    const captureRingMat = new THREE.MeshStandardMaterial({
+      color: 0xfb7185,
+      emissive: 0xe11d48,
+      emissiveIntensity: 0.7,
     });
 
     const sqGeo = new THREE.BoxGeometry(0.98, 0.08, 0.98);
-    const ringGeo = new THREE.RingGeometry(0.2, 0.34, 18);
-    ringGeo.rotateX(-Math.PI / 2);
+    const dotGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.03, 20);
+    const capRingGeo = new THREE.RingGeometry(0.32, 0.44, 24);
+    capRingGeo.rotateX(-Math.PI / 2);
+
+    const lastFrom = state.lastMove?.[0];
+    const lastTo = state.lastMove?.[1];
 
     for (let i = 0; i < 64; i++) {
       const r = Math.floor(i / 8);
@@ -563,24 +749,38 @@ export function Chess3DGame({
       const isDark = (r + c) % 2 === 1;
       const isSel = selectedSquare === i;
       const isLegal = legalTargets.includes(i);
-      const sq = new THREE.Mesh(sqGeo, isSel ? selMat : isDark ? darkMat : lightMat);
+      const isLast = i === lastFrom || i === lastTo;
+      const isChecked = i === checkedKingIdx;
+
+      const mat = isChecked
+        ? checkMat
+        : isSel
+          ? selMat
+          : isLast
+            ? lastMoveMat
+            : isDark
+              ? darkMat
+              : lightMat;
+
+      const sq = new THREE.Mesh(sqGeo, mat);
       sq.position.set(c - 3.5, 0, r - 3.5);
       sq.receiveShadow = true;
       sq.userData = { squareIdx: i };
       boardGroup.add(sq);
-      squareMeshes.push(sq);
-
-      if (isLegal) {
-        const ring = new THREE.Mesh(ringGeo, legalMat);
-        ring.position.set(c - 3.5, 0.05, r - 3.5);
-        ring.userData = { squareIdx: i };
-        boardGroup.add(ring);
-        squareMeshes.push(ring);
-      }
 
       const piece = state.board[i];
+      if (isLegal) {
+        const indicator = new THREE.Mesh(
+          piece ? capRingGeo : dotGeo,
+          piece ? captureRingMat : legalDotMat,
+        );
+        indicator.position.set(c - 3.5, 0.055, r - 3.5);
+        indicator.userData = { squareIdx: i };
+        boardGroup.add(indicator);
+      }
+
       if (piece) {
-        const p3d = build3DChessPiece(piece);
+        const p3d = build3DChessPiece(piece, isSel);
         p3d.position.set(c - 3.5, 0.04, r - 3.5);
         p3d.traverse((obj) => {
           obj.userData = { squareIdx: i };
@@ -610,7 +810,7 @@ export function Chess3DGame({
     const onResize = () => {
       if (!container) return;
       const nw = Math.max(320, container.clientWidth);
-      const nh = Math.max(320, container.clientHeight);
+      const nh = Math.max(380, container.clientHeight);
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
@@ -623,15 +823,22 @@ export function Chess3DGame({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       disposeObject3D(boardGroup);
       sqGeo.dispose();
-      ringGeo.dispose();
+      dotGeo.dispose();
+      capRingGeo.dispose();
+      horizStripGeo.dispose();
+      vertStripGeo.dispose();
+      coordTextures.forEach((t) => t.dispose());
       lightMat.dispose();
       darkMat.dispose();
       selMat.dispose();
-      legalMat.dispose();
+      lastMoveMat.dispose();
+      checkMat.dispose();
+      legalDotMat.dispose();
+      captureRingMat.dispose();
       envTex.dispose();
       renderer.dispose();
     };
-  }, [legalTargets, onlineColor, selectedSquare, state.board, styleMeta]);
+  }, [checkedKingIdx, legalTargets, onlineColor, selectedSquare, showing2D, state.board, state.lastMove, styleMeta, viewMode]);
 
   const handleReset = () => {
     setRewarded(false);
@@ -639,22 +846,35 @@ export function Chess3DGame({
     const fresh: ChessSyncedState = {
       board: createInitialBoard(),
       turn: 'w',
-      status: 'White moves first! Click any White 3D piece.',
+      status: 'White moves first. Select any White piece to see legal moves.',
       winner: null,
     };
     if (onSyncState) onSyncState(fresh);
     else setLocalState(fresh);
   };
 
+  const renderRows = useMemo(() => {
+    const rows = [0, 1, 2, 3, 4, 5, 6, 7];
+    return onlineColor === 'b' ? rows.reverse() : rows;
+  }, [onlineColor]);
+
+  const renderCols = useMemo(() => {
+    const cols = [0, 1, 2, 3, 4, 5, 6, 7];
+    return onlineColor === 'b' ? cols.reverse() : cols;
+  }, [onlineColor]);
+
+  const lastFrom = state.lastMove?.[0];
+  const lastTo = state.lastMove?.[1];
+
   return (
-    <div className="space-y-4 max-w-4xl mx-auto">
+    <div className="space-y-4 max-w-5xl mx-auto">
       <MusicBar compact />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-2.5 py-1 text-xs font-black text-amber-300">
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-2.5 py-1 text-xs font-black text-amber-400">
             <Crown className="w-3.5 h-3.5" />
-            Chess 3D ({isOnline ? `Online · ${onlineColor === 'w' ? 'White' : 'Black'}` : vsBot ? 'vs Smart Bot' : '2P Local'})
+            Chess ({isOnline ? `Online · ${onlineColor === 'w' ? 'White' : 'Black'}` : vsBot ? 'vs Smart Bot' : '2P Local'})
           </span>
 
           {!isOnline && (
@@ -664,14 +884,52 @@ export function Chess3DGame({
               className="inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-1.5 text-xs font-bold cursor-pointer"
             >
               {vsBot ? <Bot className="w-3.5 h-3.5" /> : <Users className="w-3.5 h-3.5" />}
-              {vsBot ? 'Mode: vs Bot' : 'Mode: 2 Players'}
+              {vsBot ? 'vs Bot' : '2 Players'}
             </button>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="bm-well inline-flex items-center gap-1 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => {
+                setWebglError(false);
+                setViewMode('3d-angled');
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                viewMode === '3d-angled' && !webglError ? 'bm-btn-accent' : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              3D
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setWebglError(false);
+                setViewMode('3d-top');
+              }}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                viewMode === '3d-top' && !webglError ? 'bm-btn-accent' : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              3D Top
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('2d-clear')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                showing2D ? 'bm-btn-accent' : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              <Grid2x2 className="w-3.5 h-3.5" />
+              Clear 2D
+            </button>
+          </div>
+
           <select
-            aria-label="3D Chess Board Style"
+            aria-label="Chess Board Style"
             value={activeStyleId}
             onChange={(e) => {
               const id = e.target.value as BoardStyleId;
@@ -681,12 +939,12 @@ export function Chess3DGame({
                 setActiveTab('shop');
               }
             }}
-            className="rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-bold text-white outline-none"
+            className="bm-input rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
           >
             {BOARD_STYLE_OPTIONS.map((st) => {
               const unlocked = canUseBoardStyle(st.id);
               return (
-                <option key={st.id} value={st.id} className="bg-slate-900">
+                <option key={st.id} value={st.id} className="bg-slate-900 text-white">
                   {st.name} {unlocked ? '' : '(Shop)'}
                 </option>
               );
@@ -704,19 +962,148 @@ export function Chess3DGame({
         </div>
       </div>
 
-      <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-xl">
-        {webglError ? (
-          <div className="h-[380px] flex items-center justify-center p-6 text-center text-white text-sm">
-            WebGL 3D context paused — refresh tab to resume Chess 3D.
+      {/* Turn & Captured Pieces Header */}
+      <div className="bm-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+        <div className="flex items-center gap-2.5">
+          <span
+            className={`inline-block w-3.5 h-3.5 rounded-full border-2 ${
+              state.turn === 'w'
+                ? 'bg-amber-50 border-amber-500'
+                : 'bg-slate-900 border-sky-400'
+            }`}
+          />
+          <span className="font-bold">{state.status}</span>
+          {checkedKingIdx >= 0 && state.winner === null && (
+            <span className="inline-flex items-center gap-1 font-bold text-rose-500">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              King in Check
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 text-xs">
+          <div className="flex items-center gap-1">
+            <span className="opacity-70 font-semibold">White captured:</span>
+            <span className="text-base tracking-tight">
+              {captured.blackLost.length > 0
+                ? captured.blackLost.map((t, i) => <span key={i}>{UNICODE_PIECES.b[t]}</span>)
+                : '—'}
+            </span>
           </div>
-        ) : (
-          <div ref={mountRef} className="w-full h-[360px] sm:h-[440px] cursor-pointer" />
-        )}
+          <div className="flex items-center gap-1">
+            <span className="opacity-70 font-semibold">Black captured:</span>
+            <span className="text-base tracking-tight">
+              {captured.whiteLost.length > 0
+                ? captured.whiteLost.map((t, i) => <span key={i}>{UNICODE_PIECES.w[t]}</span>)
+                : '—'}
+            </span>
+          </div>
+        </div>
       </div>
 
-      <div className="bm-card rounded-xl border border-white/15 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-        <span className="font-bold text-white">{state.status}</span>
-        <span className="opacity-70">Style: {styleMeta.name}</span>
+      {/* Main Board Stage */}
+      {showing2D ? (
+        <div
+          className="rounded-3xl p-3 sm:p-5 shadow-2xl mx-auto max-w-[540px]"
+          style={{ backgroundColor: styleMeta.frameColor }}
+        >
+          <div className="grid grid-cols-[20px_1fr_20px] gap-1.5 items-center">
+            <div />
+            <div className="grid grid-cols-8 text-center text-[11px] font-bold text-slate-200/85">
+              {renderCols.map((c) => (
+                <span key={`top-${c}`}>{FILES[c]}</span>
+              ))}
+            </div>
+            <div />
+
+            <div className="grid grid-rows-8 h-full items-center text-center text-[11px] font-bold text-slate-200/85">
+              {renderRows.map((r) => (
+                <span key={`left-${r}`}>{RANKS[r]}</span>
+              ))}
+            </div>
+
+            <div className="aspect-square w-full grid grid-cols-8 grid-rows-8 rounded-xl overflow-hidden ring-2 ring-black/40 shadow-inner">
+              {renderRows.map((r) =>
+                renderCols.map((c) => {
+                  const idx = r * 8 + c;
+                  const isDark = (r + c) % 2 === 1;
+                  const piece = state.board[idx];
+                  const isSel = selectedSquare === idx;
+                  const isLegal = legalTargets.includes(idx);
+                  const isLast = idx === lastFrom || idx === lastTo;
+                  const isChecked = idx === checkedKingIdx;
+
+                  let bgColor = isDark ? styleMeta.darkSquare : styleMeta.lightSquare;
+                  if (isChecked) bgColor = '#ef4444';
+                  else if (isSel) bgColor = styleMeta.accentHex;
+                  else if (isLast) bgColor = isDark ? '#a16207' : '#fde047';
+
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleSquareClick(idx)}
+                      aria-label={`${FILES[c]}${RANKS[r]}${piece ? ` ${piece.color === 'w' ? 'White' : 'Black'} ${piece.type}` : ''}`}
+                      className="relative flex items-center justify-center w-full h-full select-none cursor-pointer transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-amber-400"
+                      style={{ backgroundColor: bgColor }}
+                    >
+                      {piece && (
+                        <span
+                          className="text-2xl sm:text-4xl leading-none font-normal pointer-events-none"
+                          style={
+                            piece.color === 'w'
+                              ? {
+                                  color: '#ffffff',
+                                  WebkitTextStroke: '1.5px #0f172a',
+                                  filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.45))',
+                                }
+                              : {
+                                  color: '#111827',
+                                  WebkitTextStroke: '0.8px #f8fafc',
+                                  filter: 'drop-shadow(0 2px 2px rgba(0,0,0,0.4))',
+                                }
+                          }
+                        >
+                          {SOLID_GLYPHS[piece.type]}
+                        </span>
+                      )}
+
+                      {isLegal && !piece && (
+                        <span className="w-3.5 h-3.5 rounded-full bg-emerald-500/90 ring-2 ring-white/80 shadow" />
+                      )}
+                      {isLegal && piece && (
+                        <span className="absolute inset-1 rounded-full border-[3px] border-rose-500 pointer-events-none" />
+                      )}
+                    </button>
+                  );
+                }),
+              )}
+            </div>
+
+            <div className="grid grid-rows-8 h-full items-center text-center text-[11px] font-bold text-slate-200/85">
+              {renderRows.map((r) => (
+                <span key={`right-${r}`}>{RANKS[r]}</span>
+              ))}
+            </div>
+
+            <div />
+            <div className="grid grid-cols-8 text-center text-[11px] font-bold text-slate-200/85">
+              {renderCols.map((c) => (
+                <span key={`bot-${c}`}>{FILES[c]}</span>
+              ))}
+            </div>
+            <div />
+          </div>
+        </div>
+      ) : (
+        <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-xl">
+          <div ref={mountRef} className="w-full h-[430px] sm:h-[520px] cursor-pointer" />
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs opacity-80 px-1">
+        <span>Style: {styleMeta.name}</span>
+        <span>Tip: Switch between 3D, 3D Top, or Clear 2D anytime</span>
       </div>
     </div>
   );

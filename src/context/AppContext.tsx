@@ -310,6 +310,9 @@ function formatFirebaseAuthError(err: unknown): string {
   if (raw.includes('auth/email-already-in-use')) {
     return 'An account with this email already exists. Try logging in instead.';
   }
+  if (raw.includes('auth/account-exists-with-different-credential')) {
+    return 'An account already exists with this email using another sign-in method. Try Continue with Google or your existing password.';
+  }
   if (raw.includes('auth/invalid-credential') || raw.includes('auth/wrong-password') || raw.includes('auth/user-not-found')) {
     return 'Invalid email or password.';
   }
@@ -318,6 +321,9 @@ function formatFirebaseAuthError(err: unknown): string {
   }
   if (raw.includes('auth/popup-closed-by-user')) {
     return 'Google sign-in popup was closed.';
+  }
+  if (raw.includes('auth/network-request-failed')) {
+    return 'Network error during sign-in. Check your connection and try again.';
   }
   if (raw.includes('auth/operation-not-allowed')) {
     return 'Email/Password sign-in is disabled in Firebase Console. Enable Email/Password in Firebase Authentication -> Sign-in method, or use Continue with Google.';
@@ -392,11 +398,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Complete any redirect sign-in returned from mobile / Netlify popup fallback
   useEffect(() => {
     if (!isOnline) return;
-    getRedirectResult(auth).catch((err) => {
-      if (err) {
-        setAuthError(formatFirebaseAuthError(err));
-      }
-    });
+    getRedirectResult(auth)
+      .then((res) => {
+        if (res?.user) {
+          setActiveTab((prev) => (prev === 'login' || prev === 'signup' ? 'home' : prev));
+        }
+      })
+      .catch((err) => {
+        if (err) {
+          setAuthError(formatFirebaseAuthError(err));
+        }
+      });
   }, [isOnline]);
 
   // Claim daily & monthly rewards for Super Admin (Ultra), Executive Admin (Pro), Ultra, Pro, and Plus
@@ -627,18 +639,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const isJson = res && (res.headers.get('content-type') || '').includes('application/json');
         if (res && isJson) {
           const data = await res.json();
-          if (!res.ok) {
-            setAuthError(data.error || 'Invalid email or password.');
-            return false;
+          if (res.ok) {
+            if (auth.currentUser) {
+              await signOut(auth).catch(() => {});
+            }
+            setBackendToken(data.token);
+            setUser(data.user);
+            if (data.dailyNotice) setAdminDailyClaimNotice(data.dailyNotice);
+            setActiveTab('home');
+            return true;
           }
-          if (auth.currentUser) {
-            await signOut(auth).catch(() => {});
+          if (res.status === 401) {
+            try {
+              let fbLoaded = await firebaseLogInWithEmail(email, password);
+              fbLoaded = await maybeClaimTierAndAdminRewards(fbLoaded);
+              setBackendToken(null);
+              setUser(fbLoaded);
+              setActiveTab('home');
+              return true;
+            } catch {
+              // Fall through to Express error message below
+            }
           }
-          setBackendToken(data.token);
-          setUser(data.user);
-          if (data.dailyNotice) setAdminDailyClaimNotice(data.dailyNotice);
-          setActiveTab('home');
-          return true;
+          setAuthError(data.error || 'Invalid email or password.');
+          return false;
         }
 
         // Static host (e.g., Netlify) fallback: direct Firebase Email/Password Auth
@@ -689,6 +713,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return true;
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
+      if (raw.includes('auth/cancelled-popup-request')) {
+        return false;
+      }
       if (raw.includes('auth/popup-blocked') || raw.includes('auth/operation-not-supported-in-this-environment')) {
         await signInWithRedirect(auth, googleProvider);
         return true;
@@ -931,9 +958,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           unlockedThemes: nextUnlocked,
           unlockedBackgrounds: user.unlockedBackgrounds,
           unlockedRunners: user.unlockedRunners,
+          unlockedGames: user.unlockedGames,
+          unlockedBoardStyles: user.unlockedBoardStyles,
           activeTheme: themeId,
           activeBackground: user.activeBackground,
           activeRunner: user.activeRunner,
+          activeBoardStyle: user.activeBoardStyle,
         });
         logFirestoreActivity(user, {
           actionType: 'unlock',
@@ -1028,9 +1058,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           unlockedThemes: user.unlockedThemes,
           unlockedBackgrounds: nextUnlocked,
           unlockedRunners: user.unlockedRunners,
+          unlockedGames: user.unlockedGames,
+          unlockedBoardStyles: user.unlockedBoardStyles,
           activeTheme: user.activeTheme,
           activeBackground: bgId,
           activeRunner: user.activeRunner,
+          activeBoardStyle: user.activeBoardStyle,
         });
         logFirestoreActivity(user, {
           actionType: 'unlock',
@@ -1129,9 +1162,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           unlockedThemes: user.unlockedThemes,
           unlockedBackgrounds: user.unlockedBackgrounds,
           unlockedRunners: nextUnlocked,
+          unlockedGames: user.unlockedGames,
+          unlockedBoardStyles: user.unlockedBoardStyles,
           activeTheme: user.activeTheme,
           activeBackground: user.activeBackground,
           activeRunner: runnerId,
+          activeBoardStyle: user.activeBoardStyle,
         });
         logFirestoreActivity(user, {
           actionType: 'unlock',

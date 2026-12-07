@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Bot, Building2, Dices, Home, RotateCcw, Smartphone, Users } from 'lucide-react';
+import { Bot, Building2, Dices, Eye, Grid2x2, Home, RotateCcw, Smartphone, Users } from 'lucide-react';
 import { playSound } from '../../data/gamesContent';
 import { getLevelTier } from '../../data/levelGenerator';
 import { detectSoftwareWebGL, disposeObject3D } from '../../three/runnerModels';
 import { MusicBar } from '../MusicBar';
 
 export type MonopolyPreset = '1h3b' | '1h4b' | '2h2b' | '3h1b' | '3h2b' | '4h0b';
+export type MonopolyViewMode = '3d-angled' | '3d-top' | '2d-clear';
 
 interface MonopolyTile {
   id: number;
@@ -41,42 +42,53 @@ export interface MonopolySyncedState {
   log: string;
 }
 
-// 24-space 7x7 perimeter 3D Monopoly board (7 spaces per side)
+// 24-space 7x7 perimeter Monopoly board (7 spaces per side)
 const BOARD_TILES: MonopolyTile[] = [
-  { id: 0, name: 'GO', kind: 'go', colorHex: '#22c55e', price: 0, rent: 0, houseCost: 0 },
+  { id: 0, name: 'GO', kind: 'go', colorHex: '#16a34a', price: 0, rent: 0, houseCost: 0 },
   { id: 1, name: 'Maple Ave', kind: 'property', colorHex: '#92400e', price: 60, rent: 14, houseCost: 50 },
-  { id: 2, name: 'Chest', kind: 'chest', colorHex: '#38bdf8', price: 0, rent: 0, houseCost: 0 },
+  { id: 2, name: 'Chest', kind: 'chest', colorHex: '#0284c7', price: 0, rent: 0, houseCost: 0 },
   { id: 3, name: 'Baltic Way', kind: 'property', colorHex: '#92400e', price: 80, rent: 18, houseCost: 50 },
-  { id: 4, name: 'Frost Rail', kind: 'rail', colorHex: '#475569', price: 150, rent: 35, houseCost: 0 },
+  { id: 4, name: 'Frost Rail', kind: 'rail', colorHex: '#334155', price: 150, rent: 35, houseCost: 0 },
   { id: 5, name: 'Glacier Pl', kind: 'property', colorHex: '#0ea5e9', price: 110, rent: 24, houseCost: 60 },
-  { id: 6, name: 'Jail Visit', kind: 'jail', colorHex: '#f97316', price: 0, rent: 0, houseCost: 0 },
-  { id: 7, name: 'Sakura St', kind: 'property', colorHex: '#ec4899', price: 140, rent: 30, houseCost: 80 },
-  { id: 8, name: 'Chance', kind: 'chance', colorHex: '#facc15', price: 0, rent: 0, houseCost: 0 },
-  { id: 9, name: 'Venice Rd', kind: 'property', colorHex: '#ec4899', price: 160, rent: 34, houseCost: 80 },
-  { id: 10, name: 'Solar Rail', kind: 'rail', colorHex: '#475569', price: 150, rent: 35, houseCost: 0 },
+  { id: 6, name: 'Jail Visit', kind: 'jail', colorHex: '#ea580c', price: 0, rent: 0, houseCost: 0 },
+  { id: 7, name: 'Sakura St', kind: 'property', colorHex: '#db2777', price: 140, rent: 30, houseCost: 80 },
+  { id: 8, name: 'Chance', kind: 'chance', colorHex: '#eab308', price: 0, rent: 0, houseCost: 0 },
+  { id: 9, name: 'Venice Rd', kind: 'property', colorHex: '#db2777', price: 160, rent: 34, houseCost: 80 },
+  { id: 10, name: 'Solar Rail', kind: 'rail', colorHex: '#334155', price: 150, rent: 35, houseCost: 0 },
   { id: 11, name: 'Citrus Sq', kind: 'property', colorHex: '#f97316', price: 190, rent: 42, houseCost: 100 },
-  { id: 12, name: 'Free Park', kind: 'parking', colorHex: '#10b981', price: 0, rent: 0, houseCost: 0 },
-  { id: 13, name: 'Ruby Blvd', kind: 'property', colorHex: '#ef4444', price: 220, rent: 48, houseCost: 110 },
-  { id: 14, name: 'City Tax', kind: 'tax', colorHex: '#64748b', price: 0, rent: 90, houseCost: 0 },
-  { id: 15, name: 'Paris Tower', kind: 'property', colorHex: '#ef4444', price: 240, rent: 54, houseCost: 110 },
-  { id: 16, name: 'Aurora Ln', kind: 'property', colorHex: '#eab308', price: 270, rent: 62, houseCost: 130 },
-  { id: 17, name: 'Chance', kind: 'chance', colorHex: '#facc15', price: 0, rent: 0, houseCost: 0 },
-  { id: 18, name: 'Go To Jail', kind: 'gotojail', colorHex: '#dc2626', price: 0, rent: 0, houseCost: 0 },
-  { id: 19, name: 'Emerald Pk', kind: 'property', colorHex: '#16a34a', price: 300, rent: 70, houseCost: 150 },
-  { id: 20, name: 'Chest', kind: 'chest', colorHex: '#38bdf8', price: 0, rent: 0, houseCost: 0 },
+  { id: 12, name: 'Free Park', kind: 'parking', colorHex: '#059669', price: 0, rent: 0, houseCost: 0 },
+  { id: 13, name: 'Ruby Blvd', kind: 'property', colorHex: '#dc2626', price: 220, rent: 48, houseCost: 110 },
+  { id: 14, name: 'City Tax', kind: 'tax', colorHex: '#475569', price: 0, rent: 90, houseCost: 0 },
+  { id: 15, name: 'Paris Tower', kind: 'property', colorHex: '#dc2626', price: 240, rent: 54, houseCost: 110 },
+  { id: 16, name: 'Aurora Ln', kind: 'property', colorHex: '#ca8a04', price: 270, rent: 62, houseCost: 130 },
+  { id: 17, name: 'Chance', kind: 'chance', colorHex: '#eab308', price: 0, rent: 0, houseCost: 0 },
+  { id: 18, name: 'Go To Jail', kind: 'gotojail', colorHex: '#b91c1c', price: 0, rent: 0, houseCost: 0 },
+  { id: 19, name: 'Emerald Pk', kind: 'property', colorHex: '#15803d', price: 300, rent: 70, houseCost: 150 },
+  { id: 20, name: 'Chest', kind: 'chest', colorHex: '#0284c7', price: 0, rent: 0, houseCost: 0 },
   { id: 21, name: 'Sapphire', kind: 'property', colorHex: '#2563eb', price: 350, rent: 82, houseCost: 170 },
-  { id: 22, name: 'Metro Rail', kind: 'rail', colorHex: '#475569', price: 150, rent: 35, houseCost: 0 },
-  { id: 23, name: 'Crown Plaza', kind: 'property', colorHex: '#2563eb', price: 400, rent: 96, houseCost: 180 },
+  { id: 22, name: 'Metro Rail', kind: 'rail', colorHex: '#334155', price: 150, rent: 35, houseCost: 0 },
+  { id: 23, name: 'Crown Plaza', kind: 'property', colorHex: '#1d4ed8', price: 400, rent: 96, houseCost: 180 },
 ];
 
 const PLAYER_COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#facc15', '#a855f7'];
+const PLAYER_SHORT = ['P1', 'P2', 'P3', 'P4', 'P5'];
 
 function getTileCoord3D(tileIdx: number): [number, number] {
-  // 24 tiles around a 7x7 grid perimeter (-3 .. +3)
   if (tileIdx <= 6) return [3 - tileIdx, 3];
   if (tileIdx <= 12) return [-3, 3 - (tileIdx - 6)];
   if (tileIdx <= 18) return [-3 + (tileIdx - 12), -3];
   return [3, -3 + (tileIdx - 18)];
+}
+
+// Map 2D 7x7 CSS grid (row 0..6, col 0..6) to tile index or null for interior
+function getTileAtGridCell(row: number, col: number): MonopolyTile | null {
+  for (const tile of BOARD_TILES) {
+    const [tx, tz] = getTileCoord3D(tile.id);
+    const gridCol = tx + 3;
+    const gridRow = tz + 3;
+    if (gridRow === row && gridCol === col) return tile;
+  }
+  return null;
 }
 
 function createInitialMonopolyState(preset: MonopolyPreset, onlineCount?: number): MonopolySyncedState {
@@ -114,36 +126,186 @@ function createInitialMonopolyState(preset: MonopolyPreset, onlineCount?: number
     dice: [1, 1],
     awaitingBuy: null,
     winnerId: null,
-    log: `${players[0].name} leads off! Roll the 3D dice.`,
+    log: `${players[0].name} leads off! Roll the dice.`,
   };
 }
 
-function createTileLabelTexture(tile: MonopolyTile): THREE.CanvasTexture {
+function createTileLabelTexture(
+  tile: MonopolyTile,
+  ownerColor?: string,
+  ownerLabel?: string,
+  houseCount = 0,
+  anisotropy = 4,
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 160;
-  canvas.height = 160;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(0, 0, 160, 160);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Header band
     ctx.fillStyle = tile.colorHex;
-    ctx.fillRect(0, 0, 160, 40);
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, 156, 156);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 21px sans-serif';
+    ctx.fillRect(0, 0, 256, 62);
+
+    // Crisp dark border (highlighted with owner color if owned)
+    ctx.strokeStyle = ownerColor || '#0f172a';
+    ctx.lineWidth = ownerColor ? 14 : 6;
+    ctx.strokeRect(ownerColor ? 7 : 3, ownerColor ? 7 : 3, ownerColor ? 242 : 250, ownerColor ? 242 : 250);
+
+    // Kind label in header band
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 24px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(tile.name.slice(0, 11), 80, 92);
+    ctx.textBaseline = 'middle';
+    const headerTag =
+      tile.kind === 'go'
+        ? 'COLLECT +$200'
+        : tile.kind === 'rail'
+          ? 'RAILROAD'
+          : tile.kind === 'tax'
+            ? 'PAY TAX'
+            : tile.kind === 'chest'
+              ? 'CHEST CARD'
+              : tile.kind === 'chance'
+                ? 'CHANCE CARD'
+                : tile.kind === 'jail'
+                  ? 'JAIL'
+                  : tile.kind === 'gotojail'
+                    ? 'GO TO JAIL'
+                    : tile.kind === 'parking'
+                      ? 'FREE PARK'
+                      : 'PROPERTY';
+    ctx.fillText(headerTag, 128, 32);
+
+    // Tile Name (large, crisp black text)
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 31px sans-serif';
+    ctx.fillText(tile.name.slice(0, 12), 128, 124);
+
+    // Price or Rent line
     if (tile.price > 0) {
-      ctx.font = 'bold 20px monospace';
-      ctx.fillStyle = '#0369a1';
-      ctx.fillText(`$${tile.price}`, 80, 132);
+      ctx.font = 'bold 34px monospace';
+      ctx.fillStyle = '#0f766e';
+      ctx.fillText(`$${tile.price}`, 128, 182);
+    } else if (tile.kind === 'tax') {
+      ctx.font = 'bold 32px monospace';
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillText(`-$${tile.rent}`, 128, 182);
+    } else if (tile.kind === 'go') {
+      ctx.font = 'bold 42px sans-serif';
+      ctx.fillStyle = '#15803d';
+      ctx.fillText('GO →', 128, 182);
+    }
+
+    // Owner badge on bottom strip
+    if (ownerColor && ownerLabel) {
+      ctx.fillStyle = ownerColor;
+      ctx.fillRect(18, 212, 220, 30);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText(
+        houseCount > 0 ? `${ownerLabel} · ${houseCount}H` : `OWNED: ${ownerLabel}`,
+        128,
+        227,
+      );
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = anisotropy;
+  return tex;
+}
+
+function createDieFaceTexture(value: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, 122, 122);
+
+    const pipCoords: Record<number, Array<[number, number]>> = {
+      1: [[64, 64]],
+      2: [[36, 36], [92, 92]],
+      3: [[36, 36], [64, 64], [92, 92]],
+      4: [[36, 36], [92, 36], [36, 92], [92, 92]],
+      5: [[36, 36], [92, 36], [64, 64], [36, 92], [92, 92]],
+      6: [[36, 32], [92, 32], [36, 64], [92, 64], [36, 96], [92, 96]],
+    };
+    ctx.fillStyle = value === 1 ? '#dc2626' : '#0f172a';
+    for (const [x, y] of pipCoords[value] || pipCoords[1]) {
+      ctx.beginPath();
+      ctx.arc(x, y, 12, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function createCenterFeltTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#0f5132';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(24, 24, 464, 464);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(88, 108, 336, 76);
+
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 40px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('MONOPOLY', 256, 146);
+
+    ctx.fillStyle = '#d1fae5';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('PASS GO · COLLECT $200', 256, 382);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function DiceFace({ value }: { value: number }) {
+  const pips: Record<number, number[]> = {
+    1: [4],
+    2: [0, 8],
+    3: [0, 4, 8],
+    4: [0, 2, 6, 8],
+    5: [0, 2, 4, 6, 8],
+    6: [0, 2, 3, 5, 6, 8],
+  };
+  const active = pips[value] || [4];
+  return (
+    <div className="w-10 h-10 rounded-lg bg-white border-2 border-slate-300 shadow-md p-1.5 grid grid-cols-3 grid-rows-3 place-items-center">
+      {Array.from({ length: 9 }, (_, i) => (
+        <span
+          key={i}
+          className={`w-1.5 h-1.5 rounded-full ${
+            active.includes(i)
+              ? value === 1
+                ? 'bg-rose-600'
+                : 'bg-slate-900'
+              : 'bg-transparent'
+          }`}
+        />
+      ))}
+    </div>
+  );
 }
 
 export function Monopoly3DGame({
@@ -178,6 +340,8 @@ export function Monopoly3DGame({
   }, []);
 
   const [preset, setPreset] = useState<MonopolyPreset>('1h3b');
+  const [viewMode, setViewMode] = useState<MonopolyViewMode>('3d-angled');
+  const [selectedTileId, setSelectedTileId] = useState<number | null>(null);
   const [localState, setLocalState] = useState<MonopolySyncedState>(() =>
     createInitialMonopolyState('1h3b'),
   );
@@ -192,6 +356,12 @@ export function Monopoly3DGame({
     (isOnline ? onlineSeatIdx === state.turnIdx : !currentPlayer.isBot);
 
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const showing2D = viewMode === '2d-clear' || webglError;
+
+  const activeInspectTile = useMemo(() => {
+    const id = selectedTileId ?? state.awaitingBuy ?? currentPlayer.pos ?? 0;
+    return BOARD_TILES[id] || BOARD_TILES[0];
+  }, [currentPlayer.pos, selectedTileId, state.awaitingBuy]);
 
   const advanceTurn = useCallback((s: MonopolySyncedState, logMsg: string): MonopolySyncedState => {
     const alive = s.players.filter((p) => !p.bankrupt);
@@ -201,7 +371,7 @@ export function Monopoly3DGame({
         ...s,
         awaitingBuy: null,
         winnerId: winner.id,
-        log: `${winner.name} claims the Monopoly 3D Empire!`,
+        log: `${winner.name} claims the Monopoly Empire!`,
       };
     }
     let nextIdx = (s.turnIdx + 1) % s.players.length;
@@ -383,7 +553,7 @@ export function Monopoly3DGame({
       ...state,
       players,
       houses,
-      log: `${currentPlayer.name} built a 3D House on ${targetTile.name}!`,
+      log: `${currentPlayer.name} built a House on ${targetTile.name}!`,
     });
   };
 
@@ -403,6 +573,7 @@ export function Monopoly3DGame({
 
   // 3D WebGL Renderer
   useEffect(() => {
+    if (showing2D) return;
     const container = mountRef.current;
     if (!container) return;
 
@@ -415,98 +586,188 @@ export function Monopoly3DGame({
       return;
     }
 
-    const w = Math.max(320, container.clientWidth || 700);
-    const h = Math.max(320, container.clientHeight || 420);
+    const w = Math.max(320, container.clientWidth || 740);
+    const h = Math.max(380, container.clientHeight || 500);
     renderer.setSize(w, h);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#09131d');
+    scene.background = new THREE.Color('#0f172a');
 
-    const camera = new THREE.PerspectiveCamera(45, w / h, 0.2, 60);
-    camera.position.set(0, 10.6, 8.8);
-    camera.lookAt(0, 0, 0.2);
+    const camera = new THREE.PerspectiveCamera(42, w / h, 0.2, 60);
+    if (viewMode === '3d-top') {
+      camera.position.set(0, 11.4, 1.3);
+      camera.lookAt(0, 0, 0);
+    } else {
+      camera.position.set(0, 8.7, 7.1);
+      camera.lookAt(0, 0, 0.25);
+    }
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
     pmrem.dispose();
 
-    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x0f172a, 0.9));
-    const dir = new THREE.DirectionalLight(0xfffbeb, 1.8);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.1));
+    const dir = new THREE.DirectionalLight(0xfffbeb, 2.0);
     dir.position.set(5, 13, 7);
-    scene.add(dir);
+    const rim = new THREE.DirectionalLight(0xe0f2fe, 0.9);
+    rim.position.set(-6, 9, -6);
+    scene.add(dir, rim);
 
     const boardGroup = new THREE.Group();
+    const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const centerFeltTex = createCenterFeltTexture();
+    centerFeltTex.anisotropy = maxAnisotropy;
+
     const centerBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(8.2, 0.35, 8.2),
-      new THREE.MeshStandardMaterial({ color: 0x115e59, roughness: 0.7 }),
+      new THREE.BoxGeometry(8.5, 0.36, 8.5),
+      new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.65 }),
     );
     centerBoard.position.y = -0.2;
     boardGroup.add(centerBoard);
 
-    const tileGeo = new THREE.BoxGeometry(1.04, 0.14, 1.04);
-    const houseGeo = new THREE.BoxGeometry(0.22, 0.24, 0.22);
-    const houseMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.3 });
-    const texturesToDispose: THREE.CanvasTexture[] = [];
+    const centerFeltTop = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.2, 5.2),
+      new THREE.MeshBasicMaterial({ map: centerFeltTex }),
+    );
+    centerFeltTop.rotation.x = -Math.PI / 2;
+    centerFeltTop.position.y = -0.01;
+    boardGroup.add(centerFeltTop);
+
+    const tileGeo = new THREE.BoxGeometry(1.06, 0.14, 1.06);
+    const houseBaseGeo = new THREE.BoxGeometry(0.24, 0.18, 0.24);
+    const houseRoofGeo = new THREE.ConeGeometry(0.2, 0.15, 4);
+    const houseMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.25 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 });
+    const texturesToDispose: THREE.CanvasTexture[] = [centerFeltTex];
 
     for (const tile of BOARD_TILES) {
       const [tx, tz] = getTileCoord3D(tile.id);
-      const tex = createTileLabelTexture(tile);
-      texturesToDispose.push(tex);
-      const tMesh = new THREE.Mesh(
-        tileGeo,
-        new THREE.MeshStandardMaterial({ map: tex, roughness: 0.38 }),
+      const ownerId = state.owners[tile.id];
+      const owner = ownerId !== undefined ? state.players.find((p) => p.id === ownerId) : undefined;
+      const hCount = state.houses[tile.id] || 0;
+
+      const tex = createTileLabelTexture(
+        tile,
+        owner?.color,
+        owner ? PLAYER_SHORT[owner.id] : undefined,
+        hCount,
+        maxAnisotropy,
       );
-      tMesh.position.set(tx * 1.08, 0.04, tz * 1.08);
+      texturesToDispose.push(tex);
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 });
+      const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3 });
+      const tMesh = new THREE.Mesh(tileGeo, [
+        sideMat,
+        sideMat,
+        topMat,
+        sideMat,
+        sideMat,
+        sideMat,
+      ]);
+      tMesh.position.set(tx * 1.1, 0.04, tz * 1.1);
       boardGroup.add(tMesh);
 
-      const ownerId = state.owners[tile.id];
-      if (ownerId !== undefined) {
+      if (owner) {
         const ring = new THREE.Mesh(
-          new THREE.BoxGeometry(1.06, 0.04, 1.06),
-          new THREE.MeshStandardMaterial({ color: new THREE.Color(PLAYER_COLORS[ownerId]) }),
+          new THREE.BoxGeometry(1.12, 0.07, 1.12),
+          new THREE.MeshStandardMaterial({
+            color: new THREE.Color(owner.color),
+            emissive: new THREE.Color(owner.color),
+            emissiveIntensity: 0.35,
+          }),
         );
-        ring.position.set(tx * 1.08, -0.02, tz * 1.08);
+        ring.position.set(tx * 1.1, -0.02, tz * 1.1);
         boardGroup.add(ring);
       }
 
-      const hCount = state.houses[tile.id] || 0;
       for (let hi = 0; hi < hCount; hi++) {
-        const hMesh = new THREE.Mesh(houseGeo, houseMat);
-        hMesh.position.set(tx * 1.08 - 0.28 + hi * 0.26, 0.22, tz * 1.08 - 0.25);
-        boardGroup.add(hMesh);
+        const hx = tx * 1.1 - 0.28 + hi * 0.28;
+        const hz = tz * 1.1 - 0.32;
+        const hBase = new THREE.Mesh(houseBaseGeo, houseMat);
+        hBase.position.set(hx, 0.2, hz);
+        const hRoof = new THREE.Mesh(houseRoofGeo, roofMat);
+        hRoof.rotation.y = Math.PI / 4;
+        hRoof.position.set(hx, 0.36, hz);
+        boardGroup.add(hBase, hRoof);
       }
     }
 
-    // 3D Player Pawns
-    const tokenGeo = new THREE.ConeGeometry(0.2, 0.52, 12);
-    const tokenHeadGeo = new THREE.SphereGeometry(0.14, 10, 8);
+    // 3D Player Pawns with white collar + active turn gold ring
+    const tokenGeo = new THREE.ConeGeometry(0.21, 0.56, 16);
+    const tokenHeadGeo = new THREE.SphereGeometry(0.15, 14, 12);
+    const collarGeo = new THREE.TorusGeometry(0.22, 0.04, 10, 20);
+    collarGeo.rotateX(Math.PI / 2);
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
+    const activeHaloGeo = new THREE.RingGeometry(0.25, 0.35, 22);
+    activeHaloGeo.rotateX(-Math.PI / 2);
+    const activeHaloMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
     state.players.forEach((p, idx) => {
       if (p.bankrupt) return;
       const [px, pz] = getTileCoord3D(p.pos);
-      const offsetX = ((idx % 3) - 1) * 0.24;
-      const offsetZ = (Math.floor(idx / 3) - 0.5) * 0.24;
-      const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(p.color), roughness: 0.25, metalness: 0.4 });
+      const offsetX = ((idx % 3) - 1) * 0.26;
+      const offsetZ = (Math.floor(idx / 3) - 0.5) * 0.26;
+      const wx = px * 1.1 + offsetX;
+      const wz = pz * 1.1 + offsetZ;
+      const mat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(p.color),
+        roughness: 0.22,
+        metalness: 0.25,
+        emissive: new THREE.Color(p.color),
+        emissiveIntensity: idx === state.turnIdx ? 0.3 : 0.08,
+      });
+      const collar = new THREE.Mesh(collarGeo, collarMat);
+      collar.position.set(wx, 0.14, wz);
       const body = new THREE.Mesh(tokenGeo, mat);
-      body.position.set(px * 1.08 + offsetX, 0.36, pz * 1.08 + offsetZ);
+      body.position.set(wx, 0.42, wz);
       const head = new THREE.Mesh(tokenHeadGeo, mat);
-      head.position.set(px * 1.08 + offsetX, 0.65, pz * 1.08 + offsetZ);
-      boardGroup.add(body, head);
+      head.position.set(wx, 0.75, wz);
+      boardGroup.add(collar, body, head);
+
+      if (idx === state.turnIdx && state.winnerId === null) {
+        const halo = new THREE.Mesh(activeHaloGeo, activeHaloMat);
+        halo.position.set(wx, 0.13, wz);
+        boardGroup.add(halo);
+      }
     });
 
-    // Two 3D Dice in center felt
-    const dieGeo = new THREE.BoxGeometry(0.55, 0.55, 0.55);
-    const dieMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 });
-    const d1 = new THREE.Mesh(dieGeo, dieMat);
-    d1.position.set(-0.55, 0.3, 0);
-    d1.rotation.set(state.dice[0] * 0.4, state.dice[1] * 0.5, 0);
-    const d2 = new THREE.Mesh(dieGeo, dieMat);
-    d2.position.set(0.55, 0.3, 0);
-    d2.rotation.set(state.dice[1] * 0.5, state.dice[0] * 0.4, 0.2);
+    // Two Real 3D Dice with visible pips matching state.dice
+    const dieGeo = new THREE.BoxGeometry(0.66, 0.66, 0.66);
+    const dieSideMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.2 });
+    const d1TopTex = createDieFaceTexture(state.dice[0]);
+    const d2TopTex = createDieFaceTexture(state.dice[1]);
+    d1TopTex.anisotropy = maxAnisotropy;
+    d2TopTex.anisotropy = maxAnisotropy;
+    texturesToDispose.push(d1TopTex, d2TopTex);
+
+    const d1 = new THREE.Mesh(dieGeo, [
+      dieSideMat,
+      dieSideMat,
+      new THREE.MeshBasicMaterial({ map: d1TopTex }),
+      dieSideMat,
+      dieSideMat,
+      dieSideMat,
+    ]);
+    d1.position.set(-0.6, 0.34, 0.1);
+    d1.rotation.y = 0.2;
+
+    const d2 = new THREE.Mesh(dieGeo, [
+      dieSideMat,
+      dieSideMat,
+      new THREE.MeshBasicMaterial({ map: d2TopTex }),
+      dieSideMat,
+      dieSideMat,
+      dieSideMat,
+    ]);
+    d2.position.set(0.6, 0.34, -0.08);
+    d2.rotation.y = -0.25;
     boardGroup.add(d1, d2);
 
     scene.add(boardGroup);
@@ -515,7 +776,7 @@ export function Monopoly3DGame({
     const onResize = () => {
       if (!container) return;
       const nw = Math.max(320, container.clientWidth);
-      const nh = Math.max(320, container.clientHeight);
+      const nh = Math.max(380, container.clientHeight);
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
@@ -527,20 +788,27 @@ export function Monopoly3DGame({
       window.removeEventListener('resize', onResize);
       disposeObject3D(boardGroup);
       tileGeo.dispose();
-      houseGeo.dispose();
+      houseBaseGeo.dispose();
+      houseRoofGeo.dispose();
       houseMat.dispose();
+      roofMat.dispose();
       tokenGeo.dispose();
       tokenHeadGeo.dispose();
+      collarGeo.dispose();
+      collarMat.dispose();
+      activeHaloGeo.dispose();
+      activeHaloMat.dispose();
       dieGeo.dispose();
-      dieMat.dispose();
+      dieSideMat.dispose();
       texturesToDispose.forEach((t) => t.dispose());
       envTex.dispose();
       renderer.dispose();
     };
-  }, [state]);
+  }, [showing2D, state, viewMode]);
 
   const handleReset = (nextPreset: MonopolyPreset = preset) => {
     setRewarded(false);
+    setSelectedTileId(null);
     const fresh = createInitialMonopolyState(nextPreset);
     if (onSyncState) onSyncState(fresh);
     else setLocalState(fresh);
@@ -557,110 +825,290 @@ export function Monopoly3DGame({
         currentPlayer.cash >= t.houseCost,
     );
 
+  const activeInspectOwnerId = state.owners[activeInspectTile.id];
+  const activeInspectOwner =
+    activeInspectOwnerId !== undefined
+      ? state.players.find((p) => p.id === activeInspectOwnerId)
+      : undefined;
+
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
       <MusicBar compact />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-xs font-black text-emerald-300">
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-xs font-black text-emerald-400">
             <Building2 className="w-3.5 h-3.5" />
-            Monopoly 3D (4–5 Players)
+            Monopoly (4–5 Players)
           </span>
 
           {!isOnline && (
             <select
-              aria-label="Monopoly 3D Players Preset"
+              aria-label="Monopoly Players Preset"
               value={preset}
               onChange={(e) => {
                 const val = e.target.value as MonopolyPreset;
                 setPreset(val);
                 handleReset(val);
               }}
-              className="rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-bold text-white outline-none"
+              className="bm-input rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
             >
-              <option value="1h3b" className="bg-slate-900">1 Human + 3 Bots (4P)</option>
-              <option value="1h4b" className="bg-slate-900">1 Human + 4 Bots (5P)</option>
-              <option value="2h2b" disabled={!isTouchPhoneOrTablet} className="bg-slate-900">
+              <option value="1h3b" className="bg-slate-900 text-white">1 Human + 3 Bots (4P)</option>
+              <option value="1h4b" className="bg-slate-900 text-white">1 Human + 4 Bots (5P)</option>
+              <option value="2h2b" disabled={!isTouchPhoneOrTablet} className="bg-slate-900 text-white">
                 2 Humans + 2 Bots {!isTouchPhoneOrTablet ? '(Phone/Tablet Only)' : ''}
               </option>
-              <option value="3h1b" disabled={!isTouchPhoneOrTablet} className="bg-slate-900">
+              <option value="3h1b" disabled={!isTouchPhoneOrTablet} className="bg-slate-900 text-white">
                 3 Humans + 1 Bot {!isTouchPhoneOrTablet ? '(Phone/Tablet Only)' : ''}
               </option>
-              <option value="3h2b" disabled={!isTouchPhoneOrTablet} className="bg-slate-900">
+              <option value="3h2b" disabled={!isTouchPhoneOrTablet} className="bg-slate-900 text-white">
                 3 Humans + 2 Bots {!isTouchPhoneOrTablet ? '(Phone/Tablet Only)' : ''}
               </option>
-              <option value="4h0b" disabled={!isTouchPhoneOrTablet} className="bg-slate-900">
+              <option value="4h0b" disabled={!isTouchPhoneOrTablet} className="bg-slate-900 text-white">
                 4 Humans + 0 Bots {!isTouchPhoneOrTablet ? '(Phone/Tablet Only)' : ''}
               </option>
             </select>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => handleReset()}
-          className="inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-1.5 text-xs font-bold cursor-pointer"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          New Empire
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="bm-well inline-flex items-center gap-1 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => {
+                setWebglError(false);
+                setViewMode('3d-angled');
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                viewMode === '3d-angled' && !webglError ? 'bm-btn-accent' : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              3D
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setWebglError(false);
+                setViewMode('3d-top');
+              }}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                viewMode === '3d-top' && !webglError ? 'bm-btn-accent' : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              3D Top
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('2d-clear')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                showing2D ? 'bm-btn-accent' : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              <Grid2x2 className="w-3.5 h-3.5" />
+              Clear 2D
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleReset()}
+            className="inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-1.5 text-xs font-bold cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            New Empire
+          </button>
+        </div>
       </div>
 
       {!isTouchPhoneOrTablet && !isOnline && (
-        <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200 flex items-center gap-2">
+        <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-300 flex items-center gap-2">
           <Smartphone className="w-4 h-4 shrink-0" />
           <span>
-            Multi-human local pass-and-play is restricted to Phones & Tablets. On desktop, enjoy 4–5 Player games vs Bots or Live Online Arena!
+            Multi-human local pass-and-play is available on Phones & Tablets. On desktop, play 4–5 Player matches vs Bots or Live Online Arena.
           </span>
         </div>
       )}
 
-      {/* Player Balances */}
+      {/* Player Balances & Owned Count */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-        {state.players.map((pl, idx) => (
-          <div
-            key={pl.id}
-            className={`rounded-xl border px-3 py-2 text-xs ${
-              state.turnIdx === idx && state.winnerId === null
-                ? 'border-amber-400 bg-amber-400/15'
-                : pl.bankrupt
-                  ? 'border-white/10 bg-black/40 opacity-45'
-                  : 'border-white/15 bg-black/25'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 font-bold">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: pl.color }} />
-                {pl.name}
-              </span>
-              {pl.isBot ? <Bot className="w-3.5 h-3.5 text-cyan-300" /> : <Users className="w-3.5 h-3.5 text-emerald-300" />}
+        {state.players.map((pl, idx) => {
+          const ownedCount = Object.values(state.owners).filter((id) => id === pl.id).length;
+          return (
+            <div
+              key={pl.id}
+              className={`rounded-xl border px-3 py-2 text-xs transition ${
+                state.turnIdx === idx && state.winnerId === null
+                  ? 'border-amber-400 bg-amber-400/15 ring-1 ring-amber-400/50'
+                  : pl.bankrupt
+                    ? 'border-white/10 bg-black/30 opacity-45'
+                    : 'bm-card-solid'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="inline-flex items-center gap-1.5 font-bold truncate">
+                  <span
+                    className="h-3 w-3 rounded-full ring-1 ring-white/80 shrink-0"
+                    style={{ backgroundColor: pl.color }}
+                  />
+                  {pl.name}
+                </span>
+                {pl.isBot ? <Bot className="w-3.5 h-3.5 text-cyan-400 shrink-0" /> : <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+              </div>
+              <div className="flex items-baseline justify-between mt-1">
+                <p className="font-mono font-black text-sm tabular-nums">
+                  {pl.bankrupt ? 'BANKRUPT' : `$${pl.cash}`}
+                </p>
+                <span className="text-[11px] opacity-75">
+                  {ownedCount} deeds
+                </span>
+              </div>
+              <p className="text-[10px] opacity-70 truncate mt-0.5">
+                At: {BOARD_TILES[pl.pos]?.name}
+              </p>
             </div>
-            <p className="font-mono font-black text-sm mt-1">
-              {pl.bankrupt ? 'BANKRUPT' : `$${pl.cash}`}
+          );
+        })}
+      </div>
+
+      {/* Main Board Stage */}
+      {showing2D ? (
+        <div className="rounded-3xl border border-emerald-500/35 bg-emerald-950 p-2 sm:p-4 shadow-2xl">
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5 max-w-[680px] mx-auto">
+            {Array.from({ length: 49 }, (_, cellIdx) => {
+              const row = Math.floor(cellIdx / 7);
+              const col = cellIdx % 7;
+
+              // Center 5x5 felt hub rendered once at row 1, col 1
+              if (row >= 1 && row <= 5 && col >= 1 && col <= 5) {
+                if (row === 1 && col === 1) {
+                  return (
+                    <div
+                      key="center-hub"
+                      className="col-span-5 row-span-5 rounded-2xl border-2 border-emerald-400/35 bg-emerald-900/80 p-3 sm:p-5 flex flex-col items-center justify-between text-center text-white shadow-inner"
+                    >
+                      <div className="space-y-1">
+                        <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-emerald-200">
+                          BrightMind Monopoly
+                        </p>
+                        <p className="text-xs sm:text-sm font-bold text-amber-200">
+                          {currentPlayer.name}&apos;s Turn {currentPlayer.isBot ? '(Bot)' : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-3 my-2">
+                        <DiceFace value={state.dice[0]} />
+                        <DiceFace value={state.dice[1]} />
+                      </div>
+
+                      <div className="w-full max-w-xs space-y-2">
+                        <div className="rounded-xl bg-black/30 px-3 py-2 text-[11px] sm:text-xs">
+                          <span className="font-bold">{activeInspectTile.name}</span>
+                          {activeInspectTile.price > 0 && (
+                            <span className="opacity-85"> · ${activeInspectTile.price} · Rent ${activeInspectTile.rent * (1 + (state.houses[activeInspectTile.id] || 0))}</span>
+                          )}
+                          {activeInspectOwner && (
+                            <span className="block font-semibold mt-0.5" style={{ color: activeInspectOwner.color }}>
+                              Owned by {activeInspectOwner.name}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] sm:text-xs opacity-90 line-clamp-2">{state.log}</p>
+                      </div>
+                    </div>
+                  );
+                }
+                return null;
+              }
+
+              const tile = getTileAtGridCell(row, col);
+              if (!tile) return null;
+
+              const ownerId = state.owners[tile.id];
+              const owner = ownerId !== undefined ? state.players.find((p) => p.id === ownerId) : undefined;
+              const houses = state.houses[tile.id] || 0;
+              const playersHere = state.players.filter((p) => !p.bankrupt && p.pos === tile.id);
+              const isSelected = activeInspectTile.id === tile.id;
+
+              return (
+                <button
+                  key={tile.id}
+                  type="button"
+                  onClick={() => setSelectedTileId(tile.id)}
+                  className={`relative min-h-[64px] sm:min-h-[82px] rounded-lg bg-white text-slate-900 overflow-hidden flex flex-col justify-between text-left cursor-pointer transition shadow-sm ${
+                    isSelected ? 'ring-2 ring-amber-400 scale-[1.02] z-10' : 'border border-slate-300'
+                  }`}
+                >
+                  <div
+                    className="h-3 sm:h-3.5 w-full px-1 flex items-center justify-between text-[8px] sm:text-[9px] font-black text-white"
+                    style={{ backgroundColor: tile.colorHex }}
+                  >
+                    <span className="truncate">
+                      {houses > 0 ? `🏠×${houses}` : owner ? PLAYER_SHORT[owner.id] : ''}
+                    </span>
+                  </div>
+
+                  <div className="px-1 py-0.5 flex-1 flex flex-col items-center justify-center text-center">
+                    <span className="text-[9px] sm:text-[11px] font-extrabold leading-tight line-clamp-2">
+                      {tile.name}
+                    </span>
+                    {tile.price > 0 && (
+                      <span className="text-[9px] sm:text-[10px] font-mono font-bold text-teal-700">
+                        ${tile.price}
+                      </span>
+                    )}
+                    {tile.kind === 'tax' && (
+                      <span className="text-[9px] sm:text-[10px] font-mono font-bold text-rose-700">
+                        -${tile.rent}
+                      </span>
+                    )}
+                  </div>
+
+                  {owner && (
+                    <div
+                      className="h-1.5 w-full"
+                      style={{ backgroundColor: owner.color }}
+                    />
+                  )}
+
+                  {playersHere.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-center gap-0.5 pb-1 px-0.5">
+                      {playersHere.map((pl) => (
+                        <span
+                          key={pl.id}
+                          title={pl.name}
+                          className="inline-flex items-center justify-center h-4 px-1 rounded-full text-[8px] font-black text-white shadow ring-1 ring-slate-900/60"
+                          style={{ backgroundColor: pl.color }}
+                        >
+                          {PLAYER_SHORT[pl.id]}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-xl">
+          <div ref={mountRef} className="w-full h-[430px] sm:h-[520px]" />
+        </div>
+      )}
+
+      {/* Turn Controls & Active Tile Summary */}
+      <div className="bm-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+            <DiceFace value={state.dice[0]} />
+            <DiceFace value={state.dice[1]} />
+          </div>
+          <div className="space-y-1">
+            <p className="text-xs sm:text-sm font-bold">{state.log}</p>
+            <p className="text-xs opacity-75">
+              Roll: {state.dice[0]} + {state.dice[1]} = {state.dice[0] + state.dice[1]} · Current space: {BOARD_TILES[currentPlayer.pos]?.name}
             </p>
           </div>
-        ))}
-      </div>
-
-      {/* 3D Viewport */}
-      <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-xl">
-        {webglError ? (
-          <div className="h-[360px] flex items-center justify-center p-6 text-white text-sm">
-            WebGL 3D paused — refresh tab to view Monopoly 3D.
-          </div>
-        ) : (
-          <div ref={mountRef} className="w-full h-[350px] sm:h-[420px]" />
-        )}
-      </div>
-
-      {/* Turn Controls */}
-      <div className="bm-card rounded-2xl border border-white/15 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
-          <p className="text-xs font-bold text-white">{state.log}</p>
-          <p className="text-[11px] opacity-70">
-            Last Roll: {state.dice[0]} + {state.dice[1]} = {state.dice[0] + state.dice[1]}
-          </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -669,14 +1117,14 @@ export function Monopoly3DGame({
               <button
                 type="button"
                 onClick={() => handleBuyDecision(true)}
-                className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-slate-950 cursor-pointer"
+                className="rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-black text-slate-950 cursor-pointer hover:brightness-105"
               >
                 Buy {BOARD_TILES[state.awaitingBuy].name} (${BOARD_TILES[state.awaitingBuy].price})
               </button>
               <button
                 type="button"
                 onClick={() => handleBuyDecision(false)}
-                className="rounded-xl bm-control px-4 py-2 text-xs font-bold cursor-pointer"
+                className="rounded-xl bm-control px-4 py-2.5 text-xs font-bold cursor-pointer"
               >
                 Skip
               </button>
@@ -690,16 +1138,16 @@ export function Monopoly3DGame({
                 className="bm-btn-accent inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-black disabled:opacity-45 cursor-pointer"
               >
                 <Dices className="w-4 h-4" />
-                Roll 3D Dice
+                Roll Dice
               </button>
               {canBuildHouse && (
                 <button
                   type="button"
                   onClick={handleBuildHouse}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 px-3 py-2 text-xs font-bold text-emerald-300 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 px-3 py-2 text-xs font-bold text-emerald-400 cursor-pointer"
                 >
                   <Home className="w-3.5 h-3.5" />
-                  Build 3D House
+                  Build House
                 </button>
               )}
             </>
