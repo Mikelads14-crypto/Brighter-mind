@@ -1,4 +1,4 @@
-import { COMMON_ENGLISH_WORDS, WORLD_TOPICS_SWIPE_BANKS } from './englishWords';
+import { COMMON_ENGLISH_WORDS, WORLD_TOPICS_SWIPE_BANKS } from './englishWords.ts';
 
 export const MATH_BANK_SIZE = 6000;
 export const SCIENCE_BANK_SIZE = 6200;
