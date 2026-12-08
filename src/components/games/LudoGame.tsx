@@ -354,7 +354,7 @@ export function LudoGame({
                 setRewarded(false);
                 setLocalState(createInitialLudoState());
               }}
-              className="rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-bold text-white outline-none"
+              className="min-h-[42px] rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-bold text-white outline-none"
             >
               <option value="1h3b" className="bg-slate-900">1 Human + 3 Bots</option>
               <option value="2h2b" className="bg-slate-900">2 Humans + 2 Bots</option>
@@ -367,7 +367,7 @@ export function LudoGame({
         <button
           type="button"
           onClick={handleReset}
-          className="inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-1.5 text-xs font-bold cursor-pointer"
+          className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bm-control px-3.5 py-2 text-xs font-bold cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           New Board
@@ -377,7 +377,10 @@ export function LudoGame({
       <div className="grid gap-4 lg:grid-cols-[1fr_260px] items-start">
         {/* 15x15 Ludo Board */}
         <div className="bm-card rounded-2xl border border-white/15 p-2 sm:p-4">
-          <div className="mx-auto grid grid-cols-15 aspect-square max-w-[460px] rounded-xl overflow-hidden border-2 border-white/30 bg-slate-950">
+          <div
+            className="mx-auto grid w-full aspect-square max-w-[460px] rounded-xl overflow-hidden border-2 border-white/30 bg-slate-950"
+            style={{ gridTemplateColumns: 'repeat(15, minmax(0, 1fr))' }}
+          >
             {Array.from({ length: 15 * 15 }, (_, flat) => {
               const r = Math.floor(flat / 15);
               const c = flat % 15;
@@ -407,10 +410,10 @@ export function LudoGame({
                   className={`relative border border-black/15 flex items-center justify-center ${cellBg}`}
                 >
                   {isSafeStar && occupants.length === 0 && (
-                    <span className="text-[10px] font-black text-slate-500">★</span>
+                    <span className="text-[9px] sm:text-[10px] font-black text-slate-500">★</span>
                   )}
                   {r === 7 && c === 7 && occupants.length === 0 && (
-                    <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                    <Trophy className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
                   )}
                   {occupants.length > 0 && (
                     <div className="flex flex-wrap items-center justify-center gap-0.5 z-10">
@@ -425,11 +428,11 @@ export function LudoGame({
                             type="button"
                             disabled={!canClick}
                             onClick={() => handleMoveToken(tok.color, tok.idx)}
-                            className={`h-4 w-4 sm:h-5 sm:w-5 rounded-full border-2 border-white shadow-md transition ${
+                            className={`h-3.5 w-3.5 sm:h-5 sm:w-5 rounded-full border-2 border-white shadow-md transition ${
                               LUDO_META[tok.color].bg
                             } ${
                               canClick
-                                ? 'ring-2 ring-white scale-115 animate-pulse cursor-pointer'
+                                ? 'ring-2 ring-white scale-115 shadow-[0_0_8px_rgba(255,255,255,0.9)] cursor-pointer'
                                 : 'cursor-default'
                             }`}
                             title={`${LUDO_META[tok.color].name} token ${tok.idx + 1}`}

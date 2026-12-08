@@ -7,6 +7,7 @@ import {
   Swords,
   User,
 } from 'lucide-react';
+import { NotificationCenter } from './NotificationCenter';
 import { PlayerAvatar } from './PlayerAvatar';
 import { useApp } from '../context/AppContext';
 import type { NavTab } from '../types/app';
@@ -28,7 +29,7 @@ export function TopHeader() {
 
   return (
     <header className="bm-header sticky top-0 z-30 border-b backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-3 sm:gap-6">
         {/* Zone 1: Single text element wordmark */}
         <button
           type="button"
@@ -64,13 +65,14 @@ export function TopHeader() {
           })}
         </nav>
 
-        {/* Zone 3: 1 primary action */}
-        <div className="shrink-0">
+        {/* Zone 3: Notifications + Primary Account Action */}
+        <div className="flex items-center gap-2 shrink-0">
+          <NotificationCenter />
           {user.authProvider === 'guest' ? (
             <button
               type="button"
               onClick={() => setActiveTab(activeTab === 'login' ? 'signup' : 'login')}
-              className="bm-btn-accent px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+              className="bm-btn-accent px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
             >
               {activeTab === 'login' ? t('signUp') : t('logIn')}
             </button>
@@ -78,7 +80,7 @@ export function TopHeader() {
             <button
               type="button"
               onClick={() => setActiveTab('profile')}
-              className="bm-btn-accent px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer min-h-[40px] max-w-[175px] inline-flex items-center gap-2"
+              className="bm-btn-accent px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer min-h-[40px] max-w-[140px] sm:max-w-[175px] inline-flex items-center gap-2"
             >
               <PlayerAvatar
                 profilePicture={user.profilePicture}

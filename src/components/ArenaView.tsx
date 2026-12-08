@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bot,
@@ -13,6 +13,8 @@ import {
   Sparkles,
   Swords,
   Users,
+  Wifi,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { PlayerAvatar } from './PlayerAvatar';
@@ -23,15 +25,40 @@ import { Monopoly3DGame, type MonopolySyncedState } from './games/Monopoly3DGame
 import { Scrabble3DGame, type ScrabbleSyncedState } from './games/Scrabble3DGame';
 import { useApp } from '../context/AppContext';
 import { playSound } from '../data/gamesContent';
-import type { ArenaMode } from '../types/app';
+import { generateWordSwipeLevel } from '../data/levelGenerator';
+import {
+  MATH_BANK_SIZE,
+  SCIENCE_BANK_SIZE,
+  UNSCRAMBLE_BANK_SIZE,
+  getMathQuestionAt,
+  getScienceQuestionAt,
+  getUnscrambleWordAt,
+} from '../data/questionBanks';
+import {
+  auth,
+  createFirestoreArenaRoom,
+  joinFirestoreArenaRoom,
+  leaveFirestoreArenaRoom,
+  sendLobbyMessage,
+  sendRoomMessage,
+  subscribeToFirestoreArenaRoom,
+  subscribeToLobbyMessages,
+  subscribeToRoomMessages,
+  subscribeToWaitingArenaRooms,
+  updateFirestoreArenaRoom,
+  upsertArenaPresence,
+} from '../firebase';
+import type { ArenaMode, FirestoreArenaPlayer, FirestoreArenaRoom } from '../types/app';
 
 interface OnlinePlayer {
+  uid?: string;
   clientId: string;
   displayName: string;
   profilePicture?: string;
   theme: string;
   xp: number;
   inRoom: boolean;
+  source: 'ws' | 'cloud';
 }
 
 interface OpenRoomSummary {
@@ -39,7 +66,8 @@ interface OpenRoomSummary {
   mode: ArenaMode;
   hostName: string;
   playerCount: number;
-  maxPlayers?: number;
+  maxPlayers: number;
+  source: 'ws' | 'cloud';
 }
 
 interface ChatMessage {
@@ -52,36 +80,47 @@ interface ChatMessage {
 
 interface RoomPlayerState {
   clientId: string;
+  uid?: string;
   displayName: string;
   score: number;
   foundWordsCount: number;
   foundWords: string[];
+  answeredRound?: number;
+}
+
+interface RoundView {
+  kind: ArenaMode;
+  scrambled?: string;
+  answer?: string;
+  hint?: string;
+  length?: number;
+  prompt?: string;
+  numAnswer?: number;
+  options?: Array<string | number>;
+  question?: string;
+  answerIndex?: number;
+  category?: string;
 }
 
 interface ActiveRoomState {
   code: string;
   mode: ArenaMode;
   status: 'WAITING' | 'PLAYING' | 'FINISHED';
+  transport: 'ws' | 'cloud';
   hostClientId?: string;
   minPlayers?: number;
   maxPlayers?: number;
   players: RoomPlayerState[];
   roundIndex: number;
   totalRounds: number;
-  currentRound: {
-    kind: ArenaMode;
-    scrambled?: string;
-    hint?: string;
-    length?: number;
-    prompt?: string;
-    options?: Array<string | number>;
-    question?: string;
-    category?: string;
-  } | null;
+  currentRound: RoundView | null;
+  rounds?: RoundView[];
   roundWinnerId: string | null;
   swipeGrid: string[];
+  swipeValidWords?: string[];
   swipeEndsAt: number;
   boardState?: unknown;
+  chat?: ChatMessage[];
   winnerId: string | null;
 }
 
@@ -104,28 +143,181 @@ const MODE_NAMES: Record<ArenaMode, string> = {
 
 const LUDO_SEAT_COLORS: LudoColor[] = ['red', 'green', 'yellow', 'blue'];
 const EMOJI_PATTERN = /\p{Extended_Pictographic}|\uFE0F|\u200D/u;
+const EXPLICIT_WORDS_PATTERN =
+  /\b(fuck|fucking|fucker|shit|shitty|bitch|asshole|bastard|dickhead|pussy|cunt|slut|whore|nigger|nigga|faggot|motherfucker|cock|porn|sexting|rape|kill\s*yourself|kys)\b/i;
+
+function shuffleLetters(word: string): string {
+  const letters = word.split('');
+  for (let i = letters.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [letters[i], letters[j]] = [letters[j], letters[i]];
+  }
+  const joined = letters.join('');
+  return joined === word && word.length > 1 ? letters.slice(1).concat(letters[0]).join('') : joined;
+}
+
+function buildCloudStartPayload(mode: ArenaMode): {
+  rounds: Array<Record<string, unknown>>;
+  boardState?: Record<string, unknown>;
+} {
+  if (mode === 'word-scramble') {
+    const picked: Array<Record<string, unknown>> = [];
+    const seen = new Set<string>();
+    while (picked.length < 5) {
+      const idx = Math.floor(Math.random() * UNSCRAMBLE_BANK_SIZE);
+      const item = getUnscrambleWordAt(idx);
+      if (!seen.has(item.word)) {
+        seen.add(item.word);
+        picked.push({
+          kind: 'word-scramble',
+          scrambled: shuffleLetters(item.word),
+          answer: item.word,
+          hint: item.hint,
+          length: item.word.length,
+        });
+      }
+    }
+    return { rounds: picked };
+  }
+  if (mode === 'math-sprint') {
+    const picked: Array<Record<string, unknown>> = [];
+    const used = new Set<number>();
+    while (picked.length < 5) {
+      const idx = Math.floor(Math.random() * MATH_BANK_SIZE);
+      if (!used.has(idx)) {
+        used.add(idx);
+        const q = getMathQuestionAt(idx, Math.random);
+        picked.push({
+          kind: 'math-sprint',
+          prompt: q.prompt,
+          numAnswer: q.answer,
+          options: q.options,
+        });
+      }
+    }
+    return { rounds: picked };
+  }
+  if (mode === 'trivia-duel') {
+    const picked: Array<Record<string, unknown>> = [];
+    const used = new Set<number>();
+    while (picked.length < 5) {
+      const idx = Math.floor(Math.random() * SCIENCE_BANK_SIZE);
+      if (!used.has(idx)) {
+        used.add(idx);
+        const q = getScienceQuestionAt(idx, Math.random);
+        picked.push({
+          kind: 'trivia-duel',
+          question: q.prompt,
+          options: q.options,
+          answerIndex: q.answerIndex,
+          category: 'science',
+        });
+      }
+    }
+    return { rounds: picked };
+  }
+  if (mode === 'word-swipe') {
+    const levelSeed = 1 + Math.floor(Math.random() * 45);
+    const swipe = generateWordSwipeLevel(levelSeed);
+    return {
+      rounds: [],
+      boardState: {
+        swipeGrid: swipe.grid,
+        swipeValidWords: swipe.targetWords,
+        swipeEndsAt: Date.now() + 45000,
+      },
+    };
+  }
+  return { rounds: [] };
+}
+
+function mapCloudRoomToActive(cr: FirestoreArenaRoom): ActiveRoomState {
+  const statusMap: Record<FirestoreArenaRoom['status'], ActiveRoomState['status']> = {
+    waiting: 'WAITING',
+    playing: 'PLAYING',
+    finished: 'FINISHED',
+  };
+  const rounds = Array.isArray(cr.rounds) ? (cr.rounds as unknown as RoundView[]) : [];
+  const bs = (cr.boardState || {}) as Record<string, unknown>;
+  const swipeGrid = Array.isArray(bs.swipeGrid) ? (bs.swipeGrid as string[]) : [];
+  const swipeValidWords = Array.isArray(bs.swipeValidWords) ? (bs.swipeValidWords as string[]) : [];
+  const swipeEndsAt = typeof bs.swipeEndsAt === 'number' ? bs.swipeEndsAt : 0;
+
+  return {
+    code: cr.roomCode,
+    mode: cr.mode,
+    status: statusMap[cr.status],
+    transport: 'cloud',
+    hostClientId: cr.hostUid,
+    minPlayers: 2,
+    maxPlayers: cr.maxPlayers,
+    players: cr.players.map((p) => {
+      const extra = p as FirestoreArenaPlayer & { foundWords?: string[]; answeredRound?: number };
+      const found = Array.isArray(extra.foundWords) ? extra.foundWords : [];
+      return {
+        clientId: p.uid,
+        uid: p.uid,
+        displayName: p.name,
+        score: p.score,
+        foundWordsCount: found.length,
+        foundWords: found,
+        answeredRound: typeof extra.answeredRound === 'number' ? extra.answeredRound : -1,
+      };
+    }),
+    roundIndex: cr.roundIdx,
+    totalRounds: rounds.length,
+    currentRound: rounds[cr.roundIdx] || null,
+    rounds,
+    roundWinnerId: null,
+    swipeGrid,
+    swipeValidWords,
+    swipeEndsAt,
+    boardState: cr.mode === 'word-swipe' ? undefined : cr.boardState,
+    winnerId: cr.winnerUid ?? null,
+  };
+}
 
 export function ArenaView() {
-  const { user, isOnline, recordGameCompletion, freezeForModeration, t } = useApp();
+  const {
+    user,
+    isOnline,
+    onlinePlayers: fbOnlinePlayers,
+    sendArenaInvite,
+    recordGameCompletion,
+    freezeForModeration,
+    t,
+  } = useApp();
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rewardedRoomRef = useRef<string | null>(null);
 
-  const [connected, setConnected] = useState(false);
-  const [myClientId, setMyClientId] = useState<string | null>(null);
-  const [players, setPlayers] = useState<OnlinePlayer[]>([]);
-  const [openRooms, setOpenRooms] = useState<OpenRoomSummary[]>([]);
-  const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [myWsClientId, setMyWsClientId] = useState<string | null>(null);
+  const [wsPlayers, setWsPlayers] = useState<OnlinePlayer[]>([]);
+  const [wsOpenRooms, setWsOpenRooms] = useState<OpenRoomSummary[]>([]);
+  const [fbOpenRooms, setFbOpenRooms] = useState<FirestoreArenaRoom[]>([]);
+  const [wsChat, setWsChat] = useState<ChatMessage[]>([]);
+  const [fbLobbyChat, setFbLobbyChat] = useState<ChatMessage[]>([]);
+  const [wsRoomChat, setWsRoomChat] = useState<ChatMessage[]>([]);
+  const [fbRoomChat, setFbRoomChat] = useState<ChatMessage[]>([]);
+
   const [chatDraft, setChatDraft] = useState('');
+  const [roomChatDraft, setRoomChatDraft] = useState('');
   const [chatNotice, setChatNotice] = useState<string | null>(null);
+  const [roomChatNotice, setRoomChatNotice] = useState<string | null>(null);
   const [frozenBanner, setFrozenBanner] = useState<string | null>(null);
+
   const [selectedMode, setSelectedMode] = useState<ArenaMode>('word-scramble');
   const [matchmakingMode, setMatchmakingMode] = useState<ArenaMode | null>(null);
   const [joinCode, setJoinCode] = useState('');
-  const [room, setRoom] = useState<ActiveRoomState | null>(null);
+  const [wsRoom, setWsRoom] = useState<ActiveRoomState | null>(null);
+  const [cloudRoomCode, setCloudRoomCode] = useState<string | null>(null);
+  const [cloudRoomData, setCloudRoomData] = useState<FirestoreArenaRoom | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
   const [invite, setInvite] = useState<IncomingInvite | null>(null);
+  const [inviteStatus, setInviteStatus] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [busyAction, setBusyAction] = useState(false);
 
   // Active match input states
   const [scrambleInput, setScrambleInput] = useState('');
@@ -133,84 +325,141 @@ export function ArenaView() {
   const [swipeSecondsLeft, setSwipeSecondsLeft] = useState(45);
   const [practiceBotActive, setPracticeBotActive] = useState(false);
 
+  const hasCloudAuth = Boolean(isOnline && auth.currentUser && user.authProvider !== 'guest');
+  const effectiveConnected = wsConnected || hasCloudAuth;
+
+  const activeRoom = useMemo<ActiveRoomState | null>(() => {
+    if (wsRoom) return wsRoom;
+    if (cloudRoomData) return mapCloudRoomToActive(cloudRoomData);
+    return null;
+  }, [cloudRoomData, wsRoom]);
+
+  const myRoomClientId = useMemo(() => {
+    if (activeRoom?.transport === 'cloud') return auth.currentUser?.uid || user.uid;
+    return myWsClientId;
+  }, [activeRoom?.transport, myWsClientId, user.uid]);
+
+  // WebSocket transport connection (Express preview/server)
   useEffect(() => {
     if (!isOnline) {
-      setConnected(false);
+      setWsConnected(false);
       return;
     }
     let closedByUnmount = false;
+    let failedAttempts = 0;
 
     const connect = () => {
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const socket = new WebSocket(`${proto}//${window.location.host}/ws`);
-      wsRef.current = socket;
+      try {
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const socket = new WebSocket(`${proto}//${window.location.host}/ws`);
+        wsRef.current = socket;
 
-      socket.onopen = () => {
-        setConnected(true);
-        socket.send(
-          JSON.stringify({
-            event: 'auth:identify',
-            payload: {
-              uid: user.uid,
-              email: user.email,
-              displayName: user.displayName,
-              profilePicture: user.profilePicture,
-              theme: user.activeTheme,
-              xp: user.xp,
-            },
-          }),
-        );
-      };
+        socket.onopen = () => {
+          failedAttempts = 0;
+          setWsConnected(true);
+          socket.send(
+            JSON.stringify({
+              event: 'auth:identify',
+              payload: {
+                uid: user.uid,
+                email: user.email,
+                displayName: user.displayName,
+                profilePicture: user.profilePicture,
+                theme: user.activeTheme,
+                xp: user.xp,
+              },
+            }),
+          );
+        };
 
-      socket.onmessage = (ev) => {
-        try {
-          const msg = JSON.parse(ev.data) as { event: string; payload: Record<string, unknown> };
-          if (msg.event === 'auth:ack') {
-            setMyClientId(String(msg.payload.clientId || ''));
-          } else if (msg.event === 'lobby:state') {
-            setPlayers((msg.payload.players as OnlinePlayer[]) || []);
-            setOpenRooms((msg.payload.openRooms as OpenRoomSummary[]) || []);
-            if (Array.isArray(msg.payload.chat)) {
-              setChat(msg.payload.chat as ChatMessage[]);
-            }
-          } else if (msg.event === 'chat:message') {
-            setChat((prev) => [...prev.slice(-39), msg.payload as unknown as ChatMessage]);
-          } else if (msg.event === 'chat:warning') {
-            playSound('error');
-            setChatNotice(String(msg.payload.message || 'Emojis are not permitted in chat.'));
-          } else if (msg.event === 'moderation:frozen') {
-            const reason = String(msg.payload.reason || 'Automatic moderation freeze.');
-            setFrozenBanner(reason);
-            setRoom(null);
-            setMatchmakingMode(null);
-            freezeForModeration(reason);
-          } else if (msg.event === 'matchmaking:waiting') {
-            setMatchmakingMode((msg.payload.mode as ArenaMode) || null);
-          } else if (msg.event === 'room:state') {
-            setRoom(msg.payload as unknown as ActiveRoomState);
-            setMatchmakingMode(null);
-            setRoomError(null);
-            setScrambleInput('');
-          } else if (msg.event === 'room:error') {
-            setRoomError(String(msg.payload.message || 'Room error'));
-          } else if (msg.event === 'room:feedback') {
-            if (msg.payload.correct === false) {
+        socket.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data) as { event: string; payload: Record<string, unknown> };
+            if (msg.event === 'auth:ack') {
+              setMyWsClientId(String(msg.payload.clientId || ''));
+            } else if (msg.event === 'lobby:state') {
+              const incomingPlayers = ((msg.payload.players as Array<Record<string, unknown>>) || []).map(
+                (p) => ({
+                  uid: typeof p.uid === 'string' ? p.uid : undefined,
+                  clientId: String(p.clientId || ''),
+                  displayName: String(p.displayName || 'Player'),
+                  profilePicture:
+                    typeof p.profilePicture === 'string' ? p.profilePicture : undefined,
+                  theme: String(p.theme || 'purple-gold'),
+                  xp: Number(p.xp) || 0,
+                  inRoom: Boolean(p.inRoom),
+                  source: 'ws' as const,
+                }),
+              );
+              setWsPlayers(incomingPlayers);
+              const incomingRooms = (
+                (msg.payload.openRooms as Array<Record<string, unknown>>) || []
+              ).map((r) => ({
+                code: String(r.code || ''),
+                mode: (r.mode as ArenaMode) || 'word-scramble',
+                hostName: String(r.hostName || 'Player'),
+                playerCount: Number(r.playerCount) || 1,
+                maxPlayers: Number(r.maxPlayers) || 2,
+                source: 'ws' as const,
+              }));
+              setWsOpenRooms(incomingRooms);
+              if (Array.isArray(msg.payload.chat)) {
+                setWsChat(msg.payload.chat as ChatMessage[]);
+              }
+            } else if (msg.event === 'chat:message') {
+              setWsChat((prev) => [...prev.slice(-39), msg.payload as unknown as ChatMessage]);
+            } else if (msg.event === 'room:chat_message') {
+              setWsRoomChat((prev) => [...prev.slice(-49), msg.payload as unknown as ChatMessage]);
+            } else if (msg.event === 'chat:warning') {
               playSound('error');
+              const warning = String(msg.payload.message || 'Emojis are not permitted in chat.');
+              setChatNotice(warning);
+              setRoomChatNotice(warning);
+            } else if (msg.event === 'moderation:frozen') {
+              const reason = String(msg.payload.reason || 'Automatic moderation freeze.');
+              setFrozenBanner(reason);
+              setWsRoom(null);
+              setCloudRoomCode(null);
+              setCloudRoomData(null);
+              setMatchmakingMode(null);
+              freezeForModeration(reason);
+            } else if (msg.event === 'matchmaking:waiting') {
+              setMatchmakingMode((msg.payload.mode as ArenaMode) || null);
+            } else if (msg.event === 'room:state') {
+              const roomState = msg.payload as unknown as ActiveRoomState;
+              roomState.transport = 'ws';
+              setWsRoom(roomState);
+              if (Array.isArray(roomState.chat)) {
+                setWsRoomChat(roomState.chat);
+              }
+              setMatchmakingMode(null);
+              setRoomError(null);
+              setScrambleInput('');
+            } else if (msg.event === 'room:error') {
+              setRoomError(String(msg.payload.message || 'Room error'));
+            } else if (msg.event === 'room:feedback') {
+              if (msg.payload.correct === false) {
+                playSound('error');
+              }
+            } else if (msg.event === 'invite:received') {
+              setInvite(msg.payload as unknown as IncomingInvite);
             }
-          } else if (msg.event === 'invite:received') {
-            setInvite(msg.payload as unknown as IncomingInvite);
+          } catch {
+            // Ignore malformed WS message
           }
-        } catch {
-          // Ignore malformed WS message
-        }
-      };
+        };
 
-      socket.onclose = () => {
-        setConnected(false);
-        if (!closedByUnmount) {
-          reconnectTimerRef.current = setTimeout(connect, 2000);
-        }
-      };
+        socket.onclose = () => {
+          setWsConnected(false);
+          if (!closedByUnmount) {
+            failedAttempts += 1;
+            const delay = Math.min(15000, 2000 * Math.pow(1.4, Math.min(5, failedAttempts)));
+            reconnectTimerRef.current = setTimeout(connect, delay);
+          }
+        };
+      } catch {
+        setWsConnected(false);
+      }
     };
 
     connect();
@@ -223,7 +472,73 @@ export function ArenaView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline]);
 
-  // Re-identify when user name/avatar/theme/xp changes
+  // Firestore real-time lobby rooms & lobby chat (works on Netlify and cross-device)
+  useEffect(() => {
+    if (!hasCloudAuth) {
+      setFbOpenRooms([]);
+      setFbLobbyChat([]);
+      return;
+    }
+    const unsubRooms = subscribeToWaitingArenaRooms(setFbOpenRooms);
+    const unsubLobbyChat = subscribeToLobbyMessages((msgs) => {
+      setFbLobbyChat(
+        msgs.map((m) => ({
+          id: m.id,
+          senderId: m.senderUid,
+          senderName: m.senderName,
+          text: m.text,
+          timestamp: m.timestamp,
+        })),
+      );
+    });
+    return () => {
+      unsubRooms();
+      unsubLobbyChat();
+    };
+  }, [hasCloudAuth]);
+
+  // Subscribe to active Cloud Room & Cloud Room Chat
+  useEffect(() => {
+    if (!cloudRoomCode || !hasCloudAuth) {
+      setCloudRoomData(null);
+      setFbRoomChat([]);
+      return;
+    }
+    const unsubRoom = subscribeToFirestoreArenaRoom(cloudRoomCode, (roomSnap) => {
+      if (!roomSnap) {
+        setCloudRoomCode(null);
+        setCloudRoomData(null);
+        setRoomError('This room was closed by the host.');
+        return;
+      }
+      setCloudRoomData(roomSnap);
+      setScrambleInput('');
+    });
+    const unsubMsgs = subscribeToRoomMessages(cloudRoomCode, (msgs) => {
+      setFbRoomChat(
+        msgs.map((m) => ({
+          id: m.id,
+          senderId: m.senderUid,
+          senderName: m.senderName,
+          text: m.text,
+          timestamp: m.timestamp,
+        })),
+      );
+    });
+    return () => {
+      unsubRoom();
+      unsubMsgs();
+    };
+  }, [cloudRoomCode, hasCloudAuth]);
+
+  // Sync user's room presence to Firestore arenaPresence
+  useEffect(() => {
+    if (!hasCloudAuth || user.accountStopped) return;
+    const activeCode = activeRoom?.code || null;
+    void upsertArenaPresence(user, Boolean(activeCode), activeCode);
+  }, [activeRoom?.code, hasCloudAuth, user]);
+
+  // Re-identify WS when user profile updates
   useEffect(() => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(
@@ -242,43 +557,423 @@ export function ArenaView() {
     }
   }, [user.activeTheme, user.displayName, user.email, user.profilePicture, user.uid, user.xp]);
 
-  // Countdown for Word Swipe multiplayer
+  // Merged Players Online (WS + Firestore)
+  const mergedPlayers = useMemo<OnlinePlayer[]>(() => {
+    const byKey = new Map<string, OnlinePlayer>();
+    for (const fp of fbOnlinePlayers) {
+      byKey.set(fp.uid, {
+        uid: fp.uid,
+        clientId: fp.uid,
+        displayName: fp.displayName,
+        profilePicture: fp.profilePicture,
+        theme: fp.theme,
+        xp: fp.xp,
+        inRoom: fp.inRoom,
+        source: 'cloud',
+      });
+    }
+    for (const wp of wsPlayers) {
+      const key = wp.uid && !wp.uid.startsWith('guest-') ? wp.uid : wp.clientId;
+      byKey.set(key, wp);
+    }
+    return Array.from(byKey.values());
+  }, [fbOnlinePlayers, wsPlayers]);
+
+  // Merged Open Rooms (WS + Firestore)
+  const mergedOpenRooms = useMemo<OpenRoomSummary[]>(() => {
+    const byCode = new Map<string, OpenRoomSummary>();
+    for (const fr of fbOpenRooms) {
+      byCode.set(fr.roomCode, {
+        code: fr.roomCode,
+        mode: fr.mode,
+        hostName: fr.players[0]?.name || 'Player',
+        playerCount: fr.players.length,
+        maxPlayers: fr.maxPlayers,
+        source: 'cloud',
+      });
+    }
+    for (const wr of wsOpenRooms) {
+      byCode.set(wr.code, wr);
+    }
+    return Array.from(byCode.values());
+  }, [fbOpenRooms, wsOpenRooms]);
+
+  // Merged Lobby Chat (WS + Firestore deduplicated)
+  const mergedLobbyChat = useMemo<ChatMessage[]>(() => {
+    const combined = [...fbLobbyChat, ...wsChat].sort((a, b) => a.timestamp - b.timestamp);
+    const deduped: ChatMessage[] = [];
+    for (const item of combined) {
+      const dup = deduped.some(
+        (existing) =>
+          existing.id === item.id ||
+          (existing.senderName === item.senderName &&
+            existing.text === item.text &&
+            Math.abs(existing.timestamp - item.timestamp) < 5000),
+      );
+      if (!dup) deduped.push(item);
+    }
+    return deduped.slice(-40);
+  }, [fbLobbyChat, wsChat]);
+
+  const activeRoomMessages = useMemo<ChatMessage[]>(() => {
+    if (!activeRoom) return [];
+    return activeRoom.transport === 'cloud' ? fbRoomChat : wsRoomChat;
+  }, [activeRoom, fbRoomChat, wsRoomChat]);
+
+  const emitWs = useCallback((event: string, payload: Record<string, unknown> = {}) => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ event, payload }));
+      return true;
+    }
+    return false;
+  }, []);
+
+  const handleJoinRoom = useCallback(
+    async (rawCode: string, preferredSource?: 'ws' | 'cloud') => {
+      const cleanCode = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (cleanCode.length < 4) {
+        setRoomError('Enter a valid 4+ character room code.');
+        return;
+      }
+      setRoomError(null);
+      const isCloudOnly = preferredSource === 'cloud' || !wsConnected;
+      if (!isCloudOnly && wsConnected) {
+        emitWs('room:join', { roomCode: cleanCode });
+        return;
+      }
+      if (hasCloudAuth) {
+        setBusyAction(true);
+        try {
+          const joined = await joinFirestoreArenaRoom(cleanCode, user);
+          setCloudRoomCode(joined.roomCode);
+          setCloudRoomData(joined);
+          setJoinCode('');
+        } catch (err) {
+          setRoomError(err instanceof Error ? err.message : 'Unable to join room.');
+        } finally {
+          setBusyAction(false);
+        }
+      } else {
+        setRoomError('Sign in with Google or an online account to join cloud rooms.');
+      }
+    },
+    [emitWs, hasCloudAuth, user, wsConnected],
+  );
+
+  // Pick up room code invited via NotificationCenter
   useEffect(() => {
-    if (!room || room.mode !== 'word-swipe' || room.status !== 'PLAYING') return;
-    const t = setInterval(() => {
-      const rem = Math.max(0, Math.ceil((room.swipeEndsAt - Date.now()) / 1000));
+    if (!effectiveConnected || activeRoom) return;
+    try {
+      const pending = sessionStorage.getItem('brightmind_pending_room');
+      if (pending) {
+        sessionStorage.removeItem('brightmind_pending_room');
+        void handleJoinRoom(pending);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [activeRoom, effectiveConnected, handleJoinRoom]);
+
+  // Countdown for Word Swipe multiplayer (and cloud auto-finish on timer expiry)
+  useEffect(() => {
+    if (!activeRoom || activeRoom.mode !== 'word-swipe' || activeRoom.status !== 'PLAYING') return;
+    const timer = setInterval(() => {
+      const rem = Math.max(0, Math.ceil((activeRoom.swipeEndsAt - Date.now()) / 1000));
       setSwipeSecondsLeft(rem);
+      if (
+        rem <= 0 &&
+        activeRoom.transport === 'cloud' &&
+        cloudRoomData &&
+        cloudRoomData.hostUid === user.uid
+      ) {
+        const sorted = [...cloudRoomData.players].sort((a, b) => b.score - a.score);
+        const tie = sorted.length >= 2 && sorted[0].score === sorted[1].score;
+        void updateFirestoreArenaRoom(cloudRoomData.roomCode, {
+          status: 'finished',
+          winnerUid: tie ? 'TIE' : sorted[0]?.uid || user.uid,
+          winnerName: tie ? 'Tie' : sorted[0]?.name || user.displayName,
+        });
+      }
     }, 300);
-    return () => clearInterval(t);
-  }, [room]);
+    return () => clearInterval(timer);
+  }, [activeRoom, cloudRoomData, user.displayName, user.uid]);
 
   // Award coins & gems when multiplayer match finishes
   useEffect(() => {
-    if (!room || room.status !== 'FINISHED' || !myClientId) return;
-    const matchKey = `${room.code}-${room.winnerId}`;
+    if (!activeRoom || activeRoom.status !== 'FINISHED' || !myRoomClientId) return;
+    const matchKey = `${activeRoom.code}-${activeRoom.winnerId}`;
     if (rewardedRoomRef.current === matchKey) return;
     rewardedRoomRef.current = matchKey;
 
-    const me = room.players.find((p) => p.clientId === myClientId);
-    const won = room.winnerId === myClientId;
+    const me = activeRoom.players.find((p) => p.clientId === myRoomClientId);
+    const won = activeRoom.winnerId === myRoomClientId;
     playSound(won ? 'win' : 'success');
     recordGameCompletion({
-      gameType: `arena-${room.mode}`,
+      gameType: `arena-${activeRoom.mode}`,
       score: me?.score ?? 0,
       won,
       coinsEarned: won ? 80 : 35,
       gemsEarned: won ? 6 : 2,
       xpEarned: won ? 160 : 70,
     });
-  }, [myClientId, recordGameCompletion, room]);
+  }, [activeRoom, myRoomClientId, recordGameCompletion]);
 
-  const emit = (event: string, payload: Record<string, unknown> = {}) => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ event, payload }));
+  const handleCreateRoom = async () => {
+    setRoomError(null);
+    if (wsConnected) {
+      emitWs('room:create', { mode: selectedMode });
+      return;
+    }
+    if (!hasCloudAuth) {
+      setRoomError('Sign in with Google or an online account to create a room.');
+      return;
+    }
+    setBusyAction(true);
+    try {
+      const maxP =
+        selectedMode === 'ludo' || selectedMode === 'scrabble' || selectedMode === 'monopoly'
+          ? 4
+          : 2;
+      const created = await createFirestoreArenaRoom(user, selectedMode, maxP);
+      setCloudRoomCode(created.roomCode);
+      setCloudRoomData(created);
+    } catch (err) {
+      setRoomError(err instanceof Error ? err.message : 'Unable to create room.');
+    } finally {
+      setBusyAction(false);
     }
   };
 
-  const sendChat = (e: React.FormEvent) => {
+  const handleAutoMatch = async () => {
+    setRoomError(null);
+    if (wsConnected) {
+      emitWs('matchmaking:join', { mode: selectedMode });
+      return;
+    }
+    if (!hasCloudAuth) {
+      setRoomError('Sign in to use Quick Auto-Match.');
+      return;
+    }
+    const matchingWaiting = fbOpenRooms.find(
+      (r) =>
+        r.mode === selectedMode &&
+        r.status === 'waiting' &&
+        r.players.length < r.maxPlayers &&
+        !r.memberUids.includes(user.uid),
+    );
+    if (matchingWaiting) {
+      await handleJoinRoom(matchingWaiting.roomCode, 'cloud');
+    } else {
+      await handleCreateRoom();
+    }
+  };
+
+  const handleLeaveRoom = async () => {
+    if (!activeRoom) return;
+    if (activeRoom.transport === 'ws') {
+      emitWs('room:leave');
+      setWsRoom(null);
+      setWsRoomChat([]);
+    } else {
+      const code = activeRoom.code;
+      setCloudRoomCode(null);
+      setCloudRoomData(null);
+      setFbRoomChat([]);
+      await leaveFirestoreArenaRoom(code, user.uid);
+    }
+  };
+
+  const handleStartCloudRoom = async () => {
+    if (!cloudRoomData) return;
+    setBusyAction(true);
+    try {
+      const built = buildCloudStartPayload(cloudRoomData.mode);
+      const resetPlayers = cloudRoomData.players.map((p) => ({
+        ...p,
+        score: 0,
+        foundWords: [],
+        answeredRound: -1,
+      }));
+      await updateFirestoreArenaRoom(cloudRoomData.roomCode, {
+        status: 'playing',
+        roundIdx: 0,
+        rounds: built.rounds,
+        players: resetPlayers,
+        ...(built.boardState ? { boardState: built.boardState } : {}),
+      });
+    } catch (err) {
+      setRoomError(err instanceof Error ? err.message : 'Unable to start match.');
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleCloudBoardSync = async (
+    boardState: Record<string, unknown>,
+    winnerSeatIdx?: number,
+    winnerName?: string,
+  ) => {
+    if (!cloudRoomData) return;
+    const winPlayer =
+      typeof winnerSeatIdx === 'number' && winnerSeatIdx >= 0
+        ? cloudRoomData.players[winnerSeatIdx]
+        : winnerName
+          ? cloudRoomData.players.find((p) => p.name === winnerName)
+          : undefined;
+
+    if (winPlayer) {
+      const updatedPlayers = cloudRoomData.players.map((p) =>
+        p.uid === winPlayer.uid ? { ...p, score: p.score + 300 } : p,
+      );
+      await updateFirestoreArenaRoom(cloudRoomData.roomCode, {
+        boardState,
+        players: updatedPlayers,
+        status: 'finished',
+        winnerUid: winPlayer.uid,
+        winnerName: winPlayer.name,
+      });
+    } else {
+      await updateFirestoreArenaRoom(cloudRoomData.roomCode, { boardState });
+    }
+  };
+
+  const handleCloudAnswer = async (payload: { answer?: string | number; word?: string }) => {
+    if (!cloudRoomData || !activeRoom || activeRoom.status !== 'PLAYING') return;
+    const meIdx = cloudRoomData.players.findIndex((p) => p.uid === user.uid);
+    if (meIdx < 0) return;
+
+    if (cloudRoomData.mode === 'word-swipe') {
+      const word = typeof payload.word === 'string' ? payload.word.trim().toUpperCase() : '';
+      const validWords = activeRoom.swipeValidWords || [];
+      const mePlayer = activeRoom.players[meIdx];
+      if (word.length >= 3 && validWords.includes(word) && !mePlayer.foundWords.includes(word)) {
+        const nextPlayers = cloudRoomData.players.map((p, idx) => {
+          if (idx !== meIdx) return p;
+          const prevWords = Array.isArray((p as FirestoreArenaPlayer & { foundWords?: string[] }).foundWords)
+            ? ((p as FirestoreArenaPlayer & { foundWords?: string[] }).foundWords as string[])
+            : [];
+          return {
+            ...p,
+            score: p.score + word.length * 25,
+            foundWords: [...prevWords, word],
+          };
+        });
+        await updateFirestoreArenaRoom(cloudRoomData.roomCode, { players: nextPlayers });
+        playSound('success');
+      } else {
+        playSound('error');
+      }
+      return;
+    }
+
+    const round = activeRoom.currentRound;
+    if (!round) return;
+    const mePlayer = activeRoom.players[meIdx];
+    if (mePlayer.answeredRound === activeRoom.roundIndex) return;
+
+    let isCorrect = false;
+    if (round.kind === 'word-scramble') {
+      const guess = typeof payload.answer === 'string' ? payload.answer.trim().toUpperCase() : '';
+      isCorrect = Boolean(round.answer && guess === round.answer);
+      if (!isCorrect) {
+        playSound('error');
+        return;
+      }
+    } else if (round.kind === 'math-sprint') {
+      const num = Number(payload.answer);
+      isCorrect = Number.isFinite(num) && num === round.numAnswer;
+    } else if (round.kind === 'trivia-duel') {
+      const idx = Number(payload.answer);
+      isCorrect = Number.isInteger(idx) && idx === round.answerIndex;
+    }
+
+    playSound(isCorrect ? 'success' : 'error');
+    const nextPlayers = cloudRoomData.players.map((p, idx) =>
+      idx === meIdx
+        ? {
+            ...p,
+            score: p.score + (isCorrect ? 150 : 0),
+            answeredRound: activeRoom.roundIndex,
+          }
+        : p,
+    );
+
+    const shouldAdvance =
+      round.kind === 'word-scramble' ||
+      nextPlayers.every(
+        (p) => (p as FirestoreArenaPlayer & { answeredRound?: number }).answeredRound === activeRoom.roundIndex,
+      );
+
+    if (shouldAdvance) {
+      if (activeRoom.roundIndex + 1 >= activeRoom.totalRounds) {
+        const sorted = [...nextPlayers].sort((a, b) => b.score - a.score);
+        const tie = sorted.length >= 2 && sorted[0].score === sorted[1].score;
+        await updateFirestoreArenaRoom(cloudRoomData.roomCode, {
+          players: nextPlayers,
+          status: 'finished',
+          winnerUid: tie ? 'TIE' : sorted[0]?.uid || user.uid,
+          winnerName: tie ? 'Tie' : sorted[0]?.name || user.displayName,
+        });
+      } else {
+        await updateFirestoreArenaRoom(cloudRoomData.roomCode, {
+          players: nextPlayers,
+          roundIdx: activeRoom.roundIndex + 1,
+        });
+      }
+    } else {
+      await updateFirestoreArenaRoom(cloudRoomData.roomCode, { players: nextPlayers });
+    }
+  };
+
+  const handleInvitePlayer = async (target: OnlinePlayer) => {
+    setInviteStatus(null);
+    if (activeRoom) {
+      if (target.uid && hasCloudAuth) {
+        const ok = await sendArenaInvite(target.uid, activeRoom.code, MODE_NAMES[activeRoom.mode]);
+        setInviteStatus(
+          ok
+            ? `Invite sent to ${target.displayName} for Room ${activeRoom.code}!`
+            : `Could not notify ${target.displayName}.`,
+        );
+        setTimeout(() => setInviteStatus(null), 3000);
+        return;
+      }
+      setInviteStatus(`Share Room Code ${activeRoom.code} with ${target.displayName}.`);
+      setTimeout(() => setInviteStatus(null), 3000);
+      return;
+    }
+
+    if (wsConnected && target.source === 'ws') {
+      emitWs('room:invite', { targetClientId: target.clientId, mode: selectedMode });
+      setInviteStatus(`Invited ${target.displayName} to ${MODE_NAMES[selectedMode]}!`);
+      setTimeout(() => setInviteStatus(null), 3000);
+      return;
+    }
+
+    if (hasCloudAuth) {
+      setBusyAction(true);
+      try {
+        const maxP =
+          selectedMode === 'ludo' || selectedMode === 'scrabble' || selectedMode === 'monopoly'
+            ? 4
+            : 2;
+        const created = await createFirestoreArenaRoom(user, selectedMode, maxP);
+        setCloudRoomCode(created.roomCode);
+        setCloudRoomData(created);
+        if (target.uid) {
+          await sendArenaInvite(target.uid, created.roomCode, MODE_NAMES[selectedMode]);
+        }
+        setInviteStatus(`Created Room ${created.roomCode} & invited ${target.displayName}!`);
+        setTimeout(() => setInviteStatus(null), 3200);
+      } catch (err) {
+        setRoomError(err instanceof Error ? err.message : 'Unable to send invite.');
+      } finally {
+        setBusyAction(false);
+      }
+    }
+  };
+
+  const sendLobbyChatMsg = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = chatDraft.trim();
     if (!text) return;
@@ -287,9 +982,52 @@ export function ArenaView() {
       setChatNotice('Emojis are not allowed in Brighter Mind 2026 chat. Text only please.');
       return;
     }
+    if (EXPLICIT_WORDS_PATTERN.test(text)) {
+      const reason = 'Automatic moderation freeze: explicit chat language';
+      setFrozenBanner(reason);
+      setChatDraft('');
+      await freezeForModeration(reason);
+      return;
+    }
     setChatNotice(null);
-    emit('chat:send', { text });
     setChatDraft('');
+    if (wsConnected) {
+      emitWs('chat:send', { text });
+    }
+    if (hasCloudAuth) {
+      void sendLobbyMessage(user, text).catch((err) => {
+        setChatNotice(err instanceof Error ? err.message : 'Could not send message.');
+      });
+    }
+  };
+
+  const sendRoomChatMsg = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeRoom) return;
+    const text = roomChatDraft.trim();
+    if (!text) return;
+    if (EMOJI_PATTERN.test(text)) {
+      playSound('error');
+      setRoomChatNotice('Emojis are not allowed in chat. Text only please.');
+      return;
+    }
+    if (EXPLICIT_WORDS_PATTERN.test(text)) {
+      const reason = 'Automatic moderation freeze: explicit room chat language';
+      setFrozenBanner(reason);
+      setRoomChatDraft('');
+      await handleLeaveRoom();
+      await freezeForModeration(reason);
+      return;
+    }
+    setRoomChatNotice(null);
+    setRoomChatDraft('');
+    if (activeRoom.transport === 'ws') {
+      emitWs('room:chat', { text });
+    } else if (hasCloudAuth) {
+      void sendRoomMessage(activeRoom.code, user, text).catch((err) => {
+        setRoomChatNotice(err instanceof Error ? err.message : 'Could not send room message.');
+      });
+    }
   };
 
   if (practiceBotActive) {
@@ -311,21 +1049,24 @@ export function ArenaView() {
   }
 
   // Active Multiplayer Room View
-  if (room) {
+  if (activeRoom) {
     const mySeatIdx = Math.max(
       0,
-      room.players.findIndex((p) => p.clientId === myClientId),
+      activeRoom.players.findIndex((p) => p.clientId === myRoomClientId),
     );
-    const me = room.players.find((p) => p.clientId === myClientId);
-    const maxP = room.maxPlayers ?? 2;
-    const minP = room.minPlayers ?? 2;
-    const isHost = room.hostClientId ? room.hostClientId === myClientId : mySeatIdx === 0;
+    const me = activeRoom.players.find((p) => p.clientId === myRoomClientId);
+    const maxP = activeRoom.maxPlayers ?? 2;
+    const minP = activeRoom.minPlayers ?? 2;
+    const isHost = activeRoom.hostClientId
+      ? activeRoom.hostClientId === myRoomClientId
+      : mySeatIdx === 0;
+    const swipeDim = Math.max(4, Math.round(Math.sqrt(activeRoom.swipeGrid.length || 16)));
 
     const isAdjacent = (a: number, b: number) => {
-      const r1 = Math.floor(a / 4);
-      const c1 = a % 4;
-      const r2 = Math.floor(b / 4);
-      const c2 = b % 4;
+      const r1 = Math.floor(a / swipeDim);
+      const c1 = a % swipeDim;
+      const r2 = Math.floor(b / swipeDim);
+      const c2 = b % swipeDim;
       return Math.abs(r1 - r2) <= 1 && Math.abs(c1 - c2) <= 1 && a !== b;
     };
 
@@ -341,56 +1082,68 @@ export function ArenaView() {
     };
 
     const submitSwipeWord = () => {
-      const word = swipePath.map((i) => room.swipeGrid[i]).join('');
+      const word = swipePath.map((i) => activeRoom.swipeGrid[i]).join('');
       setSwipePath([]);
       if (word.length >= 3) {
-        emit('room:answer', { word });
+        if (activeRoom.transport === 'ws') {
+          emitWs('room:answer', { word });
+        } else {
+          void handleCloudAnswer({ word });
+        }
       }
     };
 
+    const invitablePlayers = mergedPlayers.filter(
+      (p) => p.uid !== user.uid && p.clientId !== myRoomClientId && !p.inRoom,
+    );
+
     return (
       <div className="max-w-5xl mx-auto space-y-6 pb-10">
-        <div className="bm-card rounded-3xl p-5 sm:p-7 space-y-5">
+        <div className="bm-card rounded-3xl p-4 sm:p-7 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b bm-border-hairline pb-4">
             <div>
               <p className="text-xs opacity-75">
-                Room Code: <span className="font-mono-num font-bold">{room.code}</span> ·{' '}
-                {MODE_NAMES[room.mode]} · {room.players.length}/{maxP} Players
+                Room Code: <span className="font-mono-num font-bold">{activeRoom.code}</span> ·{' '}
+                {MODE_NAMES[activeRoom.mode]} · {activeRoom.players.length}/{maxP} Players
               </p>
               <h1 className="font-display text-2xl font-extrabold">
-                {room.status === 'WAITING'
-                  ? `Waiting for Players (${room.players.length}/${maxP})...`
-                  : room.status === 'PLAYING'
-                    ? room.mode === 'word-swipe'
+                {activeRoom.status === 'WAITING'
+                  ? `Waiting for Players (${activeRoom.players.length}/${maxP})...`
+                  : activeRoom.status === 'PLAYING'
+                    ? activeRoom.mode === 'word-swipe'
                       ? `Live Battle · ${swipeSecondsLeft}s left`
-                      : room.totalRounds > 0
-                        ? `Round ${room.roundIndex + 1} of ${room.totalRounds}`
-                        : `Live ${MODE_NAMES[room.mode]}`
+                      : activeRoom.totalRounds > 0
+                        ? `Round ${activeRoom.roundIndex + 1} of ${activeRoom.totalRounds}`
+                        : `Live ${MODE_NAMES[activeRoom.mode]}`
                     : 'Match Finished'}
               </h1>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <MusicBar compact />
-              {room.status === 'WAITING' && isHost && room.players.length >= minP && (
+              {activeRoom.status === 'WAITING' && isHost && activeRoom.players.length >= minP && (
                 <button
                   type="button"
-                  onClick={() => emit('room:start')}
-                  className="bm-btn-accent min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  disabled={busyAction}
+                  onClick={() => {
+                    if (activeRoom.transport === 'ws') emitWs('room:start');
+                    else void handleStartCloudRoom();
+                  }}
+                  className="bm-btn-accent min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Start Match</span>
                 </button>
               )}
-              {room.status === 'WAITING' && (
+              {activeRoom.status === 'WAITING' && (
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard?.writeText(room.code);
+                    navigator.clipboard?.writeText(activeRoom.code);
                     setCopiedCode(true);
                     setTimeout(() => setCopiedCode(false), 1800);
                   }}
-                  className="bm-control min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="bm-control min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedCode ? 'Copied' : 'Copy Code'}</span>
@@ -398,35 +1151,38 @@ export function ArenaView() {
               )}
               <button
                 type="button"
-                onClick={() => {
-                  emit('room:leave');
-                  setRoom(null);
-                }}
-                className="bm-control min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                onClick={() => void handleLeaveRoom()}
+                className="bm-control min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
               >
                 Leave Room
               </button>
             </div>
           </div>
 
+          {inviteStatus && (
+            <div role="status" className="bm-well rounded-xl px-4 py-2.5 text-xs font-semibold text-center">
+              {inviteStatus}
+            </div>
+          )}
+
           {/* Scoreboard */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            {room.players.map((pl, idx) => (
+            {activeRoom.players.map((pl, idx) => (
               <div key={pl.clientId} className="bm-well rounded-2xl p-3.5">
                 <p className="text-[11px] opacity-75">
-                  {pl.clientId === myClientId ? 'You' : `Seat ${idx + 1}`}
+                  {pl.clientId === myRoomClientId ? 'You' : `Seat ${idx + 1}`}
                 </p>
                 <p className="font-display text-base font-bold truncate">{pl.displayName}</p>
                 <p
                   className="font-mono-num text-xl font-bold mt-1"
-                  style={pl.clientId === myClientId ? { color: 'var(--bm-accent)' } : undefined}
+                  style={pl.clientId === myRoomClientId ? { color: 'var(--bm-accent)' } : undefined}
                 >
                   {pl.score} pts
                 </p>
               </div>
             ))}
-            {room.players.length < maxP &&
-              Array.from({ length: maxP - room.players.length }).map((_, emptyIdx) => (
+            {activeRoom.players.length < maxP &&
+              Array.from({ length: maxP - activeRoom.players.length }).map((_, emptyIdx) => (
                 <div key={`empty-${emptyIdx}`} className="bm-well rounded-2xl p-3.5 opacity-60">
                   <p className="text-[11px] opacity-75">Open Seat</p>
                   <p className="font-display text-base font-bold">Waiting...</p>
@@ -435,43 +1191,74 @@ export function ArenaView() {
               ))}
           </div>
 
-          {room.status === 'WAITING' && (
-            <div className="py-8 text-center space-y-3">
+          {activeRoom.status === 'WAITING' && (
+            <div className="py-5 text-center space-y-4">
               <p className="text-sm opacity-85">
-                Share room code <strong className="font-mono-num text-lg">{room.code}</strong> with players, or invite someone from the online lobby.
+                Share room code <strong className="font-mono-num text-lg">{activeRoom.code}</strong>{' '}
+                with players, or invite an online player below.
               </p>
-              {maxP > 2 && (
+              {activeRoom.players.length < minP ? (
+                <p className="text-xs opacity-75">Need at least {minP} players to start.</p>
+              ) : isHost ? (
                 <p className="text-xs opacity-75">
-                  {room.players.length < minP
-                    ? `Need at least ${minP} players to start.`
-                    : isHost
-                      ? 'Minimum player count reached — click Start Match anytime or wait for more players.'
-                      : 'Minimum player count reached — waiting for room host to start.'}
+                  Players ready — click Start Match anytime or wait for additional seats.
                 </p>
+              ) : (
+                <p className="text-xs opacity-75">Waiting for the room host to start the match.</p>
+              )}
+
+              {invitablePlayers.length > 0 && (
+                <div className="bm-well rounded-2xl p-4 text-left space-y-2.5 max-w-xl mx-auto">
+                  <p className="text-xs font-bold opacity-85">
+                    Invite Online Players ({invitablePlayers.length} available)
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {invitablePlayers.slice(0, 8).map((p) => (
+                      <button
+                        key={p.clientId}
+                        type="button"
+                        onClick={() => void handleInvitePlayer(p)}
+                        className="bm-control min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        <PlayerAvatar
+                          profilePicture={p.profilePicture}
+                          displayName={p.displayName}
+                          size="xs"
+                        />
+                        <span>Invite {p.displayName}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           )}
 
-          {room.status === 'PLAYING' && room.mode === 'word-swipe' && (
-            <div className="rounded-3xl bg-slate-50 text-slate-900 border border-slate-200 p-5 flex flex-col items-center space-y-4">
-              <div className="w-full max-w-xs min-h-[44px] px-4 py-2 rounded-xl bg-white border border-slate-200 flex items-center justify-between shadow-sm">
+          {activeRoom.status === 'PLAYING' && activeRoom.mode === 'word-swipe' && (
+            <div className="rounded-3xl bg-slate-50 text-slate-900 border border-slate-200 p-4 sm:p-5 flex flex-col items-center space-y-4">
+              <div className="w-full max-w-sm min-h-[44px] px-4 py-2 rounded-xl bg-white border border-slate-200 flex items-center justify-between shadow-sm">
                 <span className="font-display text-lg font-bold tracking-widest text-violet-700">
-                  {swipePath.map((i) => room.swipeGrid[i]).join('') || '---'}
+                  {swipePath.map((i) => activeRoom.swipeGrid[i]).join('') || '---'}
                 </span>
                 <span className="font-mono-num text-xs text-slate-500">
                   {me?.foundWordsCount ?? 0} words
                 </span>
               </div>
 
-              <div className="grid grid-cols-4 gap-2.5 w-full max-w-xs p-3 rounded-2xl bg-white border border-slate-200 shadow-sm">
-                {room.swipeGrid.map((letter, idx) => {
+              <div
+                className="grid gap-1.5 sm:gap-2 w-full max-w-sm p-3 rounded-2xl bg-white border border-slate-200 shadow-sm"
+                style={{ gridTemplateColumns: `repeat(${swipeDim}, minmax(0, 1fr))` }}
+              >
+                {activeRoom.swipeGrid.map((letter, idx) => {
                   const selected = swipePath.includes(idx);
                   return (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => toggleSwipeTile(idx)}
-                      className={`aspect-square rounded-full font-display text-2xl font-extrabold flex items-center justify-center transition cursor-pointer ${
+                      className={`aspect-square rounded-full font-display font-extrabold flex items-center justify-center transition cursor-pointer ${
+                        swipeDim >= 6 ? 'text-base sm:text-lg' : 'text-xl sm:text-2xl'
+                      } ${
                         selected
                           ? 'bg-violet-600 text-white scale-105 shadow-md'
                           : 'hover:bg-slate-100 text-slate-900'
@@ -483,7 +1270,7 @@ export function ArenaView() {
                 })}
               </div>
 
-              <div className="flex items-center gap-2 w-full max-w-xs">
+              <div className="flex items-center gap-2 w-full max-w-sm">
                 <button
                   type="button"
                   onClick={submitSwipeWord}
@@ -503,75 +1290,123 @@ export function ArenaView() {
             </div>
           )}
 
-          {room.status === 'PLAYING' && room.mode === 'chess' && (
+          {activeRoom.status === 'PLAYING' && activeRoom.mode === 'chess' && (
             <Chess3DGame
               onlineColor={(mySeatIdx === 0 ? 'w' : 'b') as PieceColor}
-              externalState={(room.boardState as ChessSyncedState | null) || null}
+              externalState={(activeRoom.boardState as ChessSyncedState | null) || null}
               onSyncState={(next) => {
-                const winnerName =
-                  next.winner === 'w'
-                    ? room.players[0]?.displayName
-                    : next.winner === 'b'
-                      ? room.players[1]?.displayName
-                      : undefined;
-                emit('room:board_sync', { boardState: next, winnerName });
+                const winSeat = next.winner === 'w' ? 0 : next.winner === 'b' ? 1 : -1;
+                const winPlayer = winSeat >= 0 ? activeRoom.players[winSeat] : undefined;
+                if (activeRoom.transport === 'ws') {
+                  emitWs('room:board_sync', {
+                    boardState: next,
+                    winnerClientId: winPlayer?.clientId,
+                    winnerSeatIdx: winSeat,
+                    winnerName: winPlayer?.displayName,
+                  });
+                } else {
+                  void handleCloudBoardSync(
+                    next as unknown as Record<string, unknown>,
+                    winSeat,
+                    winPlayer?.displayName,
+                  );
+                }
               }}
             />
           )}
 
-          {room.status === 'PLAYING' && room.mode === 'ludo' && (
+          {activeRoom.status === 'PLAYING' && activeRoom.mode === 'ludo' && (
             <LudoGame
               onlineSeatColor={LUDO_SEAT_COLORS[mySeatIdx] || 'red'}
-              externalState={(room.boardState as LudoSyncedState | null) || null}
+              externalState={(activeRoom.boardState as LudoSyncedState | null) || null}
               onSyncState={(next) => {
-                const winIdx = next.winner ? LUDO_SEAT_COLORS.indexOf(next.winner) : -1;
-                const winnerName = winIdx >= 0 ? room.players[winIdx]?.displayName : undefined;
-                emit('room:board_sync', { boardState: next, winnerName });
+                const winSeat = next.winner ? LUDO_SEAT_COLORS.indexOf(next.winner) : -1;
+                const winPlayer = winSeat >= 0 ? activeRoom.players[winSeat] : undefined;
+                if (activeRoom.transport === 'ws') {
+                  emitWs('room:board_sync', {
+                    boardState: next,
+                    winnerClientId: winPlayer?.clientId,
+                    winnerSeatIdx: winSeat,
+                    winnerName: winPlayer?.displayName,
+                  });
+                } else {
+                  void handleCloudBoardSync(
+                    next as unknown as Record<string, unknown>,
+                    winSeat,
+                    winPlayer?.displayName,
+                  );
+                }
               }}
             />
           )}
 
-          {room.status === 'PLAYING' && room.mode === 'scrabble' && (
+          {activeRoom.status === 'PLAYING' && activeRoom.mode === 'scrabble' && (
             <Scrabble3DGame
               onlineSeatIdx={mySeatIdx}
-              externalState={(room.boardState as ScrabbleSyncedState | null) || null}
+              externalState={(activeRoom.boardState as ScrabbleSyncedState | null) || null}
               onSyncState={(next) => {
-                const winnerName =
-                  next.winnerIdx !== null
-                    ? room.players[next.winnerIdx]?.displayName
-                    : undefined;
-                emit('room:board_sync', { boardState: next, winnerName });
+                const winSeat = next.winnerIdx !== null ? next.winnerIdx : -1;
+                const winPlayer = winSeat >= 0 ? activeRoom.players[winSeat] : undefined;
+                if (activeRoom.transport === 'ws') {
+                  emitWs('room:board_sync', {
+                    boardState: next,
+                    winnerClientId: winPlayer?.clientId,
+                    winnerSeatIdx: winSeat,
+                    winnerName: winPlayer?.displayName,
+                  });
+                } else {
+                  void handleCloudBoardSync(
+                    next as unknown as Record<string, unknown>,
+                    winSeat,
+                    winPlayer?.displayName,
+                  );
+                }
               }}
             />
           )}
 
-          {room.status === 'PLAYING' && room.mode === 'monopoly' && (
+          {activeRoom.status === 'PLAYING' && activeRoom.mode === 'monopoly' && (
             <Monopoly3DGame
               onlineSeatIdx={mySeatIdx}
-              externalState={(room.boardState as MonopolySyncedState | null) || null}
+              externalState={(activeRoom.boardState as MonopolySyncedState | null) || null}
               onSyncState={(next) => {
-                const winnerName =
-                  next.winnerId !== null
-                    ? room.players[next.winnerId]?.displayName
-                    : undefined;
-                emit('room:board_sync', { boardState: next, winnerName });
+                const winSeat = next.winnerId !== null ? next.winnerId : -1;
+                const winPlayer = winSeat >= 0 ? activeRoom.players[winSeat] : undefined;
+                if (activeRoom.transport === 'ws') {
+                  emitWs('room:board_sync', {
+                    boardState: next,
+                    winnerClientId: winPlayer?.clientId,
+                    winnerSeatIdx: winSeat,
+                    winnerName: winPlayer?.displayName,
+                  });
+                } else {
+                  void handleCloudBoardSync(
+                    next as unknown as Record<string, unknown>,
+                    winSeat,
+                    winPlayer?.displayName,
+                  );
+                }
               }}
             />
           )}
 
-          {room.status === 'PLAYING' && room.currentRound && (
+          {activeRoom.status === 'PLAYING' && activeRoom.currentRound && (
             <div className="space-y-5 py-2">
-              {room.currentRound.kind === 'word-scramble' && (
+              {activeRoom.currentRound.kind === 'word-scramble' && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    emit('room:answer', { answer: scrambleInput });
+                    if (activeRoom.transport === 'ws') {
+                      emitWs('room:answer', { answer: scrambleInput });
+                    } else {
+                      void handleCloudAnswer({ answer: scrambleInput });
+                    }
                   }}
                   className="max-w-md mx-auto text-center space-y-4"
                 >
-                  <p className="text-xs opacity-80">Hint: {room.currentRound.hint}</p>
-                  <p className="font-display text-3xl sm:text-4xl font-extrabold tracking-[0.25em]">
-                    {room.currentRound.scrambled}
+                  <p className="text-xs opacity-80">Hint: {activeRoom.currentRound.hint}</p>
+                  <p className="font-display text-3xl sm:text-4xl font-extrabold tracking-[0.2em]">
+                    {activeRoom.currentRound.scrambled}
                   </p>
                   <div className="flex gap-2">
                     <input
@@ -591,17 +1426,25 @@ export function ArenaView() {
                 </form>
               )}
 
-              {room.currentRound.kind === 'math-sprint' && (
+              {activeRoom.currentRound.kind === 'math-sprint' && (
                 <div className="max-w-md mx-auto text-center space-y-4">
                   <div className="bm-well py-6 rounded-2xl">
-                    <p className="font-mono-num text-3xl font-bold">{room.currentRound.prompt}</p>
+                    <p className="font-mono-num text-3xl font-bold">
+                      {activeRoom.currentRound.prompt}
+                    </p>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
-                    {(room.currentRound.options || []).map((opt, idx) => (
+                    {(activeRoom.currentRound.options || []).map((opt, idx) => (
                       <button
-                        key={`math-${room.roundIndex}-${idx}-${String(opt)}`}
+                        key={`math-${activeRoom.roundIndex}-${idx}-${String(opt)}`}
                         type="button"
-                        onClick={() => emit('room:answer', { answer: opt })}
+                        onClick={() => {
+                          if (activeRoom.transport === 'ws') {
+                            emitWs('room:answer', { answer: opt });
+                          } else {
+                            void handleCloudAnswer({ answer: opt as number });
+                          }
+                        }}
                         className="bm-control min-h-[54px] rounded-xl font-mono-num text-xl font-bold cursor-pointer"
                       >
                         {opt}
@@ -611,15 +1454,23 @@ export function ArenaView() {
                 </div>
               )}
 
-              {room.currentRound.kind === 'trivia-duel' && (
+              {activeRoom.currentRound.kind === 'trivia-duel' && (
                 <div className="max-w-xl mx-auto space-y-4">
-                  <h2 className="font-display text-xl font-bold">{room.currentRound.question}</h2>
+                  <h2 className="font-display text-xl font-bold">
+                    {activeRoom.currentRound.question}
+                  </h2>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {(room.currentRound.options || []).map((opt, idx) => (
+                    {(activeRoom.currentRound.options || []).map((opt, idx) => (
                       <button
-                        key={`trivia-${room.roundIndex}-${idx}`}
+                        key={`trivia-${activeRoom.roundIndex}-${idx}`}
                         type="button"
-                        onClick={() => emit('room:answer', { answer: idx })}
+                        onClick={() => {
+                          if (activeRoom.transport === 'ws') {
+                            emitWs('room:answer', { answer: idx });
+                          } else {
+                            void handleCloudAnswer({ answer: idx });
+                          }
+                        }}
                         className="bm-control min-h-[52px] px-4 py-3 rounded-xl text-left text-sm font-medium cursor-pointer"
                       >
                         {opt}
@@ -631,37 +1482,87 @@ export function ArenaView() {
             </div>
           )}
 
-          {room.status === 'FINISHED' && (
+          {activeRoom.status === 'FINISHED' && (
             <div className="py-8 text-center space-y-4">
               <h2 className="font-display text-3xl font-extrabold">
-                {room.winnerId === 'TIE'
+                {activeRoom.winnerId === 'TIE'
                   ? 'It is a Draw!'
-                  : room.winnerId === myClientId
+                  : activeRoom.winnerId === myRoomClientId
                     ? 'You Won the Duel!'
                     : 'Match Complete'}
               </h2>
               <div className="flex items-center justify-center gap-6 text-sm font-mono-num">
                 <span className="inline-flex items-center gap-1.5">
-                  <Coins className="w-4 h-4" style={{ color: 'var(--bm-coin-color)' }} />
-                  +{room.winnerId === myClientId ? 80 : 35} Coins
+                  <Coins className="w-4 h-4" style={{ color: 'var(--bm-coin-color)' }} />+
+                  {activeRoom.winnerId === myRoomClientId ? 80 : 35} Coins
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Gem className="w-4 h-4" style={{ color: 'var(--bm-gem-color)' }} />
-                  +{room.winnerId === myClientId ? 6 : 2} Gems
+                  <Gem className="w-4 h-4" style={{ color: 'var(--bm-gem-color)' }} />+
+                  {activeRoom.winnerId === myRoomClientId ? 6 : 2} Gems
                 </span>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  emit('room:leave');
-                  setRoom(null);
-                }}
+                onClick={() => void handleLeaveRoom()}
                 className="bm-btn-accent min-h-[46px] px-6 py-2.5 rounded-xl font-bold text-sm cursor-pointer"
               >
                 Back to Lobby
               </button>
             </div>
           )}
+
+          {/* Live In-Room Chat */}
+          <div className="border-t bm-border-hairline pt-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold flex items-center gap-2">
+                <MessageSquare className="w-4 h-4" style={{ color: 'var(--bm-accent)' }} />
+                <span>Room Chat ({activeRoom.code})</span>
+              </h3>
+              <span className="text-[11px] opacity-70">Text only · Moderated</span>
+            </div>
+
+            {roomChatNotice && (
+              <div role="alert" className="bm-error-box rounded-xl px-3 py-2 text-xs">
+                {roomChatNotice}
+              </div>
+            )}
+
+            <div className="bm-well h-36 overflow-y-auto space-y-1.5 rounded-2xl p-3">
+              {activeRoomMessages.length === 0 ? (
+                <p className="text-xs opacity-65 text-center py-6">
+                  Chat with players in this room (text only).
+                </p>
+              ) : (
+                activeRoomMessages.map((c) => (
+                  <div key={c.id} className="text-xs sm:text-sm">
+                    <span className="font-bold" style={{ color: 'var(--bm-accent)' }}>
+                      {c.senderName}:{' '}
+                    </span>
+                    <span className="opacity-90 break-words">{c.text}</span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <form onSubmit={sendRoomChatMsg} className="flex gap-2">
+              <input
+                type="text"
+                value={roomChatDraft}
+                onChange={(e) => setRoomChatDraft(e.target.value)}
+                maxLength={220}
+                placeholder="Send a room message..."
+                className="bm-input flex-1 min-h-[44px] px-3.5 rounded-xl text-sm focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!roomChatDraft.trim()}
+                aria-label="Send room message"
+                className="bm-btn-accent min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center cursor-pointer disabled:opacity-50"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            </form>
+          </div>
         </div>
       </div>
     );
@@ -683,10 +1584,10 @@ export function ArenaView() {
             <button
               type="button"
               onClick={() => {
-                emit('room:join', { roomCode: invite.roomCode });
+                void handleJoinRoom(invite.roomCode);
                 setInvite(null);
               }}
-              className="bm-btn-accent min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+              className="bm-btn-accent min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
             >
               Accept & Join
             </button>
@@ -694,7 +1595,7 @@ export function ArenaView() {
               type="button"
               onClick={() => setInvite(null)}
               aria-label="Dismiss invite"
-              className="bm-control min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center cursor-pointer"
+              className="bm-control min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -703,25 +1604,31 @@ export function ArenaView() {
       )}
 
       {/* Arena Header */}
-      <div className="bm-card rounded-3xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className="bm-card rounded-3xl p-5 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2 text-xs opacity-85">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                !isOnline ? 'bg-red-500' : connected ? 'bg-emerald-500' : 'bg-amber-500'
-              }`}
-            />
+            {isOnline && effectiveConnected ? (
+              <Wifi className="w-4 h-4" style={{ color: 'var(--bm-success-color)' }} />
+            ) : (
+              <WifiOff className="w-4 h-4 text-amber-400" />
+            )}
             <span>
               {!isOnline
                 ? 'Offline Mode — Online Arena Unavailable'
-                : connected
-                  ? 'Live Server Connected'
-                  : 'Reconnecting...'}
+                : wsConnected && hasCloudAuth
+                  ? 'Live WebSocket + Cloud Sync Active'
+                  : wsConnected
+                    ? 'Live Server Connected'
+                    : hasCloudAuth
+                      ? 'Cloud Multiplayer Connected'
+                      : 'Sign In for Cloud Rooms & Chat'}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono-num">{isOnline ? `${players.length} Online` : 'Offline'}</span>
+            <span className="font-mono-num">
+              {isOnline ? `${mergedPlayers.length} Online` : 'Offline'}
+            </span>
           </div>
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold">
+          <h1 className="font-display text-2xl sm:text-4xl font-extrabold">
             Multiplayer Arena & Online Lobby
           </h1>
           <p className="text-sm opacity-85 max-w-2xl">
@@ -751,8 +1658,11 @@ export function ArenaView() {
           <span>{t('matchmakingRulesTitle')}</span>
         </div>
         <ul className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs opacity-85">
-          <li>1. Quick Auto-Match pairs open lobbies or queues automatically (Chess 2P · Ludo/Scrabble 2–4P · Monopoly 2–5P).</li>
-          <li>2. Text-only chat: emojis are blocked automatically in all lobby conversations.</li>
+          <li>
+            1. Quick Auto-Match pairs open lobbies or queues automatically (Chess 2P · Ludo/Scrabble
+            2–4P · Monopoly 2–5P).
+          </li>
+          <li>2. Text-only chat: emojis are blocked automatically in lobby & room chat.</li>
           <li>3. Explicit or abusive language triggers an automatic account freeze for safety.</li>
         </ul>
       </div>
@@ -761,6 +1671,12 @@ export function ArenaView() {
         <div role="alert" className="bm-error-box rounded-xl px-4 py-3 text-sm flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{frozenBanner}</span>
+        </div>
+      )}
+
+      {inviteStatus && (
+        <div role="status" className="bm-card-solid rounded-xl px-4 py-3 text-sm font-semibold text-center">
+          {inviteStatus}
         </div>
       )}
 
@@ -773,7 +1689,7 @@ export function ArenaView() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Create / Join Room + Open Rooms */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="bm-card rounded-3xl p-6 space-y-5">
+          <div className="bm-card rounded-3xl p-5 sm:p-6 space-y-5">
             <h2 className="font-display text-xl font-bold flex items-center gap-2">
               <Swords className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
               <span>Create, Auto-Match, or Join</span>
@@ -797,8 +1713,8 @@ export function ArenaView() {
             <div className="flex flex-wrap gap-2.5 pt-1">
               <button
                 type="button"
-                disabled={!connected}
-                onClick={() => emit('room:create', { mode: selectedMode })}
+                disabled={!effectiveConnected || busyAction}
+                onClick={() => void handleCreateRoom()}
                 className="bm-btn-accent min-h-[46px] px-5 py-2.5 rounded-xl font-bold text-sm cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
                 Create Room
@@ -808,7 +1724,7 @@ export function ArenaView() {
                 <button
                   type="button"
                   onClick={() => {
-                    emit('matchmaking:leave');
+                    emitWs('matchmaking:leave');
                     setMatchmakingMode(null);
                   }}
                   className="bm-control min-h-[46px] px-5 py-2.5 rounded-xl font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
@@ -819,8 +1735,8 @@ export function ArenaView() {
               ) : (
                 <button
                   type="button"
-                  disabled={!connected}
-                  onClick={() => emit('matchmaking:join', { mode: selectedMode })}
+                  disabled={!effectiveConnected || busyAction}
+                  onClick={() => void handleAutoMatch()}
                   className="bm-control min-h-[46px] px-5 py-2.5 rounded-xl font-bold text-sm inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <Sparkles className="w-4 h-4" />
@@ -831,7 +1747,7 @@ export function ArenaView() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (joinCode.trim()) emit('room:join', { roomCode: joinCode.trim() });
+                  if (joinCode.trim()) void handleJoinRoom(joinCode);
                 }}
                 className="flex-1 min-w-[200px] flex gap-2"
               >
@@ -845,7 +1761,7 @@ export function ArenaView() {
                 />
                 <button
                   type="submit"
-                  disabled={!connected || !joinCode.trim()}
+                  disabled={!effectiveConnected || !joinCode.trim() || busyAction}
                   className="bm-control min-h-[46px] px-4 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
                   Join
@@ -854,28 +1770,32 @@ export function ArenaView() {
             </div>
           </div>
 
-          <div className="bm-card rounded-3xl p-6 space-y-4">
-            <h2 className="font-display text-xl font-bold">Open Rooms</h2>
-            {openRooms.length === 0 ? (
+          <div className="bm-card rounded-3xl p-5 sm:p-6 space-y-4">
+            <h2 className="font-display text-xl font-bold">
+              Open Rooms ({mergedOpenRooms.length})
+            </h2>
+            {mergedOpenRooms.length === 0 ? (
               <p className="text-sm opacity-75">
-                No waiting rooms right now. Create one above, click Quick Auto-Match, or invite a player on the right.
+                No waiting rooms right now. Create one above, click Quick Auto-Match, or invite a
+                player on the right.
               </p>
             ) : (
               <div className="bm-divide-hairline">
-                {openRooms.map((r) => (
+                {mergedOpenRooms.map((r) => (
                   <div key={r.code} className="py-3 flex items-center justify-between gap-4">
-                    <div>
-                      <p className="font-semibold text-sm">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm truncate">
                         {r.hostName} · {MODE_NAMES[r.mode]}
                       </p>
                       <p className="text-xs opacity-75 font-mono-num">
-                        Code: {r.code} · {r.playerCount}/{r.maxPlayers ?? 2} Players
+                        Code: {r.code} · {r.playerCount}/{r.maxPlayers} Players
                       </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => emit('room:join', { roomCode: r.code })}
-                      className="bm-btn-accent min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                      disabled={busyAction}
+                      onClick={() => void handleJoinRoom(r.code, r.source)}
+                      className="bm-btn-accent min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer shrink-0 disabled:opacity-50"
                     >
                       Join Match
                     </button>
@@ -888,50 +1808,61 @@ export function ArenaView() {
 
         {/* Right: Online Players & Lobby Chat */}
         <div className="lg:col-span-5 space-y-6">
-          <div className="bm-card rounded-3xl p-6 space-y-4">
+          <div className="bm-card rounded-3xl p-5 sm:p-6 space-y-4">
             <h2 className="font-display text-xl font-bold flex items-center gap-2">
               <Users className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
-              <span>Players Online ({players.length})</span>
+              <span>Players Online ({mergedPlayers.length})</span>
             </h2>
 
-            <div className="bm-divide-hairline max-h-56 overflow-y-auto pr-1">
-              {players.map((p) => {
-                const isMe = p.clientId === myClientId;
-                return (
-                  <div key={p.clientId} className="py-2.5 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <PlayerAvatar
-                        profilePicture={p.profilePicture}
-                        displayName={p.displayName}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold truncate">
-                          {p.displayName} {isMe ? '(You)' : ''}
-                        </p>
-                        <p className="text-xs opacity-70 font-mono-num">
-                          {p.xp} XP · {p.inRoom ? 'In Match' : 'In Lobby'}
-                        </p>
+            {mergedPlayers.length === 0 ? (
+              <p className="text-xs opacity-75 py-4 text-center">
+                {isOnline
+                  ? 'No other players active at this second — invite friends or start a Practice Match!'
+                  : 'Connect to the internet to see live online players.'}
+              </p>
+            ) : (
+              <div className="bm-divide-hairline max-h-56 overflow-y-auto pr-1">
+                {mergedPlayers.map((p) => {
+                  const isMe =
+                    p.clientId === myWsClientId || (Boolean(p.uid) && p.uid === user.uid);
+                  return (
+                    <div
+                      key={`${p.source}-${p.clientId}`}
+                      className="py-2.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <PlayerAvatar
+                          profilePicture={p.profilePicture}
+                          displayName={p.displayName}
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold truncate">
+                            {p.displayName} {isMe ? '(You)' : ''}
+                          </p>
+                          <p className="text-xs opacity-70 font-mono-num">
+                            {p.xp} XP · {p.inRoom ? 'In Match' : 'In Lobby'}
+                          </p>
+                        </div>
                       </div>
+                      {!isMe && !p.inRoom && (
+                        <button
+                          type="button"
+                          disabled={!effectiveConnected || busyAction}
+                          onClick={() => void handleInvitePlayer(p)}
+                          className="bm-control min-h-[40px] px-3 rounded-lg text-xs font-bold cursor-pointer shrink-0 disabled:opacity-50"
+                        >
+                          Invite
+                        </button>
+                      )}
                     </div>
-                    {!isMe && !p.inRoom && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          emit('room:invite', { targetClientId: p.clientId, mode: selectedMode })
-                        }
-                        className="bm-control min-h-[36px] px-3 rounded-lg text-xs font-bold cursor-pointer shrink-0"
-                      >
-                        Invite
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          <div className="bm-card rounded-3xl p-6 space-y-4">
+          <div className="bm-card rounded-3xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-xl font-bold flex items-center gap-2">
                 <MessageSquare className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
@@ -947,12 +1878,14 @@ export function ArenaView() {
             )}
 
             <div className="bm-well h-52 overflow-y-auto space-y-2.5 pr-1 rounded-2xl p-3">
-              {chat.length === 0 ? (
+              {mergedLobbyChat.length === 0 ? (
                 <p className="text-xs opacity-65 text-center py-8">
-                  Say hello or share a room code to find a match partner (text only).
+                  {effectiveConnected
+                    ? 'Say hello or share a room code to find a match partner (text only).'
+                    : 'Sign in or reconnect to chat in the online lobby.'}
                 </p>
               ) : (
-                chat.map((c) => (
+                mergedLobbyChat.map((c) => (
                   <div key={c.id} className="text-xs sm:text-sm">
                     <span className="font-bold" style={{ color: 'var(--bm-accent)' }}>
                       {c.senderName}:{' '}
@@ -963,7 +1896,7 @@ export function ArenaView() {
               )}
             </div>
 
-            <form onSubmit={sendChat} className="flex gap-2">
+            <form onSubmit={sendLobbyChatMsg} className="flex gap-2">
               <input
                 type="text"
                 value={chatDraft}
@@ -974,7 +1907,7 @@ export function ArenaView() {
               />
               <button
                 type="submit"
-                disabled={!connected || !chatDraft.trim()}
+                disabled={!effectiveConnected || !chatDraft.trim()}
                 aria-label="Send message"
                 className="bm-btn-accent min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center cursor-pointer disabled:opacity-50"
               >
@@ -1020,10 +1953,9 @@ function PracticeBotMatch({
 
   const [q, setQ] = useState(createRound);
 
-  // Bot answers after 2.6s if user hasn't answered
   useEffect(() => {
     if (finished) return;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       setBotScore((s) => s + 100);
       if (round + 1 >= 5) {
         setFinished(true);
@@ -1032,7 +1964,7 @@ function PracticeBotMatch({
         setQ(createRound());
       }
     }, 2600);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [finished, round]);
 
   useEffect(() => {
@@ -1060,16 +1992,20 @@ function PracticeBotMatch({
   };
 
   return (
-    <div className="max-w-xl mx-auto bm-card rounded-3xl p-6 sm:p-8 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="max-w-xl mx-auto bm-card rounded-3xl p-5 sm:p-8 space-y-6">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-xs opacity-75">Practice Match vs Bot · Round {Math.min(5, round + 1)}/5</p>
-          <h2 className="font-display text-2xl font-extrabold">Speed Multiplication Duel</h2>
+          <p className="text-xs opacity-75">
+            Practice Match vs Bot · Round {Math.min(5, round + 1)}/5
+          </p>
+          <h2 className="font-display text-xl sm:text-2xl font-extrabold">
+            Speed Multiplication Duel
+          </h2>
         </div>
         <button
           type="button"
           onClick={onExit}
-          className="bm-control min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+          className="bm-control min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
         >
           Exit
         </button>
@@ -1104,7 +2040,7 @@ function PracticeBotMatch({
       ) : (
         <>
           <div className="bm-well py-8 rounded-2xl text-center">
-            <p className="font-mono-num text-4xl font-bold">{q.prompt}</p>
+            <p className="font-mono-num text-3xl sm:text-4xl font-bold">{q.prompt}</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             {q.options.map((opt, idx) => (

@@ -106,13 +106,14 @@ export function AdminDashboard() {
     isExecutiveAdmin,
     setActiveTab,
     launchGame,
+    onlinePlayers: fbOnlinePlayers,
     adminSetUserTier,
     adminSetUserStopped,
     adminDeleteUser,
   } = useApp();
   const [accounts, setAccounts] = useState<AdminAccountSummary[]>([]);
   const [activities, setActivities] = useState<ActivityLogItem[]>([]);
-  const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayerInfo[]>([]);
+  const [wsOnlinePlayers, setWsOnlinePlayers] = useState<OnlinePlayerInfo[]>([]);
   const [activeRooms, setActiveRooms] = useState<ActiveRoomInfo[]>([]);
   const [playRate, setPlayRate] = useState<PlayRateAnalytics | null>(null);
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
@@ -241,7 +242,7 @@ export function AdminDashboard() {
         (a, b) => b.timestamp - a.timestamp,
       );
       setActivities(combinedActivity);
-      setOnlinePlayers(serverData.onlinePlayers || []);
+      setWsOnlinePlayers(serverData.onlinePlayers || []);
       setActiveRooms(serverData.activeRooms || []);
       setPlayRate(serverData.playRateAnalytics || null);
     } catch (err) {
@@ -250,6 +251,24 @@ export function AdminDashboard() {
       setLoading(false);
     }
   }, [isAdmin, isOnline, user]);
+
+  const onlinePlayers = useMemo(() => {
+    const merged = new Map<string, OnlinePlayerInfo>();
+    for (const p of fbOnlinePlayers) {
+      merged.set(p.uid || p.clientId, {
+        clientId: p.clientId || p.uid,
+        displayName: p.displayName,
+        profilePicture: p.profilePicture,
+        theme: p.theme,
+        xp: p.xp,
+        roomCode: p.roomCode,
+      });
+    }
+    for (const p of wsOnlinePlayers) {
+      merged.set(p.clientId, p);
+    }
+    return Array.from(merged.values());
+  }, [fbOnlinePlayers, wsOnlinePlayers]);
 
   useEffect(() => {
     loadData();
@@ -1114,10 +1133,10 @@ export function AdminDashboard() {
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bm-card rounded-3xl p-5 sm:p-6 space-y-4">
             <h2 className="font-display text-lg font-bold">
-              Connected WebSocket Players ({onlinePlayers.length})
+              Live Online Players ({onlinePlayers.length})
             </h2>
             {onlinePlayers.length === 0 ? (
-              <p className="text-xs opacity-70">No active WebSocket clients right now.</p>
+              <p className="text-xs opacity-70">No active online players right now.</p>
             ) : (
               <div className="bm-divide-hairline">
                 {onlinePlayers.map((p) => (

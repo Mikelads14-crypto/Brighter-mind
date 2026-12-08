@@ -210,7 +210,7 @@ export function BrightRunDash3D({
     const won = dist >= 80;
     const totalCoins = Math.max(15, g.coinsCollected * 2 + Math.floor(dist / 12));
     const totalGems = g.gemsCollected + (dist >= 250 ? 2 : 1);
-    const totalFrost = g.frostCollected + (dist >= 400 ? 1 : 0);
+    const totalFrost = g.frostCollected + (dist >= 1200 ? 1 : 0);
     const totalXp = Math.max(40, Math.floor(dist * 0.65) + g.coinsCollected * 6);
     const finalScore = dist * 5 + g.coinsCollected * 25 + g.gemsCollected * 60 + g.frostCollected * 90;
     playSound('success');
@@ -300,8 +300,8 @@ export function BrightRunDash3D({
       return;
     }
 
-    const width = Math.max(320, container.clientWidth || 760);
-    const height = Math.max(280, container.clientHeight || 400);
+    const width = Math.max(240, container.clientWidth || 760);
+    const height = Math.max(260, container.clientHeight || 400);
     renderer.setSize(width, height);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -534,7 +534,7 @@ export function BrightRunDash3D({
     function spawnPickup(zPos: number) {
       const lane = Math.floor(Math.random() * 3) - 1;
       const roll = Math.random();
-      const kind: TrackPickup['kind'] = roll < 0.08 ? 'frost' : roll < 0.25 ? 'gem' : 'coin';
+      const kind: TrackPickup['kind'] = roll < 0.01 ? 'frost' : roll < 0.25 ? 'gem' : 'coin';
       const geo = kind === 'frost' ? frostGeo : kind === 'gem' ? gemGeo : coinGeo;
       const mat = kind === 'frost' ? frostMat : kind === 'gem' ? gemMat : coinMat;
       const mesh = new THREE.Mesh(geo, mat);
@@ -570,8 +570,8 @@ export function BrightRunDash3D({
 
     const onResize = () => {
       if (!container) return;
-      const nw = Math.max(320, container.clientWidth);
-      const nh = Math.max(280, container.clientHeight);
+      const nw = Math.max(240, container.clientWidth);
+      const nh = Math.max(260, container.clientHeight);
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
@@ -945,7 +945,7 @@ export function BrightRunDash3D({
             <button
               type="button"
               onClick={cashOutEndlessRun}
-              className="rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-black text-slate-950 hover:bg-emerald-400 inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[38px] rounded-lg bg-emerald-500 px-3 py-1 text-xs font-black text-slate-950 hover:bg-emerald-400 inline-flex items-center gap-1 cursor-pointer"
             >
               <Flag className="w-3.5 h-3.5" />
               Bank Run
@@ -956,7 +956,7 @@ export function BrightRunDash3D({
 
       <div className="relative rounded-2xl overflow-hidden border bm-border-hairline shadow-xl bg-slate-950">
         {webglError ? (
-          <div className="h-[360px] flex flex-col items-center justify-center p-6 text-center text-white space-y-3">
+          <div className="h-[300px] sm:h-[360px] flex flex-col items-center justify-center p-6 text-center text-white space-y-3">
             <p className="font-display text-lg font-bold">3D Graphics Context Unavailable</p>
             <p className="text-xs text-white/75 max-w-md">
               Your browser paused WebGL hardware acceleration. Refresh or try another browser tab to launch Endless 3D BrightRun Dash.
@@ -965,7 +965,7 @@ export function BrightRunDash3D({
         ) : (
           <div
             ref={mountRef}
-            className="w-full h-[350px] sm:h-[420px] touch-none select-none cursor-pointer"
+            className="w-full h-[300px] sm:h-[420px] touch-none select-none cursor-pointer [&_canvas]:max-w-full"
           />
         )}
 
@@ -984,7 +984,7 @@ export function BrightRunDash3D({
         )}
 
         {phase === 'ready' && !webglError && (
-          <div className="absolute inset-0 bg-slate-950/80 flex flex-col items-center justify-center p-6 text-center text-white space-y-4">
+          <div className="absolute inset-0 bg-slate-950/80 flex flex-col items-center justify-center p-4 sm:p-6 text-center text-white space-y-3 sm:space-y-4">
             <span className="text-[11px] uppercase tracking-widest font-bold text-cyan-300">
               Endless 3D Mode · Continuous Escalating Speed
             </span>

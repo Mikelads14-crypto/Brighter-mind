@@ -795,13 +795,14 @@
   --bm-hairline: rgba(254, 240, 138, 0.16);
 }
 
+html,
 body {
   margin: 0;
   background-color: var(--bm-bg);
   color: var(--bm-text);
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: background-color 220ms ease, color 180ms ease;
 }
 

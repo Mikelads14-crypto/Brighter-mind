@@ -612,8 +612,8 @@ export function Chess3DGame({
       return;
     }
 
-    const w = Math.max(320, container.clientWidth || 720);
-    const h = Math.max(380, container.clientHeight || 500);
+    const w = Math.max(240, container.clientWidth || 720);
+    const h = Math.max(280, container.clientHeight || 500);
     renderer.setSize(w, h);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -809,8 +809,8 @@ export function Chess3DGame({
 
     const onResize = () => {
       if (!container) return;
-      const nw = Math.max(320, container.clientWidth);
-      const nh = Math.max(380, container.clientHeight);
+      const nw = Math.max(240, container.clientWidth);
+      const nh = Math.max(280, container.clientHeight);
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
@@ -881,7 +881,7 @@ export function Chess3DGame({
             <button
               type="button"
               onClick={() => setVsBot((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-1.5 text-xs font-bold cursor-pointer"
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-1.5 text-xs font-bold cursor-pointer"
             >
               {vsBot ? <Bot className="w-3.5 h-3.5" /> : <Users className="w-3.5 h-3.5" />}
               {vsBot ? 'vs Bot' : '2 Players'}
@@ -897,7 +897,7 @@ export function Chess3DGame({
                 setWebglError(false);
                 setViewMode('3d-angled');
               }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+              className={`min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
                 viewMode === '3d-angled' && !webglError ? 'bm-btn-accent' : 'opacity-80 hover:opacity-100'
               }`}
             >
@@ -910,7 +910,7 @@ export function Chess3DGame({
                 setWebglError(false);
                 setViewMode('3d-top');
               }}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+              className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
                 viewMode === '3d-top' && !webglError ? 'bm-btn-accent' : 'opacity-80 hover:opacity-100'
               }`}
             >
@@ -919,7 +919,7 @@ export function Chess3DGame({
             <button
               type="button"
               onClick={() => setViewMode('2d-clear')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+              className={`min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
                 showing2D ? 'bm-btn-accent' : 'opacity-80 hover:opacity-100'
               }`}
             >
@@ -939,7 +939,7 @@ export function Chess3DGame({
                 setActiveTab('shop');
               }
             }}
-            className="bm-input rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
+            className="bm-input min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
           >
             {BOARD_STYLE_OPTIONS.map((st) => {
               const unlocked = canUseBoardStyle(st.id);
@@ -954,7 +954,7 @@ export function Chess3DGame({
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-1.5 text-xs font-bold cursor-pointer"
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-1.5 text-xs font-bold cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             New Match
@@ -1004,19 +1004,19 @@ export function Chess3DGame({
       {/* Main Board Stage */}
       {showing2D ? (
         <div
-          className="rounded-3xl p-3 sm:p-5 shadow-2xl mx-auto max-w-[540px]"
+          className="rounded-3xl p-2 sm:p-5 shadow-2xl mx-auto max-w-[540px]"
           style={{ backgroundColor: styleMeta.frameColor }}
         >
-          <div className="grid grid-cols-[20px_1fr_20px] gap-1.5 items-center">
+          <div className="grid grid-cols-[16px_1fr_16px] sm:grid-cols-[20px_1fr_20px] gap-1 sm:gap-1.5 items-center">
             <div />
-            <div className="grid grid-cols-8 text-center text-[11px] font-bold text-slate-200/85">
+            <div className="grid grid-cols-8 text-center text-[10px] sm:text-[11px] font-bold text-slate-200/85">
               {renderCols.map((c) => (
                 <span key={`top-${c}`}>{FILES[c]}</span>
               ))}
             </div>
             <div />
 
-            <div className="grid grid-rows-8 h-full items-center text-center text-[11px] font-bold text-slate-200/85">
+            <div className="grid grid-rows-8 h-full items-center text-center text-[10px] sm:text-[11px] font-bold text-slate-200/85">
               {renderRows.map((r) => (
                 <span key={`left-${r}`}>{RANKS[r]}</span>
               ))}
@@ -1049,7 +1049,7 @@ export function Chess3DGame({
                     >
                       {piece && (
                         <span
-                          className="text-2xl sm:text-4xl leading-none font-normal pointer-events-none"
+                          className="text-xl sm:text-4xl leading-none font-normal pointer-events-none"
                           style={
                             piece.color === 'w'
                               ? {
@@ -1069,10 +1069,10 @@ export function Chess3DGame({
                       )}
 
                       {isLegal && !piece && (
-                        <span className="w-3.5 h-3.5 rounded-full bg-emerald-500/90 ring-2 ring-white/80 shadow" />
+                        <span className="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-emerald-500/90 ring-2 ring-white/80 shadow" />
                       )}
                       {isLegal && piece && (
-                        <span className="absolute inset-1 rounded-full border-[3px] border-rose-500 pointer-events-none" />
+                        <span className="absolute inset-0.5 sm:inset-1 rounded-full border-2 sm:border-[3px] border-rose-500 pointer-events-none" />
                       )}
                     </button>
                   );
@@ -1080,14 +1080,14 @@ export function Chess3DGame({
               )}
             </div>
 
-            <div className="grid grid-rows-8 h-full items-center text-center text-[11px] font-bold text-slate-200/85">
+            <div className="grid grid-rows-8 h-full items-center text-center text-[10px] sm:text-[11px] font-bold text-slate-200/85">
               {renderRows.map((r) => (
                 <span key={`right-${r}`}>{RANKS[r]}</span>
               ))}
             </div>
 
             <div />
-            <div className="grid grid-cols-8 text-center text-[11px] font-bold text-slate-200/85">
+            <div className="grid grid-cols-8 text-center text-[10px] sm:text-[11px] font-bold text-slate-200/85">
               {renderCols.map((c) => (
                 <span key={`bot-${c}`}>{FILES[c]}</span>
               ))}
@@ -1097,7 +1097,7 @@ export function Chess3DGame({
         </div>
       ) : (
         <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-xl">
-          <div ref={mountRef} className="w-full h-[430px] sm:h-[520px] cursor-pointer" />
+          <div ref={mountRef} className="w-full h-[330px] sm:h-[500px] cursor-pointer [&_canvas]:max-w-full" />
         </div>
       )}
 

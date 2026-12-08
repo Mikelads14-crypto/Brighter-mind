@@ -32,7 +32,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
 
   return (
     <div className="max-w-5xl mx-auto py-6 sm:py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-      <div className="lg:col-span-5 bm-card rounded-3xl p-7 sm:p-9 flex flex-col justify-between space-y-6">
+      <div className="lg:col-span-5 bm-card rounded-3xl p-5 sm:p-9 flex flex-col justify-between space-y-6">
         <div className="space-y-4">
           <p className="text-xs font-medium tracking-wide opacity-80">
             {isSignUp ? 'Create Account · Free Starter Bonus' : 'Welcome Back · Sync Progress'}
@@ -66,7 +66,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
         </ul>
       </div>
 
-      <div className="lg:col-span-7 bm-card-solid rounded-3xl p-7 sm:p-9 space-y-6">
+      <div className="lg:col-span-7 bm-card-solid rounded-3xl p-5 sm:p-9 space-y-6">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <h2 className="font-display text-2xl font-bold">
             {isSignUp ? 'Sign Up' : 'Log In'}
@@ -78,7 +78,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
                 clearAuthError();
                 setActiveTab('login');
               }}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px] ${
+              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[42px] ${
                 !isSignUp ? 'bm-btn-accent' : 'opacity-75 hover:opacity-100'
               }`}
             >
@@ -90,7 +90,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
                 clearAuthError();
                 setActiveTab('signup');
               }}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px] ${
+              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[42px] ${
                 isSignUp ? 'bm-btn-accent' : 'opacity-75 hover:opacity-100'
               }`}
             >
@@ -214,7 +214,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
             <button
               type="button"
               onClick={() => setActiveTab('home')}
-              className="bm-control px-4 py-2 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+              className="bm-control min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
             >
               Open Your Dashboard
             </button>

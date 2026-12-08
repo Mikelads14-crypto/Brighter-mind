@@ -25,10 +25,10 @@ function AppShell() {
 
   if (user.accountStopped) {
     return (
-      <div className="min-h-screen flex flex-col relative">
+      <div className="min-h-screen flex flex-col relative overflow-x-clip">
         <BackgroundLayer />
-        <main className="flex-1 flex items-center justify-center px-4 py-12">
-          <div className="bm-card-solid w-full max-w-md rounded-3xl p-8 text-center space-y-5 shadow-2xl">
+        <main className="flex-1 flex items-center justify-center px-3 sm:px-4 py-10 sm:py-12">
+          <div className="bm-card-solid w-full max-w-md rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-2xl">
             <div className="w-14 h-14 mx-auto rounded-2xl bm-well flex items-center justify-center">
               <ShieldAlert className="w-7 h-7" style={{ color: 'var(--bm-danger-color)' }} />
             </div>
@@ -54,11 +54,11 @@ function AppShell() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col relative">
+    <div className="min-h-screen flex flex-col relative overflow-x-clip">
       <BackgroundLayer />
       <TopHeader />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-20 md:pb-10">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 sm:pt-6 pb-24 md:pb-10 overflow-x-clip">
         {adminDailyClaimNotice && (
           <div
             role="status"
@@ -72,7 +72,7 @@ function AppShell() {
               type="button"
               aria-label="Dismiss daily admin notice"
               onClick={dismissAdminDailyNotice}
-              className="bm-control min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center cursor-pointer shrink-0"
+              className="bm-control min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -90,32 +90,32 @@ function AppShell() {
         {activeTab === 'admin' && <AdminDashboard />}
       </main>
 
-      <footer className="border-t bm-border-hairline py-5 px-6 pb-20 md:pb-6 text-xs opacity-80">
+      <footer className="border-t bm-border-hairline py-5 px-4 sm:px-6 pb-24 md:pb-6 text-xs opacity-80">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
             <span>BrightMind</span>
             <span aria-hidden="true">·</span>
             <span className="font-semibold">Endorsed by Frost Studios</span>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-5">
             <button
               type="button"
               onClick={() => setActiveTab('signup')}
-              className="hover:opacity-100 underline underline-offset-4 cursor-pointer"
+              className="min-h-[36px] py-1 hover:opacity-100 underline underline-offset-4 cursor-pointer"
             >
               Sign Up
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('login')}
-              className="hover:opacity-100 underline underline-offset-4 cursor-pointer"
+              className="min-h-[36px] py-1 hover:opacity-100 underline underline-offset-4 cursor-pointer"
             >
               Log In
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('shop')}
-              className="hover:opacity-100 underline underline-offset-4 cursor-pointer"
+              className="min-h-[36px] py-1 hover:opacity-100 underline underline-offset-4 cursor-pointer"
             >
               Shop Themes, Scenes & 3D Runners
             </button>

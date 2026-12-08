@@ -38,7 +38,7 @@ export function DailyPage() {
   const handleClaimWeekly = async () => {
     const res = await claimWeeklyXpAward();
     if (res.ok) {
-      showNotice('Weekly XP Award claimed! +250 Coins, +15 Gems, +5 Frost Coins added.');
+      showNotice('Weekly XP Award claimed! +250 Coins, +15 Gems, +1 Frost Coin added.');
     } else if (res.error) {
       showNotice(res.error);
     }
@@ -123,7 +123,7 @@ export function DailyPage() {
                 <Gem className="w-3.5 h-3.5" style={{ color: 'var(--bm-gem-color)' }} /> +15 Gems
               </span>
               <span className="inline-flex items-center gap-1">
-                <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--bm-frost-color)' }} /> +5 Frost
+                <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--bm-frost-color)' }} /> +1 Frost
               </span>
             </div>
 
@@ -173,7 +173,8 @@ export function DailyPage() {
                   <div className="min-w-0">
                     <p className="text-xs font-bold truncate">{m.title}</p>
                     <p className="text-[11px] opacity-75 font-mono-num">
-                      {m.xpTarget} XP · +{m.rewardCoins}c +{m.rewardGems}g +{m.rewardFrostCoins}f
+                      {m.xpTarget} XP · +{m.rewardCoins}c +{m.rewardGems}g
+                      {m.rewardFrostCoins > 0 ? ` +${m.rewardFrostCoins}f` : ''}
                     </p>
                   </div>
                   <button

@@ -475,6 +475,20 @@ service cloud.firestore {
       && data.createdAt is timestamp;
     }
 
+    function isValidUserNotification(data, userId) {
+      return data.keys().hasAll(['uid', 'type', 'title', 'body', 'read', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'type', 'title', 'body', 'read', 'senderUid', 'senderName', 'roomCode', 'createdAt'])
+      && data.uid is string && data.uid == userId && isValidId(data.uid)
+      && data.type is string && data.type in ['reward', 'tier', 'milestone', 'arena_invite', 'system']
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+      && data.body is string && data.body.size() >= 1 && data.body.size() <= 240
+      && data.read is bool
+      && (!('senderUid' in data) || isValidId(data.senderUid))
+      && (!('senderName' in data) || (data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40))
+      && (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 16 && data.roomCode.matches('^[A-Z0-9]+$')))
+      && data.createdAt is timestamp;
+    }
+
     function isValidLeaderboardEntry(data, entryId) {
       return data.keys().hasAll(['uid', 'displayName', 'xp', 'coins', 'gems', 'gamesWon', 'isPublic', 'updatedAt'])
       && data.keys().hasOnly(['uid', 'displayName', 'profilePicture', 'xp', 'coins', 'gems', 'frostCoins', 'gamesWon', 'tier', 'isPro', 'isPublic', 'updatedAt'])
@@ -502,6 +516,51 @@ service cloud.firestore {
       && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 200
       && data.coinsDelta is int && data.coinsDelta >= -10000 && data.coinsDelta <= 10000
       && data.gemsDelta is int && data.gemsDelta >= -1000 && data.gemsDelta <= 1000
+      && data.createdAt is timestamp;
+    }
+
+    function isValidArenaPresence(data, presenceId) {
+      return data.keys().hasAll(['uid', 'displayName', 'activeTheme', 'xp', 'inRoom', 'isOnline', 'updatedAt'])
+      && data.keys().hasOnly(['uid', 'displayName', 'profilePicture', 'activeTheme', 'xp', 'tier', 'inRoom', 'roomCode', 'isOnline', 'updatedAt'])
+      && data.uid is string && data.uid == presenceId && isValidId(data.uid)
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+      && (!('profilePicture' in data) || isValidProfilePicture(data.profilePicture))
+      && isValidTheme(data.activeTheme)
+      && data.xp is int && data.xp >= 0 && data.xp <= 10000000
+      && (!('tier' in data) || (data.tier is string && data.tier in ['free', 'plus', 'pro', 'ultra']))
+      && data.inRoom is bool
+      && (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() <= 16 && data.roomCode.matches('^[A-Z0-9]*$')))
+      && data.isOnline is bool
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidArenaRoom(data, roomCode) {
+      return data.keys().hasAll(['roomCode', 'mode', 'status', 'hostUid', 'maxPlayers', 'memberUids', 'players', 'roundIdx', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly(['roomCode', 'mode', 'status', 'hostUid', 'maxPlayers', 'memberUids', 'players', 'roundIdx', 'rounds', 'boardState', 'winnerUid', 'winnerName', 'createdAt', 'updatedAt'])
+      && data.roomCode is string && data.roomCode == roomCode && data.roomCode.size() >= 4 && data.roomCode.size() <= 12 && data.roomCode.matches('^[A-Z0-9]+$')
+      && data.mode is string && data.mode in ['word-scramble', 'math-sprint', 'trivia-duel', 'word-swipe', 'chess', 'ludo', 'scrabble', 'monopoly']
+      && data.status is string && data.status in ['waiting', 'playing', 'finished']
+      && isValidId(data.hostUid)
+      && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 4
+      && data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 4 && data.memberUids[0] is string
+      && data.players is list && data.players.size() >= 1 && data.players.size() <= 4 && data.players[0] is map
+      && data.roundIdx is int && data.roundIdx >= 0 && data.roundIdx <= 50
+      && (!('rounds' in data) || (data.rounds is list && data.rounds.size() <= 15 && (data.rounds.size() == 0 || data.rounds[0] is map)))
+      && (!('boardState' in data) || data.boardState is map)
+      && (!('winnerUid' in data) || (data.winnerUid is string && data.winnerUid.size() <= 128))
+      && (!('winnerName' in data) || (data.winnerName is string && data.winnerName.size() <= 40))
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidArenaMessage(data) {
+      return data.keys().hasAll(['roomCode', 'senderUid', 'senderName', 'text', 'createdAt'])
+      && data.keys().hasOnly(['roomCode', 'senderUid', 'senderName', 'senderPicture', 'text', 'createdAt'])
+      && data.roomCode is string && data.roomCode.size() >= 1 && data.roomCode.size() <= 16 && data.roomCode.matches('^[A-Z0-9]+$')
+      && data.senderUid is string && data.senderUid == request.auth.uid && isValidId(data.senderUid)
+      && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40
+      && (!('senderPicture' in data) || isValidProfilePicture(data.senderPicture))
+      && data.text is string && data.text.size() >= 1 && data.text.size() <= 280
       && data.createdAt is timestamp;
     }
 
@@ -579,7 +638,7 @@ service cloud.firestore {
                 ])
                 && incoming().coins <= safeCoins(existing(), 0) + 2000
                 && incoming().gems <= safeGems(existing(), 0) + 200
-                && incoming().frostCoins <= safeFrost(existing(), 0) + 50
+                && incoming().frostCoins <= safeFrost(existing(), 0) + 15
               )
               ||
               // Action: Moderation auto-freeze when chat profanity filter triggers
@@ -640,6 +699,36 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/users/$(userId));
       }
+
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(notificationId) && (request.auth.uid == userId || isAdmin());
+        allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(notificationId)
+          && isValidUserNotification(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().read == false
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (
+            request.auth.uid == userId
+            || isAdmin()
+            || (
+              incoming().type == 'arena_invite'
+              && 'senderUid' in incoming()
+              && incoming().senderUid == request.auth.uid
+              && 'roomCode' in incoming()
+              && incoming().roomCode.size() >= 4
+            )
+          );
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(notificationId)
+          && isValidUserNotification(incoming(), userId)
+          && request.auth.uid == userId
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+          && incoming().read is bool;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(notificationId)
+          && (request.auth.uid == userId || isAdmin());
+      }
     }
 
     match /leaderboard/{entryId} {
@@ -661,6 +750,113 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(activityId)
         && isValidActivityLog(incoming())
         && incoming().createdAt == request.time;
+    }
+
+    match /arenaPresence/{presenceId} {
+      allow get: if isSignedIn() && isValidId(presenceId)
+        && (resource.data.isOnline == true || resource.data.uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.isOnline == true;
+      allow create: if isSignedIn() && isValidId(presenceId) && presenceId == request.auth.uid
+        && isValidArenaPresence(incoming(), presenceId)
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(presenceId) && presenceId == request.auth.uid
+        && isValidArenaPresence(incoming(), presenceId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'profilePicture', 'activeTheme', 'xp', 'tier', 'inRoom', 'roomCode', 'isOnline', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidId(presenceId)
+        && (presenceId == request.auth.uid || isAdmin());
+    }
+
+    match /arenaRooms/{roomCode} {
+      allow get: if isSignedIn() && isValidId(roomCode)
+        && (resource.data.status == 'waiting' || request.auth.uid in resource.data.memberUids || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.status == 'waiting' || request.auth.uid in resource.data.memberUids || isAdmin());
+      allow create: if isSignedIn() && isValidId(roomCode)
+        && isValidArenaRoom(incoming(), roomCode)
+        && incoming().hostUid == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && incoming().status == 'waiting'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(roomCode)
+        && isValidArenaRoom(incoming(), roomCode)
+        && incoming().roomCode == existing().roomCode
+        && incoming().hostUid == existing().hostUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status != 'finished'
+        && (
+          isAdmin()
+          || (
+            // Action: Join waiting room
+            existing().status == 'waiting'
+            && !(request.auth.uid in existing().memberUids)
+            && request.auth.uid in incoming().memberUids
+            && incoming().memberUids.size() <= existing().maxPlayers
+            && incoming().status == 'waiting'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'players', 'updatedAt'])
+          )
+          || (
+            // Action: Leave room while waiting or playing
+            request.auth.uid in existing().memberUids
+            && !(request.auth.uid in incoming().memberUids)
+            && incoming().memberUids.size() >= 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'players', 'status', 'winnerUid', 'winnerName', 'updatedAt'])
+          )
+          || (
+            // Action: Sync game start, round progress, score update, board state, or finish
+            request.auth.uid in existing().memberUids
+            && incoming().memberUids == existing().memberUids
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'players', 'roundIdx', 'rounds', 'boardState', 'winnerUid', 'winnerName', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(roomCode)
+        && (request.auth.uid == resource.data.hostUid || request.auth.uid in resource.data.memberUids || isAdmin());
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(roomCode) && isValidId(messageId)
+          && (
+            isAdmin()
+            || (
+              exists(/databases/$(database)/documents/arenaRooms/$(roomCode))
+              && request.auth.uid in get(/databases/$(database)/documents/arenaRooms/$(roomCode)).data.memberUids
+            )
+          );
+        allow list: if isSignedIn() && resource.data.roomCode == roomCode
+          && (
+            isAdmin()
+            || (
+              exists(/databases/$(database)/documents/arenaRooms/$(roomCode))
+              && request.auth.uid in get(/databases/$(database)/documents/arenaRooms/$(roomCode)).data.memberUids
+            )
+          );
+        allow create: if isSignedIn() && isValidId(roomCode) && isValidId(messageId)
+          && isValidArenaMessage(incoming())
+          && incoming().roomCode == roomCode
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/arenaRooms/$(roomCode))
+          && request.auth.uid in get(/databases/$(database)/documents/arenaRooms/$(roomCode)).data.memberUids;
+        allow delete: if isSignedIn() && isValidId(roomCode) && isValidId(messageId)
+          && (resource.data.senderUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    match /arenaMessages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId)
+        && (resource.data.roomCode == 'LOBBY' || resource.data.senderUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.roomCode == 'LOBBY';
+      allow create: if isSignedIn() && isValidId(messageId)
+        && isValidArenaMessage(incoming())
+        && incoming().roomCode == 'LOBBY'
+        && incoming().createdAt == request.time;
+      allow delete: if isSignedIn() && isValidId(messageId)
+        && (resource.data.senderUid == request.auth.uid || isAdmin());
     }
   }
 }

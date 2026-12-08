@@ -7,7 +7,9 @@ import {
   ALL_THEME_IDS,
   auth,
   claimTierAndAdminRewardsFirestore,
+  createUserNotification,
   deleteGoogleUserAccount,
+  deleteNotification,
   fetchGoogleLeaderboard,
   firebaseLogInWithEmail,
   firebaseSignUpWithEmail,
@@ -17,14 +19,21 @@ import {
   googleProvider,
   loadOrCreateGoogleProfile,
   logFirestoreActivity,
+  markAllNotificationsRead,
+  markNotificationRead,
   recordGoogleProgress,
+  removeArenaPresence,
   sanitizeProfilePicture,
   setGoogleUserStoppedStatus,
   setGoogleUserTierStatus,
   signInWithRedirect,
+  subscribeToArenaPresence,
+  subscribeToNotifications,
+  subscribeToUserProfile,
   syncPublicLeaderboard,
   updateGoogleCustomization,
   updateGoogleUnlock,
+  upsertArenaPresence,
 } from '../firebase';
 import { translate } from '../data/i18n';
 import {
@@ -47,10 +56,13 @@ import type {
   LanguageCode,
   LeaderboardEntry,
   NavTab,
+  NotificationType,
+  OnlinePlayerPresence,
   PurchasableGameId,
   RunnerId,
   SubscriptionTier,
   ThemeId,
+  UserNotification,
   UserProfile,
 } from '../types/app';
 
@@ -229,17 +241,33 @@ interface AppContextValue {
   dailyChallenges: DailyChallengeItem[];
   leaderboard: LeaderboardEntry[];
   refreshLeaderboard: () => Promise<void>;
+  notifications: UserNotification[];
+  unreadNotificationCount: number;
+  markNotificationAsRead: (id: string) => Promise<void>;
+  markAllNotificationsAsRead: () => Promise<void>;
+  dismissNotification: (id: string) => Promise<void>;
+  pushNotification: (params: {
+    type: NotificationType;
+    title: string;
+    body: string;
+    roomCode?: string;
+  }) => Promise<void>;
+  onlinePlayers: OnlinePlayerPresence[];
+  sendArenaInvite: (targetUid: string, roomCode: string, modeLabel?: string) => Promise<boolean>;
   signUpWithBackend: (displayName: string, email: string, password: string) => Promise<boolean>;
   logInWithBackend: (email: string, password: string) => Promise<boolean>;
   logInWithGoogle: () => Promise<boolean>;
   logOut: () => Promise<void>;
   clearAuthError: () => void;
-  updateDisplayName: (name: string) => Promise<void>;
+  updateDisplayName: (name: string) => Promise<{ ok: boolean; error?: string }>;
   updateProfilePicture: (pic: string) => Promise<{ ok: boolean; error?: string }>;
   uploadAvatarDataUrl: (dataUrl: string) => Promise<{ ok: boolean; error?: string }>;
-  toggleColorMode: (mode?: ColorMode) => Promise<void>;
-  setLanguage: (lang: LanguageCode) => Promise<void>;
-  updateSlideshowSettings: (enabled: boolean, intervalSec: number) => Promise<void>;
+  toggleColorMode: (mode?: ColorMode) => Promise<{ ok: boolean; error?: string }>;
+  setLanguage: (lang: LanguageCode) => Promise<{ ok: boolean; error?: string }>;
+  updateSlideshowSettings: (
+    enabled: boolean,
+    intervalSec: number,
+  ) => Promise<{ ok: boolean; error?: string }>;
   canUseGame: (gameId: GameModeId) => boolean;
   unlockGame: (gameId: PurchasableGameId) => Promise<{ ok: boolean; error?: string }>;
   canUseBoardStyle: (styleId: BoardStyleId) => boolean;
@@ -365,11 +393,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeDailyId, setActiveDailyId] = useState<string | null>(null);
   const [dailyChallenges, setDailyChallenges] = useState<DailyChallengeItem[]>(FALLBACK_DAILY);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayerPresence[]>([]);
   const [adminDailyClaimNotice, setAdminDailyClaimNotice] = useState<string | null>(null);
   const loggedSessionUidRef = useRef<string | null>(null);
-  const claimedRewardKeyRef = useRef<string | null>(null);
+  const resolvedRewardKeysRef = useRef<Set<string>>(new Set());
+  const claimedRewardPromisesRef = useRef<Map<string, Promise<UserProfile>>>(new Map());
+  const lastPresenceKeyRef = useRef<string>('');
   const userRef = useRef<UserProfile>(user);
   userRef.current = user;
+
+  const commitUser = useCallback((updater: UserProfile | ((prev: UserProfile) => UserProfile)) => {
+    setUser((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      userRef.current = next;
+      return next;
+    });
+  }, []);
 
   const adminRole: AdminRole =
     user.authProvider === 'google'
@@ -400,6 +440,85 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const t = useCallback((key: string) => translate(language, key), [language]);
 
   const dismissAdminDailyNotice = useCallback(() => setAdminDailyClaimNotice(null), []);
+
+  const pushNotification = useCallback(
+    async (params: {
+      type: NotificationType;
+      title: string;
+      body: string;
+      roomCode?: string;
+    }) => {
+      const curUser = userRef.current;
+      if (isOnline && auth.currentUser && auth.currentUser.uid === curUser.uid && !backendToken) {
+        await createUserNotification(curUser.uid, params);
+        return;
+      }
+      const localItem: UserNotification = {
+        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        uid: curUser.uid,
+        type: params.type,
+        title: params.title,
+        body: params.body,
+        read: false,
+        roomCode: params.roomCode,
+        timestamp: Date.now(),
+      };
+      setNotifications((prev) => [localItem, ...prev].slice(0, 40));
+    },
+    [backendToken, isOnline],
+  );
+
+  const markNotificationAsRead = useCallback(
+    async (id: string) => {
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+      const curUser = userRef.current;
+      if (isOnline && auth.currentUser && auth.currentUser.uid === curUser.uid && !id.startsWith('local-')) {
+        await markNotificationRead(curUser.uid, id).catch(() => {});
+      }
+    },
+    [isOnline],
+  );
+
+  const markAllNotificationsAsRead = useCallback(async () => {
+    const unreadIds = notifications.filter((n) => !n.read && !n.id.startsWith('local-')).map((n) => n.id);
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    const curUser = userRef.current;
+    if (isOnline && auth.currentUser && auth.currentUser.uid === curUser.uid && unreadIds.length > 0) {
+      await markAllNotificationsRead(curUser.uid, unreadIds).catch(() => {});
+    }
+  }, [isOnline, notifications]);
+
+  const dismissNotification = useCallback(
+    async (id: string) => {
+      setNotifications((prev) => prev.filter((n) => n.id !== id));
+      const curUser = userRef.current;
+      if (isOnline && auth.currentUser && auth.currentUser.uid === curUser.uid && !id.startsWith('local-')) {
+        await deleteNotification(curUser.uid, id).catch(() => {});
+      }
+    },
+    [isOnline],
+  );
+
+  const sendArenaInvite = useCallback(
+    async (targetUid: string, roomCode: string, modeLabel = 'Arena Match'): Promise<boolean> => {
+      const curUser = userRef.current;
+      if (!isOnline || !auth.currentUser || !targetUid || !roomCode) return false;
+      try {
+        await createUserNotification(targetUid, {
+          type: 'arena_invite',
+          title: `Invite from ${curUser.displayName}`,
+          body: `${curUser.displayName} invited you to ${modeLabel} (Room ${roomCode}).`,
+          senderUid: curUser.uid,
+          senderName: curUser.displayName,
+          roomCode,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [isOnline],
+  );
 
   useEffect(() => {
     try {
@@ -442,40 +561,57 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!isOnline || !auth.currentUser || auth.currentUser.uid !== profile.uid) return profile;
       const today = new Date().toISOString().slice(0, 10);
       const claimKey = `${profile.uid}:${today}`;
-      if (claimedRewardKeyRef.current === claimKey) {
+      if (resolvedRewardKeysRef.current.has(claimKey)) {
         return profile;
       }
-      claimedRewardKeyRef.current = claimKey;
-      try {
-        const res = await claimTierAndAdminRewardsFirestore(profile.uid, today, profile);
-        const updated: UserProfile = {
-          ...profile,
-          coins: res.coins,
-          gems: res.gems,
-          frostCoins: res.frostCoins,
-          tier: res.tier,
-          isPro: res.isPro,
-          unlockedThemes: res.unlockedThemes,
-          unlockedBackgrounds: res.unlockedBackgrounds,
-          unlockedRunners: res.unlockedRunners,
-          lastDailyTierDate: res.lastDailyTierDate,
-          lastMonthlyFrostDate: res.lastMonthlyFrostDate,
-        };
-        if (res.notice) {
-          setAdminDailyClaimNotice(res.notice);
-          logFirestoreActivity(updated, {
-            actionType: getVerifiedAdminRole(profile.email, auth.currentUser?.emailVerified)
-              ? 'admin'
-              : 'daily',
-            detail: res.notice.slice(0, 180),
-            coinsDelta: Math.min(10000, res.coinsAdded),
-            gemsDelta: Math.min(1000, res.gemsAdded),
-          });
+      const inFlight = claimedRewardPromisesRef.current.get(claimKey);
+      if (inFlight) {
+        return inFlight;
+      }
+
+      const task = (async (): Promise<UserProfile> => {
+        try {
+          const res = await claimTierAndAdminRewardsFirestore(profile.uid, today, profile);
+          resolvedRewardKeysRef.current.add(claimKey);
+          const updated: UserProfile = {
+            ...profile,
+            coins: res.coins,
+            gems: res.gems,
+            frostCoins: res.frostCoins,
+            tier: res.tier,
+            isPro: res.isPro,
+            unlockedThemes: res.unlockedThemes,
+            unlockedBackgrounds: res.unlockedBackgrounds,
+            unlockedRunners: res.unlockedRunners,
+            lastDailyTierDate: res.lastDailyTierDate,
+            lastMonthlyFrostDate: res.lastMonthlyFrostDate,
+          };
+          if (res.notice) {
+            setAdminDailyClaimNotice(res.notice);
+            createUserNotification(profile.uid, {
+              type: 'reward',
+              title: 'Tier Reward Claimed',
+              body: res.notice,
+            }).catch(() => {});
+            logFirestoreActivity(updated, {
+              actionType: getVerifiedAdminRole(profile.email, auth.currentUser?.emailVerified)
+                ? 'admin'
+                : 'daily',
+              detail: res.notice.slice(0, 180),
+              coinsDelta: Math.min(10000, res.coinsAdded),
+              gemsDelta: Math.min(1000, res.gemsAdded),
+            });
+          }
+          return updated;
+        } catch {
+          return profile;
+        } finally {
+          claimedRewardPromisesRef.current.delete(claimKey);
         }
-        return updated;
-      } catch {
-        return profile;
-      }
+      })();
+
+      claimedRewardPromisesRef.current.set(claimKey, task);
+      return task;
     },
     [isOnline],
   );
@@ -501,7 +637,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             isGoogleProvider ? 'google' : 'backend',
           );
           loaded = await maybeClaimTierAndAdminRewards(loaded);
-          setUser(loaded);
+          commitUser(loaded);
           setBackendToken(null);
           setAuthError(null);
           setActiveTab((prev) => (prev === 'login' || prev === 'signup' ? 'home' : prev));
@@ -522,7 +658,80 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthReady(true);
     });
     return unsub;
-  }, [isOnline, maybeClaimTierAndAdminRewards]);
+  }, [commitUser, isOnline, maybeClaimTierAndAdminRewards]);
+
+  // Real-time Firestore profile sync, notifications, and live online presence listeners
+  const activeFbUid = authReady && isOnline && auth.currentUser?.uid === user.uid && !backendToken ? user.uid : null;
+  const activeFbProvider: 'google' | 'backend' = user.authProvider === 'google' ? 'google' : 'backend';
+
+  useEffect(() => {
+    if (!activeFbUid) return;
+    const unsubProfile = subscribeToUserProfile(activeFbUid, activeFbProvider, (fresh) => {
+      const prevTier = userRef.current.tier;
+      commitUser(fresh);
+      if (fresh.tier !== prevTier && prevTier === 'free' && fresh.tier !== 'free') {
+        createUserNotification(fresh.uid, {
+          type: 'tier',
+          title: `Upgraded to ${fresh.tier.toUpperCase()}!`,
+          body: `Your BrightMind account now includes ${fresh.tier.toUpperCase()} perks and themes.`,
+        }).catch(() => {});
+      }
+    });
+    const unsubNotifs = subscribeToNotifications(activeFbUid, (items) => {
+      setNotifications(items);
+    });
+    return () => {
+      unsubProfile();
+      unsubNotifs();
+    };
+  }, [activeFbProvider, activeFbUid, commitUser]);
+
+  // Global Firestore online player presence listener (when signed into Firebase Auth)
+  const hasFirebaseSession = Boolean(authReady && isOnline && auth.currentUser?.uid);
+  useEffect(() => {
+    if (!hasFirebaseSession) {
+      setOnlinePlayers([]);
+      return;
+    }
+    const unsubPresence = subscribeToArenaPresence((players) => {
+      setOnlinePlayers(players);
+    });
+    return () => unsubPresence();
+  }, [hasFirebaseSession]);
+
+  // Keep current signed-in user published in arenaPresence (debounced/deduped, removed on pagehide/logout)
+  useEffect(() => {
+    if (!activeFbUid) return;
+    const key = `${user.uid}|${user.displayName}|${user.profilePicture || ''}|${user.activeTheme}|${user.xp}|${user.tier}|${Boolean(user.accountStopped)}`;
+    if (lastPresenceKeyRef.current === key) return;
+    const timer = window.setTimeout(() => {
+      lastPresenceKeyRef.current = key;
+      upsertArenaPresence(userRef.current, false, null).catch(() => {});
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [
+    activeFbUid,
+    user.accountStopped,
+    user.activeTheme,
+    user.displayName,
+    user.profilePicture,
+    user.tier,
+    user.uid,
+    user.xp,
+  ]);
+
+  useEffect(() => {
+    if (!activeFbUid) return;
+    const handleLeave = () => {
+      removeArenaPresence(activeFbUid).catch(() => {});
+    };
+    window.addEventListener('pagehide', handleLeave);
+    window.addEventListener('beforeunload', handleLeave);
+    return () => {
+      window.removeEventListener('pagehide', handleLeave);
+      window.removeEventListener('beforeunload', handleLeave);
+    };
+  }, [activeFbUid]);
 
   useEffect(() => {
     if (!isOnline) return;
@@ -784,36 +993,50 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [isOnline, maybeClaimTierAndAdminRewards]);
 
   const logOut = useCallback(async () => {
-    if (auth.currentUser && isOnline) {
+    const prevUid = auth.currentUser?.uid;
+    if (prevUid && isOnline) {
+      await removeArenaPresence(prevUid).catch(() => {});
       await signOut(auth).catch(() => {});
     }
     loggedSessionUidRef.current = null;
-    claimedRewardKeyRef.current = null;
+    resolvedRewardKeysRef.current.clear();
+    claimedRewardPromisesRef.current.clear();
+    lastPresenceKeyRef.current = '';
     setBackendToken(null);
-    setUser(DEFAULT_GUEST);
+    setNotifications([]);
+    commitUser(DEFAULT_GUEST);
     setActiveTab('home');
-  }, [isOnline]);
+  }, [commitUser, isOnline]);
 
   const isFirebaseBackedUser =
     auth.currentUser !== null && auth.currentUser.uid === user.uid && !backendToken;
 
   const updateDisplayName = useCallback(
-    async (name: string) => {
+    async (name: string): Promise<{ ok: boolean; error?: string }> => {
+      const curUser = userRef.current;
       const clean = name.trim().slice(0, 40);
-      if (clean.length < 2 || user.accountStopped) return;
-      setUser((prev) => ({ ...prev, displayName: clean }));
+      if (clean.length < 2) return { ok: false, error: 'Name must be at least 2 characters.' };
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
+      const nextUser = { ...curUser, displayName: clean };
+      commitUser(nextUser);
 
-      if (!isOnline) return;
-      if (isFirebaseBackedUser) {
-        await updateGoogleCustomization(user.uid, {
-          displayName: clean,
-          activeTheme: user.activeTheme,
-          colorMode: user.colorMode,
-          activeBackground: user.activeBackground,
-          activeRunner: user.activeRunner,
-        });
-        syncPublicLeaderboard({ ...user, displayName: clean }).catch(() => {});
-      } else if (user.authProvider === 'backend' && backendToken) {
+      if (!isOnline) return { ok: true };
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
+        try {
+          await updateGoogleCustomization(curUser.uid, {
+            displayName: clean,
+            activeTheme: curUser.activeTheme,
+            colorMode: curUser.colorMode,
+            activeBackground: curUser.activeBackground,
+            activeRunner: curUser.activeRunner,
+          });
+          syncPublicLeaderboard(nextUser).catch(() => {});
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, error: formatFirebaseAuthError(err) };
+        }
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         const res = await fetch('/api/profile', {
           method: 'PATCH',
           headers: {
@@ -824,37 +1047,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => null);
         if (res && res.ok) {
           const data = await res.json();
-          setUser(data.user);
+          commitUser(data.user);
         }
       }
+      return { ok: true };
     },
-    [backendToken, isFirebaseBackedUser, isOnline, user],
+    [backendToken, commitUser, isOnline],
   );
 
   const updateProfilePicture = useCallback(
     async (pic: string): Promise<{ ok: boolean; error?: string }> => {
-      if (user.accountStopped) {
+      const curUser = userRef.current;
+      if (curUser.accountStopped) {
         return { ok: false, error: 'Account is currently stopped.' };
       }
       const safePic = sanitizeProfilePicture(pic);
       if (!safePic) {
         return { ok: false, error: 'Unsupported profile picture format.' };
       }
-      const nextUser = { ...user, profilePicture: safePic };
-      setUser(nextUser);
+      const nextUser = { ...curUser, profilePicture: safePic };
+      commitUser(nextUser);
 
       if (!isOnline) return { ok: true };
-      if (isFirebaseBackedUser) {
-        await updateGoogleCustomization(user.uid, {
-          profilePicture: safePic,
-          activeTheme: user.activeTheme,
-          colorMode: user.colorMode,
-          activeBackground: user.activeBackground,
-          activeRunner: user.activeRunner,
-        });
-        syncPublicLeaderboard(nextUser).catch(() => {});
-        refreshLeaderboard();
-      } else if (user.authProvider === 'backend' && backendToken) {
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
+        try {
+          await updateGoogleCustomization(curUser.uid, {
+            profilePicture: safePic,
+            activeTheme: curUser.activeTheme,
+            colorMode: curUser.colorMode,
+            activeBackground: curUser.activeBackground,
+            activeRunner: curUser.activeRunner,
+          });
+          syncPublicLeaderboard(nextUser).catch(() => {});
+          refreshLeaderboard();
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, error: formatFirebaseAuthError(err) };
+        }
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         const res = await fetch('/api/profile', {
           method: 'PATCH',
           headers: {
@@ -865,21 +1096,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => null);
         if (res && res.ok) {
           const data = await res.json();
-          setUser(data.user);
+          commitUser(data.user);
           refreshLeaderboard();
         }
       }
       return { ok: true };
     },
-    [backendToken, isFirebaseBackedUser, isOnline, refreshLeaderboard, user],
+    [backendToken, commitUser, isOnline, refreshLeaderboard],
   );
 
   const uploadAvatarDataUrl = useCallback(
     async (dataUrl: string): Promise<{ ok: boolean; error?: string }> => {
+      const curUser = userRef.current;
       if (!isOnline) {
         return { ok: false, error: 'Custom photo upload requires an internet connection.' };
       }
-      if (user.accountStopped) {
+      if (curUser.accountStopped) {
         return { ok: false, error: 'Account is currently stopped.' };
       }
       let token: string | null = backendToken;
@@ -916,23 +1148,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'Network error while uploading image.' };
       }
     },
-    [backendToken, isOnline, updateProfilePicture, user.accountStopped],
+    [backendToken, isOnline, updateProfilePicture],
   );
 
   const toggleColorMode = useCallback(
-    async (mode?: ColorMode) => {
-      if (user.accountStopped) return;
-      const nextMode: ColorMode = mode || (user.colorMode === 'light' ? 'dark' : 'light');
-      setUser((prev) => ({ ...prev, colorMode: nextMode }));
-      if (!isOnline) return;
-      if (isFirebaseBackedUser) {
-        await updateGoogleCustomization(user.uid, {
-          activeTheme: user.activeTheme,
-          colorMode: nextMode,
-          activeBackground: user.activeBackground,
-          activeRunner: user.activeRunner,
-        }).catch(() => {});
-      } else if (user.authProvider === 'backend' && backendToken) {
+    async (mode?: ColorMode): Promise<{ ok: boolean; error?: string }> => {
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
+      const nextMode: ColorMode = mode || (curUser.colorMode === 'light' ? 'dark' : 'light');
+      commitUser((prev) => ({ ...prev, colorMode: nextMode }));
+      if (!isOnline) return { ok: true };
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
+        try {
+          await updateGoogleCustomization(curUser.uid, {
+            activeTheme: curUser.activeTheme,
+            colorMode: nextMode,
+            activeBackground: curUser.activeBackground,
+            activeRunner: curUser.activeRunner,
+          });
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, error: formatFirebaseAuthError(err) };
+        }
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         await fetch('/api/profile', {
           method: 'PATCH',
           headers: {
@@ -942,32 +1181,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ colorMode: nextMode }),
         }).catch(() => {});
       }
+      return { ok: true };
     },
-    [backendToken, isFirebaseBackedUser, isOnline, user.accountStopped, user.activeBackground, user.activeRunner, user.activeTheme, user.authProvider, user.colorMode, user.uid],
+    [backendToken, commitUser, isOnline],
   );
 
   const selectOrUnlockTheme = useCallback(
     async (themeId: ThemeId, currency: PurchaseCurrency = 'coins') => {
-      if (user.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
       const themeObj = THEME_OPTIONS.find((t) => t.id === themeId);
       if (!themeObj) return { ok: false, error: 'Theme not found.' };
 
-      const alreadyUnlocked = isSuperAdmin || user.unlockedThemes.includes(themeId);
+      const alreadyUnlocked = isSuperAdmin || curUser.unlockedThemes.includes(themeId);
       if (alreadyUnlocked) {
-        setUser((prev) => ({
+        commitUser((prev) => ({
           ...prev,
           activeTheme: themeId,
           unlockedThemes: isSuperAdmin ? ALL_THEME_IDS : prev.unlockedThemes,
         }));
         if (!isOnline) return { ok: true };
-        if (isFirebaseBackedUser) {
-          await updateGoogleCustomization(user.uid, {
-            activeTheme: themeId,
-            colorMode: user.colorMode,
-            activeBackground: user.activeBackground,
-            activeRunner: user.activeRunner,
-          });
-        } else if (user.authProvider === 'backend' && backendToken) {
+        const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+        if (fbBacked) {
+          try {
+            await updateGoogleCustomization(curUser.uid, {
+              activeTheme: themeId,
+              colorMode: curUser.colorMode,
+              activeBackground: curUser.activeBackground,
+              activeRunner: curUser.activeRunner,
+            });
+          } catch (err) {
+            return { ok: false, error: formatFirebaseAuthError(err) };
+          }
+        } else if (curUser.authProvider === 'backend' && backendToken) {
           await fetch('/api/profile', {
             method: 'PATCH',
             headers: {
@@ -980,23 +1226,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       }
 
-      if (currency === 'frostCoins' && user.frostCoins < themeObj.priceFrostCoins) {
+      if (currency === 'frostCoins' && curUser.frostCoins < themeObj.priceFrostCoins) {
         return { ok: false, error: `Need ${themeObj.priceFrostCoins} Frost Coins to unlock.` };
       }
-      if (currency === 'gems' && user.gems < themeObj.priceGems) {
+      if (currency === 'gems' && curUser.gems < themeObj.priceGems) {
         return { ok: false, error: `Need ${themeObj.priceGems} gems to unlock.` };
       }
-      if (currency === 'coins' && user.coins < themeObj.priceCoins) {
+      if (currency === 'coins' && curUser.coins < themeObj.priceCoins) {
         return { ok: false, error: `Need ${themeObj.priceCoins} coins to unlock.` };
       }
 
-      const nextCoins = currency === 'coins' ? user.coins - themeObj.priceCoins : user.coins;
-      const nextGems = currency === 'gems' ? user.gems - themeObj.priceGems : user.gems;
+      const nextCoins = currency === 'coins' ? curUser.coins - themeObj.priceCoins : curUser.coins;
+      const nextGems = currency === 'gems' ? curUser.gems - themeObj.priceGems : curUser.gems;
       const nextFrost =
-        currency === 'frostCoins' ? user.frostCoins - themeObj.priceFrostCoins : user.frostCoins;
-      const nextUnlocked = [...user.unlockedThemes, themeId];
+        currency === 'frostCoins' ? curUser.frostCoins - themeObj.priceFrostCoins : curUser.frostCoins;
+      const nextUnlocked = Array.from(new Set<ThemeId>([...curUser.unlockedThemes, themeId]));
 
-      setUser((prev) => ({
+      commitUser((prev) => ({
         ...prev,
         coins: nextCoins,
         gems: nextGems,
@@ -1006,28 +1252,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
 
       if (!isOnline) return { ok: true };
-      if (isFirebaseBackedUser) {
-        await updateGoogleUnlock(user.uid, {
-          coins: nextCoins,
-          gems: nextGems,
-          frostCoins: nextFrost,
-          unlockedThemes: nextUnlocked,
-          unlockedBackgrounds: user.unlockedBackgrounds,
-          unlockedRunners: user.unlockedRunners,
-          unlockedGames: user.unlockedGames,
-          unlockedBoardStyles: user.unlockedBoardStyles,
-          activeTheme: themeId,
-          activeBackground: user.activeBackground,
-          activeRunner: user.activeRunner,
-          activeBoardStyle: user.activeBoardStyle,
-        });
-        logFirestoreActivity(user, {
-          actionType: 'unlock',
-          detail: `Unlocked theme "${themeObj.name}"`,
-          coinsDelta: currency === 'coins' ? -themeObj.priceCoins : 0,
-          gemsDelta: currency === 'gems' ? -themeObj.priceGems : 0,
-        });
-      } else if (user.authProvider === 'backend' && backendToken) {
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
+        try {
+          await updateGoogleUnlock(curUser.uid, {
+            coins: nextCoins,
+            gems: nextGems,
+            frostCoins: nextFrost,
+            unlockedThemes: nextUnlocked,
+            unlockedBackgrounds: curUser.unlockedBackgrounds,
+            unlockedRunners: curUser.unlockedRunners,
+            unlockedGames: curUser.unlockedGames,
+            unlockedBoardStyles: curUser.unlockedBoardStyles,
+            activeTheme: themeId,
+            activeBackground: curUser.activeBackground,
+            activeRunner: curUser.activeRunner,
+            activeBoardStyle: curUser.activeBoardStyle,
+          });
+          logFirestoreActivity(curUser, {
+            actionType: 'unlock',
+            detail: `Unlocked theme "${themeObj.name}"`,
+            coinsDelta: currency === 'coins' ? -themeObj.priceCoins : 0,
+            gemsDelta: currency === 'gems' ? -themeObj.priceGems : 0,
+          });
+        } catch (err) {
+          return { ok: false, error: formatFirebaseAuthError(err) };
+        }
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         const res = await fetch('/api/profile/unlock', {
           method: 'POST',
           headers: {
@@ -1038,36 +1289,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => null);
         if (res && res.ok) {
           const data = await res.json();
-          setUser(data.user);
+          commitUser(data.user);
         }
       }
       return { ok: true };
     },
-    [backendToken, isFirebaseBackedUser, isOnline, isSuperAdmin, user],
+    [backendToken, commitUser, isOnline, isSuperAdmin],
   );
 
   const selectOrUnlockBackground = useCallback(
     async (bgId: BackgroundId, currency: PurchaseCurrency = 'coins') => {
-      if (user.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
       const bgObj = BACKGROUND_OPTIONS.find((b) => b.id === bgId);
       if (!bgObj) return { ok: false, error: 'Background not found.' };
 
-      const alreadyUnlocked = isSuperAdmin || user.unlockedBackgrounds.includes(bgId);
+      const alreadyUnlocked = isSuperAdmin || curUser.unlockedBackgrounds.includes(bgId);
       if (alreadyUnlocked) {
-        setUser((prev) => ({
+        commitUser((prev) => ({
           ...prev,
           activeBackground: bgId,
           unlockedBackgrounds: isSuperAdmin ? ALL_BACKGROUND_IDS : prev.unlockedBackgrounds,
         }));
         if (!isOnline) return { ok: true };
-        if (isFirebaseBackedUser) {
-          await updateGoogleCustomization(user.uid, {
-            activeTheme: user.activeTheme,
-            colorMode: user.colorMode,
-            activeBackground: bgId,
-            activeRunner: user.activeRunner,
-          });
-        } else if (user.authProvider === 'backend' && backendToken) {
+        const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+        if (fbBacked) {
+          try {
+            await updateGoogleCustomization(curUser.uid, {
+              activeTheme: curUser.activeTheme,
+              colorMode: curUser.colorMode,
+              activeBackground: bgId,
+              activeRunner: curUser.activeRunner,
+            });
+          } catch (err) {
+            return { ok: false, error: formatFirebaseAuthError(err) };
+          }
+        } else if (curUser.authProvider === 'backend' && backendToken) {
           await fetch('/api/profile', {
             method: 'PATCH',
             headers: {
@@ -1080,23 +1337,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       }
 
-      if (currency === 'frostCoins' && user.frostCoins < bgObj.priceFrostCoins) {
+      if (currency === 'frostCoins' && curUser.frostCoins < bgObj.priceFrostCoins) {
         return { ok: false, error: `Need ${bgObj.priceFrostCoins} Frost Coins to unlock.` };
       }
-      if (currency === 'gems' && user.gems < bgObj.priceGems) {
+      if (currency === 'gems' && curUser.gems < bgObj.priceGems) {
         return { ok: false, error: `Need ${bgObj.priceGems} gems to unlock.` };
       }
-      if (currency === 'coins' && user.coins < bgObj.priceCoins) {
+      if (currency === 'coins' && curUser.coins < bgObj.priceCoins) {
         return { ok: false, error: `Need ${bgObj.priceCoins} coins to unlock.` };
       }
 
-      const nextCoins = currency === 'coins' ? user.coins - bgObj.priceCoins : user.coins;
-      const nextGems = currency === 'gems' ? user.gems - bgObj.priceGems : user.gems;
+      const nextCoins = currency === 'coins' ? curUser.coins - bgObj.priceCoins : curUser.coins;
+      const nextGems = currency === 'gems' ? curUser.gems - bgObj.priceGems : curUser.gems;
       const nextFrost =
-        currency === 'frostCoins' ? user.frostCoins - bgObj.priceFrostCoins : user.frostCoins;
-      const nextUnlocked = [...user.unlockedBackgrounds, bgId];
+        currency === 'frostCoins' ? curUser.frostCoins - bgObj.priceFrostCoins : curUser.frostCoins;
+      const nextUnlocked = Array.from(new Set<BackgroundId>([...curUser.unlockedBackgrounds, bgId]));
 
-      setUser((prev) => ({
+      commitUser((prev) => ({
         ...prev,
         coins: nextCoins,
         gems: nextGems,
@@ -1106,28 +1363,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
 
       if (!isOnline) return { ok: true };
-      if (isFirebaseBackedUser) {
-        await updateGoogleUnlock(user.uid, {
-          coins: nextCoins,
-          gems: nextGems,
-          frostCoins: nextFrost,
-          unlockedThemes: user.unlockedThemes,
-          unlockedBackgrounds: nextUnlocked,
-          unlockedRunners: user.unlockedRunners,
-          unlockedGames: user.unlockedGames,
-          unlockedBoardStyles: user.unlockedBoardStyles,
-          activeTheme: user.activeTheme,
-          activeBackground: bgId,
-          activeRunner: user.activeRunner,
-          activeBoardStyle: user.activeBoardStyle,
-        });
-        logFirestoreActivity(user, {
-          actionType: 'unlock',
-          detail: `Unlocked background "${bgObj.name}"`,
-          coinsDelta: currency === 'coins' ? -bgObj.priceCoins : 0,
-          gemsDelta: currency === 'gems' ? -bgObj.priceGems : 0,
-        });
-      } else if (user.authProvider === 'backend' && backendToken) {
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
+        try {
+          await updateGoogleUnlock(curUser.uid, {
+            coins: nextCoins,
+            gems: nextGems,
+            frostCoins: nextFrost,
+            unlockedThemes: curUser.unlockedThemes,
+            unlockedBackgrounds: nextUnlocked,
+            unlockedRunners: curUser.unlockedRunners,
+            unlockedGames: curUser.unlockedGames,
+            unlockedBoardStyles: curUser.unlockedBoardStyles,
+            activeTheme: curUser.activeTheme,
+            activeBackground: bgId,
+            activeRunner: curUser.activeRunner,
+            activeBoardStyle: curUser.activeBoardStyle,
+          });
+          logFirestoreActivity(curUser, {
+            actionType: 'unlock',
+            detail: `Unlocked background "${bgObj.name}"`,
+            coinsDelta: currency === 'coins' ? -bgObj.priceCoins : 0,
+            gemsDelta: currency === 'gems' ? -bgObj.priceGems : 0,
+          });
+        } catch (err) {
+          return { ok: false, error: formatFirebaseAuthError(err) };
+        }
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         const res = await fetch('/api/profile/unlock', {
           method: 'POST',
           headers: {
@@ -1138,37 +1400,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => null);
         if (res && res.ok) {
           const data = await res.json();
-          setUser(data.user);
+          commitUser(data.user);
         }
       }
       return { ok: true };
     },
-    [backendToken, isFirebaseBackedUser, isOnline, isSuperAdmin, user],
+    [backendToken, commitUser, isOnline, isSuperAdmin],
   );
 
   const selectOrUnlockRunner = useCallback(
     async (runnerId: RunnerId, currency: PurchaseCurrency = 'coins') => {
-      if (user.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
       const runnerObj = RUNNER_CHARACTERS.find((r) => r.id === runnerId);
       if (!runnerObj) return { ok: false, error: 'Character not found.' };
 
-      const owned = user.unlockedRunners?.length ? user.unlockedRunners : (['volt-sprinter'] as RunnerId[]);
+      const owned = curUser.unlockedRunners?.length ? curUser.unlockedRunners : (['volt-sprinter'] as RunnerId[]);
       const alreadyUnlocked = isSuperAdmin || owned.includes(runnerId);
       if (alreadyUnlocked) {
-        setUser((prev) => ({
+        commitUser((prev) => ({
           ...prev,
           activeRunner: runnerId,
           unlockedRunners: isSuperAdmin ? ALL_RUNNER_IDS : owned,
         }));
         if (!isOnline) return { ok: true };
-        if (isFirebaseBackedUser) {
-          await updateGoogleCustomization(user.uid, {
-            activeTheme: user.activeTheme,
-            colorMode: user.colorMode,
-            activeBackground: user.activeBackground,
-            activeRunner: runnerId,
-          });
-        } else if (user.authProvider === 'backend' && backendToken) {
+        const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+        if (fbBacked) {
+          try {
+            await updateGoogleCustomization(curUser.uid, {
+              activeTheme: curUser.activeTheme,
+              colorMode: curUser.colorMode,
+              activeBackground: curUser.activeBackground,
+              activeRunner: runnerId,
+            });
+          } catch (err) {
+            return { ok: false, error: formatFirebaseAuthError(err) };
+          }
+        } else if (curUser.authProvider === 'backend' && backendToken) {
           await fetch('/api/profile', {
             method: 'PATCH',
             headers: {
@@ -1181,26 +1449,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       }
 
-      if (currency === 'frostCoins' && user.frostCoins < runnerObj.priceFrostCoins) {
+      if (currency === 'frostCoins' && curUser.frostCoins < runnerObj.priceFrostCoins) {
         return {
           ok: false,
           error: `Need ${runnerObj.priceFrostCoins} Frost Coins to unlock ${runnerObj.name}.`,
         };
       }
-      if (currency === 'gems' && user.gems < runnerObj.priceGems) {
+      if (currency === 'gems' && curUser.gems < runnerObj.priceGems) {
         return { ok: false, error: `Need ${runnerObj.priceGems} gems to unlock ${runnerObj.name}.` };
       }
-      if (currency === 'coins' && user.coins < runnerObj.priceCoins) {
+      if (currency === 'coins' && curUser.coins < runnerObj.priceCoins) {
         return { ok: false, error: `Need ${runnerObj.priceCoins} coins to unlock ${runnerObj.name}.` };
       }
 
-      const nextCoins = currency === 'coins' ? user.coins - runnerObj.priceCoins : user.coins;
-      const nextGems = currency === 'gems' ? user.gems - runnerObj.priceGems : user.gems;
+      const nextCoins = currency === 'coins' ? curUser.coins - runnerObj.priceCoins : curUser.coins;
+      const nextGems = currency === 'gems' ? curUser.gems - runnerObj.priceGems : curUser.gems;
       const nextFrost =
-        currency === 'frostCoins' ? user.frostCoins - runnerObj.priceFrostCoins : user.frostCoins;
+        currency === 'frostCoins' ? curUser.frostCoins - runnerObj.priceFrostCoins : curUser.frostCoins;
       const nextUnlocked = Array.from(new Set<RunnerId>([...owned, runnerId]));
 
-      setUser((prev) => ({
+      commitUser((prev) => ({
         ...prev,
         coins: nextCoins,
         gems: nextGems,
@@ -1210,28 +1478,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
 
       if (!isOnline) return { ok: true };
-      if (isFirebaseBackedUser) {
-        await updateGoogleUnlock(user.uid, {
-          coins: nextCoins,
-          gems: nextGems,
-          frostCoins: nextFrost,
-          unlockedThemes: user.unlockedThemes,
-          unlockedBackgrounds: user.unlockedBackgrounds,
-          unlockedRunners: nextUnlocked,
-          unlockedGames: user.unlockedGames,
-          unlockedBoardStyles: user.unlockedBoardStyles,
-          activeTheme: user.activeTheme,
-          activeBackground: user.activeBackground,
-          activeRunner: runnerId,
-          activeBoardStyle: user.activeBoardStyle,
-        });
-        logFirestoreActivity(user, {
-          actionType: 'unlock',
-          detail: `Unlocked runner "${runnerObj.name}"`,
-          coinsDelta: currency === 'coins' ? -runnerObj.priceCoins : 0,
-          gemsDelta: currency === 'gems' ? -runnerObj.priceGems : 0,
-        });
-      } else if (user.authProvider === 'backend' && backendToken) {
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
+        try {
+          await updateGoogleUnlock(curUser.uid, {
+            coins: nextCoins,
+            gems: nextGems,
+            frostCoins: nextFrost,
+            unlockedThemes: curUser.unlockedThemes,
+            unlockedBackgrounds: curUser.unlockedBackgrounds,
+            unlockedRunners: nextUnlocked,
+            unlockedGames: curUser.unlockedGames,
+            unlockedBoardStyles: curUser.unlockedBoardStyles,
+            activeTheme: curUser.activeTheme,
+            activeBackground: curUser.activeBackground,
+            activeRunner: runnerId,
+            activeBoardStyle: curUser.activeBoardStyle,
+          });
+          logFirestoreActivity(curUser, {
+            actionType: 'unlock',
+            detail: `Unlocked runner "${runnerObj.name}"`,
+            coinsDelta: currency === 'coins' ? -runnerObj.priceCoins : 0,
+            gemsDelta: currency === 'gems' ? -runnerObj.priceGems : 0,
+          });
+        } catch (err) {
+          return { ok: false, error: formatFirebaseAuthError(err) };
+        }
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         const res = await fetch('/api/profile/unlock', {
           method: 'POST',
           headers: {
@@ -1242,28 +1515,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => null);
         if (res && res.ok) {
           const data = await res.json();
-          setUser(data.user);
+          commitUser(data.user);
         }
       }
       return { ok: true };
     },
-    [backendToken, isFirebaseBackedUser, isOnline, isSuperAdmin, user],
+    [backendToken, commitUser, isOnline, isSuperAdmin],
   );
 
   const setLanguage = useCallback(
-    async (nextLang: LanguageCode) => {
-      if (user.accountStopped) return;
-      setUser((prev) => ({ ...prev, language: nextLang }));
-      if (!isOnline) return;
-      if (isFirebaseBackedUser) {
-        await updateGoogleCustomization(user.uid, {
-          activeTheme: user.activeTheme,
-          colorMode: user.colorMode,
-          activeBackground: user.activeBackground,
-          activeRunner: user.activeRunner,
-          language: nextLang,
-        }).catch(() => {});
-      } else if (user.authProvider === 'backend' && backendToken) {
+    async (nextLang: LanguageCode): Promise<{ ok: boolean; error?: string }> => {
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
+      commitUser((prev) => ({ ...prev, language: nextLang }));
+      if (!isOnline) return { ok: true };
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
+        try {
+          await updateGoogleCustomization(curUser.uid, {
+            activeTheme: curUser.activeTheme,
+            colorMode: curUser.colorMode,
+            activeBackground: curUser.activeBackground,
+            activeRunner: curUser.activeRunner,
+            language: nextLang,
+          });
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, error: formatFirebaseAuthError(err) };
+        }
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         await fetch('/api/profile', {
           method: 'PATCH',
           headers: {
@@ -1273,30 +1553,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ language: nextLang }),
         }).catch(() => {});
       }
+      return { ok: true };
     },
-    [backendToken, isFirebaseBackedUser, isOnline, user.accountStopped, user.activeBackground, user.activeRunner, user.activeTheme, user.authProvider, user.colorMode, user.uid],
+    [backendToken, commitUser, isOnline],
   );
 
   const updateSlideshowSettings = useCallback(
-    async (enabled: boolean, intervalSec: number) => {
-      if (user.accountStopped) return;
+    async (enabled: boolean, intervalSec: number): Promise<{ ok: boolean; error?: string }> => {
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
       const safeSec = Math.min(300, Math.max(5, Math.floor(intervalSec)));
-      setUser((prev) => ({
+      commitUser((prev) => ({
         ...prev,
         slideshowEnabled: enabled,
         slideshowIntervalSec: safeSec,
       }));
-      if (!isOnline) return;
-      if (isFirebaseBackedUser) {
-        await updateGoogleCustomization(user.uid, {
-          activeTheme: user.activeTheme,
-          colorMode: user.colorMode,
-          activeBackground: user.activeBackground,
-          activeRunner: user.activeRunner,
-          slideshowEnabled: enabled,
-          slideshowIntervalSec: safeSec,
-        }).catch(() => {});
-      } else if (user.authProvider === 'backend' && backendToken) {
+      if (!isOnline) return { ok: true };
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
+        try {
+          await updateGoogleCustomization(curUser.uid, {
+            activeTheme: curUser.activeTheme,
+            colorMode: curUser.colorMode,
+            activeBackground: curUser.activeBackground,
+            activeRunner: curUser.activeRunner,
+            slideshowEnabled: enabled,
+            slideshowIntervalSec: safeSec,
+          });
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, error: formatFirebaseAuthError(err) };
+        }
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         await fetch('/api/profile', {
           method: 'PATCH',
           headers: {
@@ -1306,8 +1594,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ slideshowEnabled: enabled, slideshowIntervalSec: safeSec }),
         }).catch(() => {});
       }
+      return { ok: true };
     },
-    [backendToken, isFirebaseBackedUser, isOnline, user.accountStopped, user.activeBackground, user.activeRunner, user.activeTheme, user.authProvider, user.colorMode, user.uid],
+    [backendToken, commitUser, isOnline],
   );
 
   const canUseGame = useCallback(
@@ -1499,68 +1788,92 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const claimWeeklyXpAward = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
-    if (user.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
-    if ((user.weeklyXp ?? 0) < 300) {
+    const curUser = userRef.current;
+    if (curUser.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
+    if ((curUser.weeklyXp ?? 0) < 300) {
       return { ok: false, error: 'Earn at least 300 Weekly XP to claim this award.' };
     }
-    if (user.lastWeeklyClaimKey === currentWeekKey) {
+    if (curUser.lastWeeklyClaimKey === currentWeekKey) {
       return { ok: false, error: 'Weekly XP Award already claimed this week.' };
     }
     const updated: UserProfile = {
-      ...user,
-      coins: user.coins + 250,
-      gems: user.gems + 15,
-      frostCoins: user.frostCoins + 5,
+      ...curUser,
+      coins: curUser.coins + 250,
+      gems: curUser.gems + 15,
+      frostCoins: curUser.frostCoins + 1,
       lastWeeklyClaimKey: currentWeekKey,
     };
-    setUser(updated);
+    commitUser(updated);
 
-    if (!isOnline) return { ok: true };
-    if (isFirebaseBackedUser) {
+    if (!isOnline) {
+      pushNotification({
+        type: 'reward',
+        title: 'Weekly XP Award Claimed',
+        body: '+250 Coins, +15 Gems, and +1 rare Frost Coin added!',
+      }).catch(() => {});
+      return { ok: true };
+    }
+    const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+    if (fbBacked) {
       await recordGoogleProgress(updated, 'xp-claim', 300, 250, 15).catch(() => {});
+      pushNotification({
+        type: 'reward',
+        title: 'Weekly XP Award Claimed',
+        body: '+250 Coins, +15 Gems, and +1 rare Frost Coin added!',
+      }).catch(() => {});
       logFirestoreActivity(updated, {
         actionType: 'daily',
         detail: `Claimed Weekly XP Award (${currentWeekKey})`,
         coinsDelta: 250,
         gemsDelta: 15,
       });
-    } else if (user.authProvider === 'backend' && backendToken) {
+    } else if (curUser.authProvider === 'backend' && backendToken) {
       const res = await fetch('/api/profile/claim-weekly-xp', {
         method: 'POST',
         headers: { Authorization: `Bearer ${backendToken}` },
       }).catch(() => null);
       if (res && res.ok) {
         const data = await res.json();
-        setUser(data.user);
+        commitUser(data.user);
       }
     }
     return { ok: true };
-  }, [backendToken, currentWeekKey, isFirebaseBackedUser, isOnline, user]);
+  }, [backendToken, commitUser, currentWeekKey, isOnline, pushNotification]);
 
   const claimChristmasMilestone = useCallback(
     async (xpTarget: number): Promise<{ ok: boolean; error?: string }> => {
-      if (user.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
       const milestone = CHRISTMAS_MILESTONES.find((m) => m.xpTarget === xpTarget);
       if (!milestone) return { ok: false, error: 'Milestone not found.' };
-      if ((user.christmasXp ?? 0) < milestone.xpTarget) {
+      if ((curUser.christmasXp ?? 0) < milestone.xpTarget) {
         return { ok: false, error: `Earn ${milestone.xpTarget} Christmas Season XP to unlock.` };
       }
-      const claimed = user.claimedChristmasMilestones || [];
+      const claimed = curUser.claimedChristmasMilestones || [];
       if (claimed.includes(xpTarget)) {
         return { ok: false, error: 'Milestone already claimed.' };
       }
 
       const updated: UserProfile = {
-        ...user,
-        coins: user.coins + milestone.rewardCoins,
-        gems: user.gems + milestone.rewardGems,
-        frostCoins: user.frostCoins + milestone.rewardFrostCoins,
+        ...curUser,
+        coins: curUser.coins + milestone.rewardCoins,
+        gems: curUser.gems + milestone.rewardGems,
+        frostCoins: curUser.frostCoins + milestone.rewardFrostCoins,
         claimedChristmasMilestones: [...claimed, xpTarget],
       };
-      setUser(updated);
+      commitUser(updated);
 
-      if (!isOnline) return { ok: true };
-      if (isFirebaseBackedUser) {
+      const summary = `+${milestone.rewardCoins} Coins · +${milestone.rewardGems} Gems${milestone.rewardFrostCoins > 0 ? ` · +${milestone.rewardFrostCoins} Frost` : ''}`;
+      if (!isOnline) {
+        pushNotification({
+          type: 'milestone',
+          title: `Seasonal Milestone: ${milestone.title}`,
+          body: summary,
+        }).catch(() => {});
+        return { ok: true };
+      }
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
         await recordGoogleProgress(
           updated,
           'xp-claim',
@@ -1568,13 +1881,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           milestone.rewardCoins,
           milestone.rewardGems,
         ).catch(() => {});
+        pushNotification({
+          type: 'milestone',
+          title: `Seasonal Milestone: ${milestone.title}`,
+          body: summary,
+        }).catch(() => {});
         logFirestoreActivity(updated, {
           actionType: 'daily',
           detail: `Claimed Christmas Season "${milestone.title}" (${xpTarget} XP)`,
           coinsDelta: milestone.rewardCoins,
           gemsDelta: milestone.rewardGems,
         });
-      } else if (user.authProvider === 'backend' && backendToken) {
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         const res = await fetch('/api/profile/claim-christmas-milestone', {
           method: 'POST',
           headers: {
@@ -1585,12 +1903,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => null);
         if (res && res.ok) {
           const data = await res.json();
-          setUser(data.user);
+          commitUser(data.user);
         }
       }
       return { ok: true };
     },
-    [backendToken, isFirebaseBackedUser, isOnline, user],
+    [backendToken, commitUser, isOnline, pushNotification],
   );
 
   const adminSetUserTier = useCallback(
@@ -1600,6 +1918,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       nextTier: SubscriptionTier,
       proCoinsClaimed = false,
     ): Promise<{ ok: boolean; error?: string; coinsAdded?: number }> => {
+      const curUser = userRef.current;
       if (!isOnline) {
         return { ok: false, error: 'You are offline. Reconnect to manage accounts.' };
       }
@@ -1610,14 +1929,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (provider === 'google') {
           const res = await setGoogleUserTierStatus(uid, nextTier);
           const coinsAdded = res.coinsAdded;
-          await logFirestoreActivity(user, {
+          await createUserNotification(uid, {
+            type: 'tier',
+            title: `Account Set to ${nextTier.toUpperCase()}`,
+            body: coinsAdded
+              ? `Super Admin updated your tier to ${nextTier.toUpperCase()} (+${coinsAdded.toLocaleString()} Coins)!`
+              : `Super Admin updated your tier to ${nextTier.toUpperCase()}.`,
+          }).catch(() => {});
+          await logFirestoreActivity(curUser, {
             actionType: 'admin',
             detail: `Assigned ${nextTier.toUpperCase()} tier to Google account ${uid.slice(0, 8)}${coinsAdded ? ' (+10,000 Coins)' : ''}`,
             coinsDelta: 0,
             gemsDelta: 0,
           });
-          if (uid === user.uid) {
-            setUser((prev) => ({
+          if (uid === curUser.uid) {
+            commitUser((prev) => ({
               ...prev,
               tier: res.tier,
               isPro: res.isPro,
@@ -1648,7 +1974,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: err instanceof Error ? err.message : 'Failed to update tier.' };
       }
     },
-    [isOnline, isSuperAdmin, refreshLeaderboard, user],
+    [commitUser, isOnline, isSuperAdmin, refreshLeaderboard],
   );
 
   const adminSetUserPro = useCallback(
@@ -1815,13 +2141,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dailyChallengeId?: string | null;
       completedLevel?: number;
     }) => {
-      if (user.accountStopped) return;
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return;
       const today = new Date().toISOString().slice(0, 10);
       const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
 
-      let nextDaily = user.lastDailyDate && user.lastDailyDate !== today ? [] : [...user.dailyCompleted];
-      let nextStreak = user.streakDays;
-      let nextLastDaily = user.lastDailyDate || '';
+      let nextDaily = curUser.lastDailyDate && curUser.lastDailyDate !== today ? [] : [...curUser.dailyCompleted];
+      let nextStreak = curUser.streakDays;
+      let nextLastDaily = curUser.lastDailyDate || '';
 
       if (params.dailyChallengeId && !nextDaily.includes(params.dailyChallengeId)) {
         nextDaily = [...nextDaily, params.dailyChallengeId].slice(0, 10);
@@ -1831,7 +2158,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      const nextLevels = { ...user.gameLevels };
+      const nextLevels = { ...curUser.gameLevels };
       const modeKey = params.gameType as GameModeId;
       if (params.won && modeKey in nextLevels) {
         const cur = nextLevels[modeKey] ?? 1;
@@ -1843,26 +2170,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const frostEarned = Math.max(0, Math.floor(params.frostCoinsEarned || 0));
       const christmasEarned = Math.ceil(params.xpEarned * 0.5);
+      const prevLevel = Math.floor(curUser.xp / 250) + 1;
+      const nextXp = curUser.xp + params.xpEarned;
+      const newLevel = Math.floor(nextXp / 250) + 1;
 
       const updatedProfile: UserProfile = {
-        ...user,
-        coins: user.coins + params.coinsEarned,
-        gems: user.gems + params.gemsEarned,
-        frostCoins: user.frostCoins + frostEarned,
-        xp: user.xp + params.xpEarned,
-        weeklyXp: (user.weeklyXp ?? 0) + params.xpEarned,
-        christmasXp: (user.christmasXp ?? 0) + christmasEarned,
-        gamesPlayed: user.gamesPlayed + 1,
-        gamesWon: user.gamesWon + (params.won ? 1 : 0),
+        ...curUser,
+        coins: curUser.coins + params.coinsEarned,
+        gems: curUser.gems + params.gemsEarned,
+        frostCoins: curUser.frostCoins + frostEarned,
+        xp: nextXp,
+        weeklyXp: (curUser.weeklyXp ?? 0) + params.xpEarned,
+        christmasXp: (curUser.christmasXp ?? 0) + christmasEarned,
+        gamesPlayed: curUser.gamesPlayed + 1,
+        gamesWon: curUser.gamesWon + (params.won ? 1 : 0),
         gameLevels: nextLevels,
         dailyCompleted: nextDaily,
         streakDays: nextStreak,
         lastDailyDate: nextLastDaily,
       };
-      setUser(updatedProfile);
+      commitUser(updatedProfile);
+
+      if (newLevel > prevLevel) {
+        pushNotification({
+          type: 'milestone',
+          title: `Level ${newLevel} Reached!`,
+          body: `You leveled up to BrightMind Lv.${newLevel} (${nextXp.toLocaleString()} XP).`,
+        }).catch(() => {});
+      }
 
       if (!isOnline) return;
-      if (isFirebaseBackedUser) {
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
         await recordGoogleProgress(
           updatedProfile,
           params.gameType,
@@ -1882,7 +2221,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           gemsDelta: params.gemsEarned,
         });
         refreshLeaderboard();
-      } else if (user.authProvider === 'backend' && backendToken) {
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         const res = await fetch('/api/profile/complete', {
           method: 'POST',
           headers: {
@@ -1893,16 +2232,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => null);
         if (res && res.ok) {
           const data = await res.json();
-          setUser(data.user);
+          commitUser(data.user);
           refreshLeaderboard();
         }
       }
     },
-    [backendToken, isFirebaseBackedUser, isOnline, refreshLeaderboard, user],
+    [backendToken, commitUser, isOnline, pushNotification, refreshLeaderboard],
   );
 
   // Also ensure PLUS_DEFAULT_THEMES imported cleanly for type safety if needed
   void PLUS_DEFAULT_THEMES;
+  void isFirebaseBackedUser;
+
+  const unreadNotificationCount = notifications.filter((n) => !n.read).length;
 
   return (
     <AppContext.Provider
@@ -1932,6 +2274,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         dailyChallenges,
         leaderboard,
         refreshLeaderboard,
+        notifications,
+        unreadNotificationCount,
+        markNotificationAsRead,
+        markAllNotificationsAsRead,
+        dismissNotification,
+        pushNotification,
+        onlinePlayers,
+        sendArenaInvite,
         signUpWithBackend,
         logInWithBackend,
         logInWithGoogle,

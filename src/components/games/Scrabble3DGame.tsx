@@ -533,8 +533,8 @@ export function Scrabble3DGame({
       return;
     }
 
-    const w = Math.max(320, container.clientWidth || 720);
-    const h = Math.max(320, container.clientHeight || 430);
+    const w = Math.max(240, container.clientWidth || 720);
+    const h = Math.max(280, container.clientHeight || 430);
     renderer.setSize(w, h);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -628,8 +628,8 @@ export function Scrabble3DGame({
 
     const onResize = () => {
       if (!container) return;
-      const nw = Math.max(320, container.clientWidth);
-      const nh = Math.max(320, container.clientHeight);
+      const nw = Math.max(240, container.clientWidth);
+      const nh = Math.max(280, container.clientHeight);
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
@@ -680,7 +680,7 @@ export function Scrabble3DGame({
                 setPreset(e.target.value as ScrabblePreset);
                 handleReset();
               }}
-              className="rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-bold text-white outline-none"
+              className="min-h-[40px] rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-bold text-white outline-none"
             >
               <option value="1h3b" className="bg-slate-900">1 Human + 3 Bots</option>
               <option value="2h2b" className="bg-slate-900">2 Humans + 2 Bots</option>
@@ -699,7 +699,7 @@ export function Scrabble3DGame({
               if (canUseBoardStyle(id)) selectOrUnlockBoardStyle(id);
               else setActiveTab('shop');
             }}
-            className="rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-bold text-white outline-none"
+            className="min-h-[40px] rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-bold text-white outline-none"
           >
             {BOARD_STYLE_OPTIONS.map((st) => (
               <option key={st.id} value={st.id} className="bg-slate-900">
@@ -711,7 +711,7 @@ export function Scrabble3DGame({
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-1.5 text-xs font-bold cursor-pointer"
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-1.5 text-xs font-bold cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             New Game
@@ -746,11 +746,11 @@ export function Scrabble3DGame({
       {/* 3D Board Viewport */}
       <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-xl">
         {webglError ? (
-          <div className="h-[360px] flex items-center justify-center p-6 text-white text-sm">
+          <div className="h-[310px] sm:h-[360px] flex items-center justify-center p-6 text-white text-sm">
             WebGL 3D paused — refresh to display Scrabble 3D.
           </div>
         ) : (
-          <div ref={mountRef} className="w-full h-[360px] sm:h-[430px] cursor-pointer" />
+          <div ref={mountRef} className="w-full h-[310px] sm:h-[430px] cursor-pointer [&_canvas]:max-w-full" />
         )}
       </div>
 
@@ -793,12 +793,12 @@ export function Scrabble3DGame({
             })}
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
             <button
               type="button"
               disabled={draftPlacements.length === 0}
               onClick={() => setDraftPlacements([])}
-              className="inline-flex items-center gap-1 rounded-xl bm-control px-3 py-2 text-xs font-bold disabled:opacity-40 cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-1 rounded-xl bm-control px-3.5 py-2 text-xs font-bold disabled:opacity-40 cursor-pointer"
             >
               <Shuffle className="w-3.5 h-3.5" />
               Recall
@@ -807,7 +807,7 @@ export function Scrabble3DGame({
               type="button"
               disabled={!isMyTurn || draftPlacements.length === 0}
               onClick={handlePlayWord}
-              className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-slate-950 disabled:opacity-40 cursor-pointer"
+              className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-slate-950 disabled:opacity-40 cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
               Play Word
@@ -816,7 +816,7 @@ export function Scrabble3DGame({
               type="button"
               disabled={!isMyTurn}
               onClick={handlePassTurn}
-              className="inline-flex items-center gap-1 rounded-xl bm-control px-3 py-2 text-xs font-bold disabled:opacity-40 cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-1 rounded-xl bm-control px-3.5 py-2 text-xs font-bold disabled:opacity-40 cursor-pointer"
             >
               <SkipForward className="w-3.5 h-3.5" />
               Pass

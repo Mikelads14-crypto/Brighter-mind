@@ -44,7 +44,7 @@ const MODE_LABELS: Record<GameModeId, { title: string; short: string; subtitle: 
   'word-swipe': {
     title: 'Word Swipe',
     short: 'Word Swipe',
-    subtitle: 'Boxless progressive 5×5 to 9×9 grids across world topics — real extra words go into your Bonus Word Basket!',
+    subtitle: 'Boxless progressive 5×5 (Lv 1–50) up to 14×14 grids across 24 world topics — real extra words go into your Bonus Word Basket!',
   },
   'color-check': {
     title: 'Color Check',
@@ -89,12 +89,12 @@ const MODE_LABELS: Record<GameModeId, { title: string; short: string; subtitle: 
   unscramble: {
     title: 'Unscramble Words',
     short: 'Unscramble',
-    subtitle: 'Reorder scrambled tiles — watch out for decoy letters at higher levels.',
+    subtitle: '6,000-word bank with scrambled letter tiles and decoy letters at higher levels.',
   },
   math: {
     title: 'Math Sprint',
     short: 'Math',
-    subtitle: 'Mental arithmetic progressing into percentages and algebra.',
+    subtitle: '6,000-question bank progressing from mental arithmetic into percentages and algebra.',
   },
   riddles: {
     title: 'Riddles Challenge',
@@ -104,7 +104,7 @@ const MODE_LABELS: Record<GameModeId, { title: string; short: string; subtitle: 
   science: {
     title: 'Science Lab',
     short: 'Science',
-    subtitle: 'Physics, chemistry, biology, and dynamic STEM problems.',
+    subtitle: '6,200-question STEM bank spanning physics, chemistry, biology, and Earth science.',
   },
   vocabulary: {
     title: 'Vocabulary Builder',
@@ -336,7 +336,7 @@ export function SoloGamesView() {
               disabled={selectedLevel <= 1}
               onClick={() => applyLevel(selectedLevel - 1)}
               aria-label="Previous level"
-              className="min-h-[40px] min-w-[40px] rounded-xl bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
+              className="min-h-[42px] min-w-[42px] rounded-xl bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -355,11 +355,11 @@ export function SoloGamesView() {
                 value={levelInput}
                 onChange={(e) => setLevelInput(e.target.value)}
                 aria-label={`Jump to unlocked level 1 to ${effectiveMaxLevel}`}
-                className="w-20 min-h-[40px] px-2.5 rounded-xl bm-input font-mono-num text-xs text-center focus:outline-none"
+                className="w-20 min-h-[42px] px-2.5 rounded-xl bm-input font-mono-num text-xs text-center focus:outline-none"
               />
               <button
                 type="submit"
-                className="min-h-[40px] px-3 rounded-xl bm-control text-xs font-semibold cursor-pointer"
+                className="min-h-[42px] px-3.5 rounded-xl bm-control text-xs font-semibold cursor-pointer"
               >
                 Go
               </button>
@@ -379,7 +379,7 @@ export function SoloGamesView() {
                   ? 'Complete current level first to unlock'
                   : 'Next level'
               }
-              className="min-h-[40px] min-w-[40px] rounded-xl bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
+              className="min-h-[42px] min-w-[42px] rounded-xl bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
             >
               {!allLevelsUnlocked && selectedLevel >= unlockedLevel && selectedLevel < 1000 ? (
                 <Lock className="w-3.5 h-3.5" />
@@ -424,7 +424,7 @@ export function SoloGamesView() {
 
       {/* Main Game Container (Word Swipe always keeps crisp alabaster/white light canvas) */}
       <div
-        className={`rounded-3xl p-5 sm:p-8 max-w-5xl mx-auto transition-colors ${
+        className={`rounded-3xl p-3.5 sm:p-8 max-w-5xl mx-auto transition-colors ${
           isWordSwipe
             ? 'bg-slate-50 text-slate-900 border border-slate-200 shadow-2xl'
             : 'bm-card'
@@ -627,7 +627,7 @@ export function SoloGamesView() {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Word Swipe — Progressive 5x5..9x9 Light Canvas, Boxless Letters & Boxless Word List
+// 1. Word Swipe — Progressive 5x5..14x14 Light Canvas, Boxless Letters & Word List
 // ---------------------------------------------------------------------------
 
 interface FoundWordPath {
@@ -903,13 +903,17 @@ function WordSwipeGame({
       ? 'text-xl sm:text-2xl'
       : levelData.gridSize <= 6
         ? 'text-lg sm:text-xl'
-        : levelData.gridSize <= 7
+        : levelData.gridSize <= 8
           ? 'text-base sm:text-lg'
-          : 'text-sm sm:text-base';
+          : levelData.gridSize <= 10
+            ? 'text-xs sm:text-base'
+            : levelData.gridSize <= 12
+              ? 'text-[11px] sm:text-sm'
+              : 'text-[10px] sm:text-xs';
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-      {/* Left: Boxless Open Letter Canvas (Progressive 5x5..9x9, No Timer) */}
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
+      {/* Left: Boxless Open Letter Canvas (Progressive 5x5..14x14, No Timer) */}
       <div className="lg:col-span-7 flex flex-col items-center space-y-4">
         <div className="w-full max-w-lg flex flex-wrap items-center justify-between gap-2 text-sm">
           <span className="font-semibold text-slate-700">
@@ -970,13 +974,19 @@ function WordSwipeGame({
               startTileRef.current = null;
             }
           }}
-          className="relative w-full max-w-lg p-3 sm:p-4 rounded-3xl bg-white shadow-sm touch-none select-none"
+          className={`relative w-full max-w-lg ${
+            levelData.gridSize >= 10 ? 'p-2 sm:p-3.5' : 'p-3 sm:p-4'
+          } rounded-3xl bg-white shadow-sm touch-none select-none overflow-hidden`}
         >
           {/* SVG Layer for Continuous Colored Strokes Through Found & Active Words */}
           <svg
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
-            className="absolute inset-3 sm:inset-4 w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] h-[calc(100%-1.5rem)] sm:h-[calc(100%-2rem)] pointer-events-none z-10"
+            className={`absolute pointer-events-none z-10 ${
+              levelData.gridSize >= 10
+                ? 'inset-2 sm:inset-3.5 w-[calc(100%-1rem)] sm:w-[calc(100%-1.75rem)] h-[calc(100%-1rem)] sm:h-[calc(100%-1.75rem)]'
+                : 'inset-3 sm:inset-4 w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] h-[calc(100%-1.5rem)] sm:h-[calc(100%-2rem)]'
+            }`}
           >
             {foundPaths.map((entry) => (
               <polyline
@@ -984,7 +994,7 @@ function WordSwipeGame({
                 fill="none"
                 stroke={FOUND_PALETTES[entry.paletteIdx].stroke}
                 strokeOpacity="0.32"
-                strokeWidth={Math.max(4.5, 40 / levelData.gridSize)}
+                strokeWidth={Math.max(3.2, 40 / levelData.gridSize)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 points={cellsToSvgPoints(entry.cells, levelData.gridSize)}
@@ -995,7 +1005,7 @@ function WordSwipeGame({
                 fill="none"
                 stroke="#7c3aed"
                 strokeOpacity="0.45"
-                strokeWidth={Math.max(3.6, 34 / levelData.gridSize)}
+                strokeWidth={Math.max(2.8, 34 / levelData.gridSize)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 points={svgPoints}
@@ -1004,7 +1014,7 @@ function WordSwipeGame({
           </svg>
 
           <div
-            className="grid gap-1 relative z-20"
+            className={`grid relative z-20 ${levelData.gridSize >= 10 ? 'gap-0.5 sm:gap-1' : 'gap-1'}`}
             style={{
               gridTemplateColumns: `repeat(${levelData.gridSize}, minmax(0, 1fr))`,
             }}
@@ -1098,7 +1108,7 @@ function WordSwipeGame({
           </span>
         </div>
 
-        <ul className="grid grid-cols-2 gap-x-6 gap-y-3 py-1">
+        <ul className="grid grid-cols-2 gap-x-3 sm:gap-x-6 gap-y-2.5 sm:gap-y-3 py-1">
           {levelData.targetWords.map((word) => {
             const foundEntry = foundPaths.find((fp) => fp.word === word);
             const palette = foundEntry ? FOUND_PALETTES[foundEntry.paletteIdx] : null;
@@ -1404,7 +1414,7 @@ function SlidingPuzzleGame({
             setTiles([...levelData.board]);
             setMoves(0);
           }}
-          className="min-h-[40px] px-3.5 py-1.5 rounded-xl bm-control text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="min-h-[42px] px-3.5 py-1.5 rounded-xl bm-control text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" /> Reset Board
         </button>
@@ -1588,7 +1598,7 @@ function UnscrambleGame({
         <button
           type="button"
           onClick={() => setPickedIndices([])}
-          className="min-h-[42px] px-4 rounded-xl bm-control text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="min-h-[44px] px-4 rounded-xl bm-control text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" /> Clear
         </button>
@@ -1598,14 +1608,14 @@ function UnscrambleGame({
             setPool((prev) => [...prev].sort(() => Math.random() - 0.5));
             setPickedIndices([]);
           }}
-          className="min-h-[42px] px-4 rounded-xl bm-control text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="min-h-[44px] px-4 rounded-xl bm-control text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
           <Shuffle className="w-3.5 h-3.5" /> Shuffle
         </button>
         <button
           type="button"
           onClick={revealHint}
-          className="min-h-[42px] px-4 rounded-xl bm-control text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="min-h-[44px] px-4 rounded-xl bm-control text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
           <HelpCircle className="w-3.5 h-3.5" /> Hint (15 Coins)
         </button>
@@ -1838,7 +1848,7 @@ function MultipleChoiceGame({
             onClick={() => {
               if (onSpendHint()) setShowHint(true);
             }}
-            className="min-h-[40px] px-4 py-2 rounded-xl bm-control text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            className="min-h-[44px] px-4 py-2 rounded-xl bm-control text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
           >
             <HelpCircle className="w-3.5 h-3.5" />
             <span>Reveal Hint (10 Coins)</span>

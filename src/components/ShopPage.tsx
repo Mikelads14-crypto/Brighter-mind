@@ -131,7 +131,7 @@ export function ShopPage() {
   return (
     <div className="space-y-7 pb-10">
       {/* Header & Wallet Strip */}
-      <section className="bm-card rounded-3xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <section className="bm-card rounded-3xl p-5 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2 text-xs opacity-80">
             <Sparkles className="w-4 h-4" style={{ color: 'var(--bm-accent)' }} />
@@ -175,7 +175,7 @@ export function ShopPage() {
             <button
               type="button"
               onClick={() => toggleColorMode('light')}
-              className={`min-h-[38px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+              className={`min-h-[40px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
                 user.colorMode === 'light' ? 'bm-btn-accent' : 'opacity-75 hover:opacity-100'
               }`}
             >
@@ -185,7 +185,7 @@ export function ShopPage() {
             <button
               type="button"
               onClick={() => toggleColorMode('dark')}
-              className={`min-h-[38px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+              className={`min-h-[40px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
                 user.colorMode !== 'light' ? 'bm-btn-accent' : 'opacity-75 hover:opacity-100'
               }`}
             >
@@ -271,7 +271,7 @@ export function ShopPage() {
                 key={cat}
                 type="button"
                 onClick={() => setBgCategory(cat)}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition ${
+                className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition ${
                   bgCategory === cat ? 'bm-btn-accent' : 'bm-control'
                 }`}
               >
@@ -387,7 +387,7 @@ export function ShopPage() {
                       <button
                         type="button"
                         onClick={() => setInspectedRunnerId(isInteractive ? null : char.id)}
-                        className={`px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
+                        className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
                           isInteractive ? 'bm-btn-accent' : 'bm-control'
                         }`}
                         title="Toggle interactive 3D rotation"
@@ -492,7 +492,7 @@ export function ShopPage() {
                   key={cat}
                   type="button"
                   onClick={() => setThemeCategory(cat)}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition ${
+                  className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition ${
                     themeCategory === cat ? 'bm-btn-accent' : 'bm-control'
                   }`}
                 >
@@ -508,7 +508,7 @@ export function ShopPage() {
                 value={themeQuery}
                 onChange={(e) => setThemeQuery(e.target.value)}
                 placeholder={`Search ${THEME_OPTIONS.length} themes...`}
-                className="bm-input w-full min-h-[38px] pl-9 pr-3 rounded-xl text-xs focus:outline-none"
+                className="bm-input w-full min-h-[40px] pl-9 pr-3 rounded-xl text-xs focus:outline-none"
               />
             </div>
           </div>
@@ -712,7 +712,7 @@ export function ShopPage() {
                       <button
                         type="button"
                         onClick={() => handleBoardStyle(st.id, 'coins')}
-                        className={`min-h-[42px] w-full rounded-xl text-xs font-bold cursor-pointer ${
+                        className={`min-h-[44px] w-full rounded-xl text-xs font-bold cursor-pointer ${
                           active ? 'bm-control' : 'bm-btn-accent hover:brightness-105'
                         }`}
                       >
@@ -723,7 +723,7 @@ export function ShopPage() {
                         <button
                           type="button"
                           onClick={() => handleBoardStyle(st.id, 'coins')}
-                          className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                          className="bm-control min-h-[44px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-coin-color)' }} />
                           <span>{st.priceCoins}</span>
@@ -731,7 +731,7 @@ export function ShopPage() {
                         <button
                           type="button"
                           onClick={() => handleBoardStyle(st.id, 'gems')}
-                          className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                          className="bm-control min-h-[44px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Gem className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-gem-color)' }} />
                           <span>{st.priceGems}</span>
@@ -739,7 +739,7 @@ export function ShopPage() {
                         <button
                           type="button"
                           onClick={() => handleBoardStyle(st.id, 'frostCoins')}
-                          className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                          className="bm-control min-h-[44px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Snowflake className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-frost-color)' }} />
                           <span>{st.priceFrostCoins}</span>

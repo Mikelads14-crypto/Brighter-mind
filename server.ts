@@ -10,6 +10,8 @@ import {
   SCRAMBLE_BANK,
   SWIPE_GRID_PRESETS,
   generateMathQuestion,
+  pickRandomArenaScrambleWords,
+  pickRandomArenaTriviaQuestions,
   shuffleWord,
 } from './server/gameData.ts';
 
@@ -479,11 +481,11 @@ const BOARD_STYLE_META: Record<
 };
 
 const CHRISTMAS_MILESTONES_SERVER = [
-  { xpTarget: 200, rewardCoins: 150, rewardGems: 10, rewardFrostCoins: 3 },
-  { xpTarget: 600, rewardCoins: 300, rewardGems: 20, rewardFrostCoins: 6 },
-  { xpTarget: 1200, rewardCoins: 500, rewardGems: 35, rewardFrostCoins: 10 },
-  { xpTarget: 2200, rewardCoins: 850, rewardGems: 55, rewardFrostCoins: 18 },
-  { xpTarget: 3500, rewardCoins: 1400, rewardGems: 90, rewardFrostCoins: 30 },
+  { xpTarget: 200, rewardCoins: 150, rewardGems: 10, rewardFrostCoins: 0 },
+  { xpTarget: 600, rewardCoins: 300, rewardGems: 20, rewardFrostCoins: 1 },
+  { xpTarget: 1200, rewardCoins: 500, rewardGems: 35, rewardFrostCoins: 1 },
+  { xpTarget: 2200, rewardCoins: 850, rewardGems: 55, rewardFrostCoins: 2 },
+  { xpTarget: 3500, rewardCoins: 1400, rewardGems: 90, rewardFrostCoins: 3 },
 ];
 
 function isValidProfilePicture(pic: unknown): pic is string {
@@ -1568,7 +1570,7 @@ app.post('/api/profile/claim-weekly-xp', requireAuth, (req, res) => {
   }
   user.coins = Math.min(10000000, user.coins + 250);
   user.gems = Math.min(1000000, user.gems + 15);
-  user.frostCoins = Math.min(1000000, (user.frostCoins ?? 0) + 5);
+  user.frostCoins = Math.min(1000000, (user.frostCoins ?? 0) + 1);
   user.lastWeeklyClaimKey = weekKey;
   user.updatedAt = new Date().toISOString();
   saveStore();
@@ -2056,6 +2058,7 @@ interface GameRoom {
   swipeValidWords: string[];
   swipeEndsAt: number;
   boardState: Record<string, unknown> | null;
+  roomChat: ChatMessage[];
   timerHandle: ReturnType<typeof setTimeout> | null;
   winnerId: string | null;
 }
@@ -2104,6 +2107,7 @@ function removeFromMatchmakingQueues(client: ConnectedClient): void {
 
 function getPublicLobbySnapshot() {
   const players = Array.from(onlineClients.values()).map((c) => ({
+    uid: c.uid || c.clientId,
     clientId: c.clientId,
     displayName: c.displayName,
     profilePicture: c.profilePicture,
@@ -2185,6 +2189,7 @@ function serializeRoomForClient(room: GameRoom) {
     swipeGrid: room.swipeGrid,
     swipeEndsAt: room.swipeEndsAt,
     boardState: room.boardState,
+    chat: room.roomChat,
     winnerId: room.winnerId,
   };
 }
@@ -2204,7 +2209,7 @@ function buildRoundsForMode(mode: ArenaMode): {
   swipeValidWords: string[];
 } {
   if (mode === 'word-scramble') {
-    const picked = [...SCRAMBLE_BANK].sort(() => Math.random() - 0.5).slice(0, 5);
+    const picked = pickRandomArenaScrambleWords(5);
     return {
       rounds: picked.map((item) => ({
         kind: 'word-scramble',
@@ -2224,7 +2229,7 @@ function buildRoundsForMode(mode: ArenaMode): {
     return { rounds, swipeGrid: [], swipeValidWords: [] };
   }
   if (mode === 'trivia-duel') {
-    const picked = [...ARENA_QUESTIONS].sort(() => Math.random() - 0.5).slice(0, 5);
+    const picked = pickRandomArenaTriviaQuestions(5);
     return {
       rounds: picked.map((q) => ({
         kind: 'trivia-duel',
@@ -2528,6 +2533,7 @@ wss.on('connection', (ws) => {
             swipeValidWords: built.swipeValidWords,
             swipeEndsAt: 0,
             boardState: null,
+            roomChat: [],
             timerHandle: null,
             winnerId: null,
           };
@@ -2580,6 +2586,7 @@ wss.on('connection', (ws) => {
           swipeValidWords: built.swipeValidWords,
           swipeEndsAt: 0,
           boardState: null,
+          roomChat: [],
           timerHandle: null,
           winnerId: null,
         };
@@ -2647,13 +2654,91 @@ wss.on('connection', (ws) => {
         if (!room || room.status !== 'PLAYING') return;
         if (payload.boardState && typeof payload.boardState === 'object') {
           room.boardState = payload.boardState as Record<string, unknown>;
-          if (typeof payload.winnerName === 'string' && payload.winnerName) {
-            const winPlayer = room.players.find((p) => p.displayName === payload.winnerName);
+          const winnerClientId =
+            typeof payload.winnerClientId === 'string' ? payload.winnerClientId : '';
+          const winnerSeatIdx =
+            typeof payload.winnerSeatIdx === 'number' && Number.isInteger(payload.winnerSeatIdx)
+              ? payload.winnerSeatIdx
+              : -1;
+          const winnerName =
+            typeof payload.winnerName === 'string' ? payload.winnerName : '';
+          if (winnerClientId || winnerSeatIdx >= 0 || winnerName) {
+            const winPlayer =
+              (winnerClientId
+                ? room.players.find((p) => p.clientId === winnerClientId)
+                : undefined) ||
+              (winnerSeatIdx >= 0 ? room.players[winnerSeatIdx] : undefined) ||
+              (winnerName ? room.players.find((p) => p.displayName === winnerName) : undefined);
             if (winPlayer) winPlayer.score += 300;
             finishRoom(room);
             return;
           }
           broadcastRoom(room);
+        }
+        return;
+      }
+
+      if (event === 'room:chat') {
+        if (!client.roomCode) return;
+        const room = rooms.get(client.roomCode);
+        if (!room) return;
+        const text = typeof payload.text === 'string' ? payload.text.trim().slice(0, 220) : '';
+        if (!text) return;
+
+        if (EMOJI_PATTERN.test(text)) {
+          sendJson(ws, 'chat:warning', {
+            message: 'Emojis are not permitted in Brighter Mind 2026 chat. Text only please!',
+          });
+          return;
+        }
+
+        if (EXPLICIT_WORDS_PATTERN.test(text)) {
+          const reason = 'Automatic moderation freeze: explicit chat language';
+          const isAdminAccount =
+            client.email === SUPER_ADMIN_EMAIL ||
+            (client.email ? EXECUTIVE_ADMIN_EMAILS.has(client.email) : false);
+          if (!isAdminAccount && client.uid) {
+            const backendUser = usersById.get(client.uid);
+            if (backendUser) {
+              backendUser.accountStopped = true;
+              backendUser.freezeReason = reason;
+              backendUser.updatedAt = new Date().toISOString();
+              saveStore();
+            }
+          }
+          recordServerActivity({
+            source: 'arena',
+            uid: client.uid || client.clientId,
+            actorName: client.displayName,
+            actorEmail: client.email,
+            actionType: 'admin',
+            detail: `Auto-froze ${client.displayName} for explicit language in room chat`,
+            coinsDelta: 0,
+            gemsDelta: 0,
+          });
+          sendJson(ws, 'moderation:frozen', { reason });
+          leaveCurrentRoom(client);
+          setTimeout(() => {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.close(4003, reason);
+            }
+          }, 250);
+          return;
+        }
+
+        const chatItem: ChatMessage = {
+          id: `rmsg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          senderId: client.clientId,
+          senderName: client.displayName,
+          text,
+          timestamp: Date.now(),
+        };
+        room.roomChat.push(chatItem);
+        if (room.roomChat.length > 50) room.roomChat.shift();
+        for (const c of onlineClients.values()) {
+          if (c.roomCode === room.code) {
+            sendJson(c.ws, 'room:chat_message', chatItem);
+          }
         }
         return;
       }
@@ -2695,6 +2780,7 @@ wss.on('connection', (ws) => {
           swipeValidWords: built.swipeValidWords,
           swipeEndsAt: 0,
           boardState: null,
+          roomChat: [],
           timerHandle: null,
           winnerId: null,
         };

@@ -1,3 +1,12 @@
+import {
+  getMathQuestionAt,
+  getScienceQuestionAt,
+  getUnscrambleWordAt,
+  MATH_BANK_SIZE,
+  SCIENCE_BANK_SIZE,
+  UNSCRAMBLE_BANK_SIZE,
+} from '../src/data/questionBanks.ts';
+
 export interface ScrambleWordItem {
   word: string;
   hint: string;
@@ -233,39 +242,49 @@ export function shuffleWord(word: string): string {
 }
 
 export function generateMathQuestion(): { prompt: string; answer: number; options: number[] } {
-  const type = Math.floor(Math.random() * 4);
-  let prompt = '';
-  let answer = 0;
+  const idx = Math.floor(Math.random() * MATH_BANK_SIZE);
+  const q = getMathQuestionAt(idx, Math.random);
+  return { prompt: q.prompt, answer: q.answer, options: q.options };
+}
 
-  if (type === 0) {
-    const a = 12 + Math.floor(Math.random() * 38);
-    const b = 11 + Math.floor(Math.random() * 29);
-    prompt = `${a} + ${b} = ?`;
-    answer = a + b;
-  } else if (type === 1) {
-    const a = 40 + Math.floor(Math.random() * 55);
-    const b = 12 + Math.floor(Math.random() * 27);
-    prompt = `${a} − ${b} = ?`;
-    answer = a - b;
-  } else if (type === 2) {
-    const a = 4 + Math.floor(Math.random() * 11);
-    const b = 3 + Math.floor(Math.random() * 11);
-    prompt = `${a} × ${b} = ?`;
-    answer = a * b;
-  } else {
-    const b = 3 + Math.floor(Math.random() * 9);
-    const ans = 4 + Math.floor(Math.random() * 12);
-    const a = b * ans;
-    prompt = `${a} ÷ ${b} = ?`;
-    answer = ans;
+export function pickRandomArenaScrambleWords(count = 5): ScrambleWordItem[] {
+  const picked: ScrambleWordItem[] = [];
+  const seen = new Set<string>();
+  let guard = 0;
+  while (picked.length < count && guard < 120) {
+    guard++;
+    const idx = Math.floor(Math.random() * UNSCRAMBLE_BANK_SIZE);
+    const entry = getUnscrambleWordAt(idx);
+    if (!seen.has(entry.word)) {
+      seen.add(entry.word);
+      picked.push(entry);
+    }
   }
+  return picked;
+}
 
-  const optionsSet = new Set<number>([answer]);
-  while (optionsSet.size < 4) {
-    const offset = (Math.floor(Math.random() * 7) + 1) * (Math.random() > 0.5 ? 1 : -1);
-    const candidate = Math.max(1, answer + offset);
-    optionsSet.add(candidate);
+export function pickRandomArenaTriviaQuestions(count = 5): QuizQuestionItem[] {
+  const picked: QuizQuestionItem[] = [];
+  const usedSci = new Set<number>();
+  // Include 4 Science Lab questions from the 6,200 bank + 1 Riddle/Vocab/Puzzle item
+  while (picked.length < count - 1) {
+    const idx = Math.floor(Math.random() * SCIENCE_BANK_SIZE);
+    if (!usedSci.has(idx)) {
+      usedSci.add(idx);
+      const q = getScienceQuestionAt(idx, Math.random);
+      picked.push({
+        id: q.id,
+        category: 'science',
+        question: q.prompt,
+        options: q.options,
+        answerIndex: q.answerIndex,
+        explanation: q.explanation,
+      });
+    }
   }
-  const options = Array.from(optionsSet).sort(() => Math.random() - 0.5);
-  return { prompt, answer, options };
+  const misc = ARENA_QUESTIONS.filter((q) => q.category !== 'science');
+  if (misc.length > 0) {
+    picked.push(misc[Math.floor(Math.random() * misc.length)]);
+  }
+  return picked.sort(() => Math.random() - 0.5);
 }

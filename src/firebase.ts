@@ -20,6 +20,7 @@ import {
   getDocs,
   getFirestore,
   limit,
+  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -27,6 +28,8 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
@@ -41,16 +44,23 @@ import type {
   ActivityLogItem,
   AdminAccountSummary,
   AdminRole,
+  ArenaMode,
   BackgroundId,
   BoardStyleId,
   ColorMode,
+  FirestoreArenaMessage,
+  FirestoreArenaPlayer,
+  FirestoreArenaRoom,
   GameLevels,
   LanguageCode,
   LeaderboardEntry,
+  NotificationType,
+  OnlinePlayerPresence,
   PurchasableGameId,
   RunnerId,
   SubscriptionTier,
   ThemeId,
+  UserNotification,
   UserProfile,
 } from './types/app';
 
@@ -710,6 +720,7 @@ async function loadOrCreateGoogleProfileInternal(
       const numericGems = typeof data.gems === 'number' && Number.isFinite(data.gems) ? data.gems : 20;
       const numericFrost = typeof data.frostCoins === 'number' && Number.isFinite(data.frostCoins) ? data.frostCoins : 0;
 
+      let repairedOk = false;
       if (needsRepair && currentAuthUser) {
         const cleanDoc: Record<string, unknown> = {
           uid,
@@ -767,9 +778,13 @@ async function loadOrCreateGoogleProfileInternal(
           cleanDoc.lastMonthlyFrostDate = data.lastMonthlyFrostDate.slice(0, 20);
         }
         if (adminRole !== null || !cleanDoc.accountStopped) {
-          await setDoc(userRef, cleanDoc).catch((repairErr) => {
-            console.warn('Profile repair skipped or denied:', repairErr);
-          });
+          await setDoc(userRef, cleanDoc)
+            .then(() => {
+              repairedOk = true;
+            })
+            .catch((repairErr) => {
+              console.warn('Profile repair skipped or denied:', repairErr);
+            });
         }
       } else if (
         cleanEmailForDoc &&
@@ -779,6 +794,8 @@ async function loadOrCreateGoogleProfileInternal(
       ) {
         await updateDoc(userRef, { email: cleanEmailForDoc, updatedAt: serverTimestamp() }).catch(() => {});
       }
+
+      const effectiveResolvedTier = needsRepair && !repairedOk ? baseTier : resolvedTier;
 
       return {
         uid,
@@ -814,8 +831,8 @@ async function loadOrCreateGoogleProfileInternal(
         unlockedRunners: resolvedRunners,
         unlockedGames: existingGamesRaw,
         unlockedBoardStyles: resolvedBoardStyles,
-        tier: resolvedTier,
-        isPro: resolvedTier === 'pro' || resolvedTier === 'ultra' || adminRole !== null,
+        tier: effectiveResolvedTier,
+        isPro: effectiveResolvedTier === 'pro' || effectiveResolvedTier === 'ultra' || adminRole !== null,
         proCoinsClaimed: Boolean(data.proCoinsClaimed),
         accountStopped: Boolean(data.accountStopped) && adminRole === null,
         freezeReason: safeFreezeReason,
@@ -1686,44 +1703,61 @@ export async function fetchAdminFirestoreOverview(): Promise<{
 
   try {
     const usersSnap = await getDocs(query(collection(db, 'users'), limit(500)));
-    googleAccounts = usersSnap.docs.map((d) => {
-      const data = d.data();
-      const updatedTs =
-        typeof data.updatedAt?.toDate === 'function'
-          ? data.updatedAt.toDate().toISOString()
-          : typeof data.updatedAt === 'string'
-            ? data.updatedAt
-            : typeof data.updatedAt === 'number'
-              ? new Date(data.updatedAt).toISOString()
-              : undefined;
-      const tier = normalizeTier(data.tier, data.isPro);
-      return {
-        uid: String(data.uid || d.id),
-        displayName: String(data.displayName || 'Player'),
-        email: typeof data.email === 'string' && data.email.trim() ? data.email.trim() : undefined,
-        profilePicture: sanitizeProfilePicture(
-          typeof data.profilePicture === 'string' ? data.profilePicture : undefined,
-        ),
-        provider: 'google',
-        coins: clampInt(data.coins, 0, 10000000),
-        gems: clampInt(data.gems, 0, 1000000),
-        frostCoins: clampInt(data.frostCoins ?? 0, 0, 1000000),
-        xp: clampInt(data.xp, 0, 10000000),
-        gamesPlayed: clampInt(data.gamesPlayed, 0, 1000000),
-        gamesWon: clampInt(data.gamesWon, 0, 1000000),
-        streakDays: clampInt(data.streakDays, 0, 36500),
-        activeTheme: VALID_THEMES.includes(data.activeTheme) ? data.activeTheme : 'purple-gold',
-        activeBackground: VALID_BACKGROUNDS.includes(data.activeBackground)
-          ? data.activeBackground
-          : 'purple-gold-geo',
-        tier,
-        isPro: tier === 'pro' || tier === 'ultra' || Boolean(data.isPro),
-        proCoinsClaimed: Boolean(data.proCoinsClaimed),
-        accountStopped: Boolean(data.accountStopped),
-        freezeReason: typeof data.freezeReason === 'string' ? data.freezeReason : undefined,
-        updatedAt: updatedTs,
-      };
-    });
+    const isSuper =
+      getVerifiedAdminRole(auth.currentUser.email, auth.currentUser.emailVerified) === 'super-admin';
+
+    googleAccounts = await Promise.all(
+      usersSnap.docs.map(async (d) => {
+        const data = d.data();
+        const updatedTs =
+          typeof data.updatedAt?.toDate === 'function'
+            ? data.updatedAt.toDate().toISOString()
+            : typeof data.updatedAt === 'string'
+              ? data.updatedAt
+              : typeof data.updatedAt === 'number'
+                ? new Date(data.updatedAt).toISOString()
+                : undefined;
+        let tier = normalizeTier(data.tier, data.isPro);
+        const accEmail =
+          typeof data.email === 'string' && data.email.trim() ? data.email.trim() : undefined;
+
+        if (isSuper && accEmail && accEmail.toLowerCase() === AUTO_PLUS_EMAIL && tier === 'free') {
+          try {
+            const promoted = await setGoogleUserTierStatus(d.id, 'plus');
+            tier = promoted.tier;
+          } catch {
+            // Non-blocking auto-promotion retry
+          }
+        }
+
+        return {
+          uid: String(data.uid || d.id),
+          displayName: String(data.displayName || 'Player'),
+          email: accEmail,
+          profilePicture: sanitizeProfilePicture(
+            typeof data.profilePicture === 'string' ? data.profilePicture : undefined,
+          ),
+          provider: 'google' as const,
+          coins: clampInt(data.coins, 0, 10000000),
+          gems: clampInt(data.gems, 0, 1000000),
+          frostCoins: clampInt(data.frostCoins ?? 0, 0, 1000000),
+          xp: clampInt(data.xp, 0, 10000000),
+          gamesPlayed: clampInt(data.gamesPlayed, 0, 1000000),
+          gamesWon: clampInt(data.gamesWon, 0, 1000000),
+          streakDays: clampInt(data.streakDays, 0, 36500),
+          activeTheme: VALID_THEMES.includes(data.activeTheme) ? data.activeTheme : 'purple-gold',
+          activeBackground: VALID_BACKGROUNDS.includes(data.activeBackground)
+            ? data.activeBackground
+            : 'purple-gold-geo',
+          tier,
+          isPro: tier === 'pro' || tier === 'ultra' || Boolean(data.isPro),
+          proCoinsClaimed: Boolean(data.proCoinsClaimed),
+          accountStopped: Boolean(data.accountStopped),
+          freezeReason: typeof data.freezeReason === 'string' ? data.freezeReason : undefined,
+          updatedAt: updatedTs,
+        };
+      }),
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'users');
   }
@@ -1760,3 +1794,645 @@ export async function fetchAdminFirestoreOverview(): Promise<{
 
   return { googleAccounts, googleActivity };
 }
+
+export function subscribeToUserProfile(
+  uid: string,
+  providerLabel: 'google' | 'backend',
+  onProfile: (profile: UserProfile) => void,
+  onError?: (err: Error) => void,
+): Unsubscribe {
+  const path = `users/${uid}`;
+  return onSnapshot(
+    doc(db, 'users', uid),
+    (snap) => {
+      if (!snap.exists() || snap.metadata.hasPendingWrites) return;
+      const data = snap.data();
+      const currentAuthUser = auth.currentUser?.uid === uid ? auth.currentUser : null;
+      const tokenEmail = currentAuthUser?.email || '';
+      const emailVerified = Boolean(currentAuthUser?.emailVerified);
+      const adminRole = getVerifiedAdminRole(tokenEmail, emailVerified);
+      const safePic = sanitizeProfilePicture(
+        typeof data.profilePicture === 'string' ? data.profilePicture : currentAuthUser?.photoURL,
+      );
+      const today = new Date().toISOString().slice(0, 10);
+      const lastDate = typeof data.lastDailyDate === 'string' ? data.lastDailyDate : '';
+      const dailyCompleted =
+        lastDate && lastDate !== today
+          ? []
+          : Array.isArray(data.dailyCompleted)
+            ? data.dailyCompleted.filter((item): item is string => typeof item === 'string').slice(0, 10)
+            : [];
+
+      const themes = Array.isArray(data.unlockedThemes)
+        ? (Array.from(new Set(data.unlockedThemes.filter((t) => VALID_THEMES.includes(t)))) as ThemeId[])
+        : (['purple-gold'] as ThemeId[]);
+      const bgs = Array.isArray(data.unlockedBackgrounds)
+        ? (Array.from(new Set(data.unlockedBackgrounds.filter((b) => VALID_BACKGROUNDS.includes(b)))) as BackgroundId[])
+        : (['purple-gold-geo', 'clean-surface'] as BackgroundId[]);
+      const runners = Array.isArray(data.unlockedRunners)
+        ? (Array.from(new Set(data.unlockedRunners.filter((r) => VALID_RUNNERS.includes(r)))) as RunnerId[])
+        : (['volt-sprinter'] as RunnerId[]);
+      const games = Array.isArray(data.unlockedGames)
+        ? (Array.from(new Set(data.unlockedGames.filter((g) => VALID_PURCHASABLE_GAMES.includes(g)))) as PurchasableGameId[])
+        : ([] as PurchasableGameId[]);
+      const boardStyles = Array.isArray(data.unlockedBoardStyles)
+        ? (Array.from(new Set(data.unlockedBoardStyles.filter((s) => VALID_BOARD_STYLES.includes(s)))) as BoardStyleId[])
+        : (['classic-wood'] as BoardStyleId[]);
+
+      const resolvedTier =
+        adminRole === 'super-admin'
+          ? 'ultra'
+          : adminRole === 'executive-admin'
+            ? 'pro'
+            : normalizeTier(data.tier, data.isPro);
+
+      onProfile({
+        uid,
+        displayName: String(data.displayName || currentAuthUser?.displayName || 'Player').trim().slice(0, 40) || 'Player',
+        email:
+          typeof data.email === 'string' && data.email.trim()
+            ? data.email.trim().slice(0, 120)
+            : tokenEmail || undefined,
+        profilePicture: safePic,
+        coins: clampInt(data.coins ?? 200, 0, 10000000),
+        gems: clampInt(data.gems ?? 20, 0, 1000000),
+        frostCoins: clampInt(data.frostCoins ?? 0, 0, 1000000),
+        xp: clampInt(data.xp ?? 0, 0, 10000000),
+        weeklyXp: clampInt(data.weeklyXp ?? 0, 0, 10000000),
+        lastWeeklyClaimKey: typeof data.lastWeeklyClaimKey === 'string' ? data.lastWeeklyClaimKey.slice(0, 24) : '',
+        christmasXp: clampInt(data.christmasXp ?? 0, 0, 10000000),
+        claimedChristmasMilestones: Array.isArray(data.claimedChristmasMilestones)
+          ? data.claimedChristmasMilestones.filter((m): m is number => typeof m === 'number' && Number.isInteger(m)).slice(0, 10)
+          : [],
+        streakDays: clampInt(data.streakDays ?? 1, 0, 36500),
+        lastDailyDate: lastDate,
+        dailyCompleted,
+        gamesPlayed: clampInt(data.gamesPlayed ?? 0, 0, 1000000),
+        gamesWon: clampInt(data.gamesWon ?? 0, 0, 1000000),
+        gameLevels: normalizeGameLevels(data.gameLevels),
+        activeTheme: VALID_THEMES.includes(data.activeTheme) ? data.activeTheme : 'purple-gold',
+        colorMode: data.colorMode === 'light' || data.colorMode === 'dark' ? data.colorMode : 'dark',
+        activeBackground: VALID_BACKGROUNDS.includes(data.activeBackground) ? data.activeBackground : 'purple-gold-geo',
+        activeRunner: VALID_RUNNERS.includes(data.activeRunner) ? data.activeRunner : 'volt-sprinter',
+        activeBoardStyle:
+          typeof data.activeBoardStyle === 'string' && VALID_BOARD_STYLES.includes(data.activeBoardStyle as BoardStyleId)
+            ? (data.activeBoardStyle as BoardStyleId)
+            : 'classic-wood',
+        language:
+          typeof data.language === 'string' && VALID_LANGUAGES.includes(data.language as LanguageCode)
+            ? (data.language as LanguageCode)
+            : 'en',
+        slideshowEnabled: Boolean(data.slideshowEnabled),
+        slideshowIntervalSec: clampInt(data.slideshowIntervalSec ?? 20, 5, 300),
+        unlockedThemes: themes.length > 0 ? themes : ['purple-gold'],
+        unlockedBackgrounds: bgs.length > 0 ? bgs : ['purple-gold-geo', 'clean-surface'],
+        unlockedRunners: runners.length > 0 ? runners : ['volt-sprinter'],
+        unlockedGames: games,
+        unlockedBoardStyles: boardStyles.length > 0 ? boardStyles : ['classic-wood'],
+        tier: resolvedTier,
+        isPro: resolvedTier === 'pro' || resolvedTier === 'ultra' || adminRole !== null,
+        proCoinsClaimed: Boolean(data.proCoinsClaimed),
+        accountStopped: Boolean(data.accountStopped) && adminRole === null,
+        freezeReason: typeof data.freezeReason === 'string' ? data.freezeReason.slice(0, 200) : '',
+        lastAdminBonusDate: typeof data.lastAdminBonusDate === 'string' ? data.lastAdminBonusDate : '',
+        lastDailyTierDate: typeof data.lastDailyTierDate === 'string' ? data.lastDailyTierDate : '',
+        lastMonthlyFrostDate: typeof data.lastMonthlyFrostDate === 'string' ? data.lastMonthlyFrostDate : '',
+        authProvider: providerLabel,
+      });
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) onError(wrapped);
+      }
+    },
+  );
+}
+
+export function subscribeToNotifications(
+  uid: string,
+  onData: (items: UserNotification[]) => void,
+): Unsubscribe {
+  const path = `users/${uid}/notifications`;
+  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(40));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: UserNotification[] = snap.docs.map((d) => {
+        const data = d.data();
+        const ts =
+          typeof data.createdAt?.toMillis === 'function'
+            ? data.createdAt.toMillis()
+            : Date.now();
+        return {
+          id: d.id,
+          uid: String(data.uid || uid),
+          type: (data.type || 'system') as NotificationType,
+          title: String(data.title || 'Notification'),
+          body: String(data.body || ''),
+          read: Boolean(data.read),
+          senderUid: typeof data.senderUid === 'string' ? data.senderUid : undefined,
+          senderName: typeof data.senderName === 'string' ? data.senderName : undefined,
+          roomCode: typeof data.roomCode === 'string' ? data.roomCode : undefined,
+          timestamp: ts,
+        };
+      });
+      onData(items);
+    },
+    (error) => {
+      console.warn('Notifications listener error:', error);
+    },
+  );
+}
+
+export async function createUserNotification(
+  targetUid: string,
+  params: {
+    type: NotificationType;
+    title: string;
+    body: string;
+    senderUid?: string;
+    senderName?: string;
+    roomCode?: string;
+  },
+): Promise<void> {
+  if (!auth.currentUser || !targetUid) return;
+  const path = `users/${targetUid}/notifications`;
+  try {
+    const payload: Record<string, unknown> = {
+      uid: targetUid,
+      type: params.type,
+      title: params.title.trim().slice(0, 80) || 'BrightMind Notice',
+      body: params.body.trim().slice(0, 240) || 'Update available',
+      read: false,
+      createdAt: serverTimestamp(),
+    };
+    if (params.senderUid) payload.senderUid = params.senderUid;
+    if (params.senderName) payload.senderName = params.senderName.trim().slice(0, 40);
+    if (params.roomCode) {
+      const cleanCode = params.roomCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+      if (cleanCode.length >= 4) payload.roomCode = cleanCode;
+    }
+    await addDoc(collection(db, path), payload);
+  } catch {
+    // Non-blocking notification delivery
+  }
+}
+
+export async function markNotificationRead(uid: string, notificationId: string): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return;
+  try {
+    await updateDoc(doc(db, `users/${uid}/notifications`, notificationId), { read: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/notifications/${notificationId}`);
+  }
+}
+
+export async function markAllNotificationsRead(uid: string, unreadIds: string[]): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid || unreadIds.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    for (const id of unreadIds.slice(0, 40)) {
+      batch.update(doc(db, `users/${uid}/notifications`, id), { read: true });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/notifications`);
+  }
+}
+
+export async function deleteNotification(uid: string, notificationId: string): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return;
+  try {
+    await deleteDoc(doc(db, `users/${uid}/notifications`, notificationId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}/notifications/${notificationId}`);
+  }
+}
+
+export async function upsertArenaPresence(
+  profile: UserProfile,
+  inRoom = false,
+  roomCode: string | null = null,
+): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== profile.uid) return;
+  const path = `arenaPresence/${profile.uid}`;
+  try {
+    const cleanCode = roomCode ? roomCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16) : '';
+    const payload: Record<string, unknown> = {
+      uid: profile.uid,
+      displayName: profile.displayName.trim().slice(0, 40) || 'Player',
+      activeTheme: VALID_THEMES.includes(profile.activeTheme) ? profile.activeTheme : 'purple-gold',
+      xp: clampInt(profile.xp, 0, 10000000),
+      tier: profile.tier || 'free',
+      inRoom: Boolean(inRoom && cleanCode),
+      roomCode: cleanCode,
+      isOnline: !profile.accountStopped,
+      updatedAt: serverTimestamp(),
+    };
+    const safePic = sanitizeProfilePicture(profile.profilePicture);
+    if (safePic) payload.profilePicture = safePic;
+    await setDoc(doc(db, 'arenaPresence', profile.uid), payload);
+  } catch {
+    // Non-blocking presence update
+  }
+}
+
+export async function removeArenaPresence(uid: string): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return;
+  try {
+    await deleteDoc(doc(db, 'arenaPresence', uid));
+  } catch {
+    // Ignore on logout
+  }
+}
+
+export function subscribeToArenaPresence(
+  onData: (players: OnlinePlayerPresence[]) => void,
+): Unsubscribe {
+  const q = query(collection(db, 'arenaPresence'), where('isOnline', '==', true), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const now = Date.now();
+      const list: OnlinePlayerPresence[] = [];
+      for (const d of snap.docs) {
+        const data = d.data();
+        const updatedMs =
+          typeof data.updatedAt?.toMillis === 'function' ? data.updatedAt.toMillis() : now;
+        // Skip ghost tabs stale > 30 minutes
+        if (now - updatedMs > 30 * 60 * 1000) continue;
+        list.push({
+          uid: String(data.uid || d.id),
+          clientId: String(data.uid || d.id),
+          displayName: String(data.displayName || 'Player'),
+          profilePicture: sanitizeProfilePicture(
+            typeof data.profilePicture === 'string' ? data.profilePicture : undefined,
+          ),
+          theme: VALID_THEMES.includes(data.activeTheme) ? data.activeTheme : 'purple-gold',
+          xp: clampInt(data.xp ?? 0, 0, 10000000),
+          tier: normalizeTier(data.tier),
+          inRoom: Boolean(data.inRoom),
+          roomCode: typeof data.roomCode === 'string' && data.roomCode ? data.roomCode : null,
+          isOnline: Boolean(data.isOnline),
+          updatedAt: updatedMs,
+        });
+      }
+      onData(list);
+    },
+    (error) => {
+      console.warn('Arena presence listener warning:', error);
+    },
+  );
+}
+
+function mapFirestoreArenaRoom(docId: string, data: Record<string, unknown>): FirestoreArenaRoom {
+  const rawPlayers = Array.isArray(data.players) ? data.players : [];
+  const players: FirestoreArenaPlayer[] = rawPlayers.slice(0, 4).map((p, idx) => {
+    const obj = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>;
+    return {
+      uid: String(obj.uid || ''),
+      name: String(obj.name || `Player ${idx + 1}`),
+      seatIdx: typeof obj.seatIdx === 'number' ? obj.seatIdx : idx,
+      score: typeof obj.score === 'number' ? obj.score : 0,
+      ready: Boolean(obj.ready),
+      connected: obj.connected !== false,
+      profilePicture: sanitizeProfilePicture(typeof obj.profilePicture === 'string' ? obj.profilePicture : undefined),
+      theme: typeof obj.theme === 'string' ? obj.theme : undefined,
+    };
+  });
+  return {
+    roomCode: String(data.roomCode || docId),
+    mode: String(data.mode || 'word-scramble') as ArenaMode,
+    status: (data.status === 'playing' || data.status === 'finished' ? data.status : 'waiting'),
+    hostUid: String(data.hostUid || ''),
+    maxPlayers: clampInt(data.maxPlayers ?? 2, 2, 4),
+    memberUids: Array.isArray(data.memberUids) ? data.memberUids.map(String).slice(0, 4) : [],
+    players,
+    roundIdx: clampInt(data.roundIdx ?? 0, 0, 50),
+    rounds: Array.isArray(data.rounds) ? (data.rounds as Array<Record<string, unknown>>) : undefined,
+    boardState:
+      data.boardState && typeof data.boardState === 'object' && !Array.isArray(data.boardState)
+        ? (data.boardState as Record<string, unknown>)
+        : undefined,
+    winnerUid: typeof data.winnerUid === 'string' ? data.winnerUid : null,
+    winnerName: typeof data.winnerName === 'string' ? data.winnerName : null,
+    updatedAt:
+      typeof (data.updatedAt as { toMillis?: () => number } | undefined)?.toMillis === 'function'
+        ? (data.updatedAt as { toMillis: () => number }).toMillis()
+        : Date.now(),
+  };
+}
+
+export function subscribeToWaitingArenaRooms(
+  onData: (rooms: FirestoreArenaRoom[]) => void,
+): Unsubscribe {
+  const q = query(collection(db, 'arenaRooms'), where('status', '==', 'waiting'), limit(20));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => mapFirestoreArenaRoom(d.id, d.data())));
+    },
+    (error) => {
+      console.warn('Waiting rooms listener warning:', error);
+    },
+  );
+}
+
+export function subscribeToFirestoreArenaRoom(
+  roomCode: string,
+  onRoom: (room: FirestoreArenaRoom | null) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'arenaRooms', roomCode),
+    (snap) => {
+      if (!snap.exists()) {
+        onRoom(null);
+        return;
+      }
+      onRoom(mapFirestoreArenaRoom(snap.id, snap.data()));
+    },
+    (error) => {
+      console.warn('Room snapshot warning:', error);
+    },
+  );
+}
+
+export async function createFirestoreArenaRoom(
+  profile: UserProfile,
+  mode: ArenaMode,
+  maxPlayers = 2,
+): Promise<FirestoreArenaRoom> {
+  if (!auth.currentUser || auth.currentUser.uid !== profile.uid) {
+    throw new Error('Sign in with Google or an online account to create a cloud room.');
+  }
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let roomCode = '';
+  for (let i = 0; i < 6; i++) {
+    roomCode += chars[Math.floor(Math.random() * chars.length)];
+  }
+  const clampedMax = Math.min(4, Math.max(2, Math.floor(maxPlayers)));
+  const hostPlayer: FirestoreArenaPlayer = {
+    uid: profile.uid,
+    name: profile.displayName.trim().slice(0, 40) || 'Player',
+    seatIdx: 0,
+    score: 0,
+    ready: true,
+    connected: true,
+    ...(sanitizeProfilePicture(profile.profilePicture) ? { profilePicture: sanitizeProfilePicture(profile.profilePicture) } : {}),
+    theme: profile.activeTheme,
+  };
+  const payload = {
+    roomCode,
+    mode,
+    status: 'waiting' as const,
+    hostUid: profile.uid,
+    maxPlayers: clampedMax,
+    memberUids: [profile.uid],
+    players: [hostPlayer],
+    roundIdx: 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'arenaRooms', roomCode), payload);
+    return {
+      roomCode,
+      mode,
+      status: 'waiting',
+      hostUid: profile.uid,
+      maxPlayers: clampedMax,
+      memberUids: [profile.uid],
+      players: [hostPlayer],
+      roundIdx: 0,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `arenaRooms/${roomCode}`);
+  }
+}
+
+export async function joinFirestoreArenaRoom(
+  roomCode: string,
+  profile: UserProfile,
+): Promise<FirestoreArenaRoom> {
+  if (!auth.currentUser || auth.currentUser.uid !== profile.uid) {
+    throw new Error('Sign in to join this room.');
+  }
+  const cleanCode = roomCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  if (cleanCode.length < 4) throw new Error('Enter a valid room code.');
+  const roomRef = doc(db, 'arenaRooms', cleanCode);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) throw new Error(`Room ${cleanCode} was not found.`);
+      const room = mapFirestoreArenaRoom(snap.id, snap.data());
+      if (room.memberUids.includes(profile.uid)) return room;
+      if (room.status !== 'waiting') throw new Error('This match has already started.');
+      if (room.memberUids.length >= room.maxPlayers) throw new Error('This room is already full.');
+      const nextPlayer: FirestoreArenaPlayer = {
+        uid: profile.uid,
+        name: profile.displayName.trim().slice(0, 40) || 'Player',
+        seatIdx: room.players.length,
+        score: 0,
+        ready: true,
+        connected: true,
+        ...(sanitizeProfilePicture(profile.profilePicture) ? { profilePicture: sanitizeProfilePicture(profile.profilePicture) } : {}),
+        theme: profile.activeTheme,
+      };
+      const nextMemberUids = [...room.memberUids, profile.uid];
+      const nextPlayers = [...room.players, nextPlayer];
+      tx.update(roomRef, {
+        memberUids: nextMemberUids,
+        players: nextPlayers,
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        ...room,
+        memberUids: nextMemberUids,
+        players: nextPlayers,
+      };
+    });
+  } catch (error) {
+    if (error instanceof Error && (error.message.includes('Room ') || error.message.includes('already'))) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `arenaRooms/${cleanCode}`);
+  }
+}
+
+export async function updateFirestoreArenaRoom(
+  roomCode: string,
+  patch: Partial<{
+    status: 'waiting' | 'playing' | 'finished';
+    players: FirestoreArenaPlayer[];
+    roundIdx: number;
+    rounds: Array<Record<string, unknown>>;
+    boardState: Record<string, unknown>;
+    winnerUid: string;
+    winnerName: string;
+  }>,
+): Promise<void> {
+  if (!auth.currentUser) return;
+  try {
+    await updateDoc(doc(db, 'arenaRooms', roomCode), {
+      ...patch,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `arenaRooms/${roomCode}`);
+  }
+}
+
+export async function leaveFirestoreArenaRoom(roomCode: string, uid: string): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return;
+  const roomRef = doc(db, 'arenaRooms', roomCode);
+  try {
+    const snap = await getDoc(roomRef);
+    if (!snap.exists()) return;
+    const room = mapFirestoreArenaRoom(snap.id, snap.data());
+    if (room.status === 'finished') {
+      if (room.hostUid === uid || room.memberUids.length <= 1) {
+        await deleteDoc(roomRef).catch(() => {});
+      }
+      return;
+    }
+    const remainingMembers = room.memberUids.filter((id) => id !== uid);
+    const remainingPlayers = room.players.filter((p) => p.uid !== uid);
+    if (remainingMembers.length === 0 || room.hostUid === uid) {
+      await deleteDoc(roomRef);
+      return;
+    }
+    const updateData: Record<string, unknown> = {
+      memberUids: remainingMembers,
+      players: remainingPlayers,
+      updatedAt: serverTimestamp(),
+    };
+    if (room.status === 'playing' && remainingPlayers.length === 1) {
+      updateData.status = 'finished';
+      updateData.winnerUid = remainingPlayers[0].uid;
+      updateData.winnerName = remainingPlayers[0].name;
+    }
+    await updateDoc(roomRef, updateData);
+  } catch {
+    // Non-blocking room exit
+  }
+}
+
+export function subscribeToLobbyMessages(
+  onData: (messages: FirestoreArenaMessage[]) => void,
+): Unsubscribe {
+  const q = query(
+    collection(db, 'arenaMessages'),
+    where('roomCode', '==', 'LOBBY'),
+    orderBy('createdAt', 'desc'),
+    limit(40),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            roomCode: String(data.roomCode || 'LOBBY'),
+            senderUid: String(data.senderUid || ''),
+            senderName: String(data.senderName || 'Player'),
+            senderPicture: sanitizeProfilePicture(
+              typeof data.senderPicture === 'string' ? data.senderPicture : undefined,
+            ),
+            text: String(data.text || ''),
+            timestamp:
+              typeof data.createdAt?.toMillis === 'function' ? data.createdAt.toMillis() : Date.now(),
+          };
+        })
+        .reverse();
+      onData(list);
+    },
+    (error) => {
+      console.warn('Lobby chat listener warning:', error);
+    },
+  );
+}
+
+export async function sendLobbyMessage(profile: UserProfile, text: string): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== profile.uid) return;
+  const payload: Record<string, unknown> = {
+    roomCode: 'LOBBY',
+    senderUid: profile.uid,
+    senderName: profile.displayName.trim().slice(0, 40) || 'Player',
+    text: text.trim().slice(0, 280),
+    createdAt: serverTimestamp(),
+  };
+  const safePic = sanitizeProfilePicture(profile.profilePicture);
+  if (safePic) payload.senderPicture = safePic;
+  try {
+    await addDoc(collection(db, 'arenaMessages'), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'arenaMessages');
+  }
+}
+
+export function subscribeToRoomMessages(
+  roomCode: string,
+  onData: (messages: FirestoreArenaMessage[]) => void,
+): Unsubscribe {
+  const path = `arenaRooms/${roomCode}/messages`;
+  const q = query(
+    collection(db, path),
+    where('roomCode', '==', roomCode),
+    orderBy('createdAt', 'desc'),
+    limit(40),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            roomCode: String(data.roomCode || roomCode),
+            senderUid: String(data.senderUid || ''),
+            senderName: String(data.senderName || 'Player'),
+            senderPicture: sanitizeProfilePicture(
+              typeof data.senderPicture === 'string' ? data.senderPicture : undefined,
+            ),
+            text: String(data.text || ''),
+            timestamp:
+              typeof data.createdAt?.toMillis === 'function' ? data.createdAt.toMillis() : Date.now(),
+          };
+        })
+        .reverse();
+      onData(list);
+    },
+    (error) => {
+      console.warn('Room chat listener warning:', error);
+    },
+  );
+}
+
+export async function sendRoomMessage(
+  roomCode: string,
+  profile: UserProfile,
+  text: string,
+): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== profile.uid) return;
+  const path = `arenaRooms/${roomCode}/messages`;
+  const payload: Record<string, unknown> = {
+    roomCode,
+    senderUid: profile.uid,
+    senderName: profile.displayName.trim().slice(0, 40) || 'Player',
+    text: text.trim().slice(0, 280),
+    createdAt: serverTimestamp(),
+  };
+  const safePic = sanitizeProfilePicture(profile.profilePicture);
+  if (safePic) payload.senderPicture = safePic;
+  try {
+    await addDoc(collection(db, path), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+

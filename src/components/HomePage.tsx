@@ -57,7 +57,7 @@ const GAME_CARDS: Array<{
   {
     id: 'word-swipe',
     title: 'Word Swipe',
-    subtitle: 'Boxless letter sheets scaling 5×5 to 9×9 with World Topics & Bonus Word Basket.',
+    subtitle: 'Boxless letter sheets scaling 5×5 up to 14×14 with World Topics & Bonus Word Basket.',
     meta: '24 World Topics · Word Basket · +40 Coins',
     icon: Grid2x2,
   },
@@ -173,12 +173,17 @@ export function HomePage() {
     t,
     canUseGame,
     dailyChallenges,
+    onlinePlayers,
     launchGame,
     setActiveTab,
     toggleColorMode,
     selectOrUnlockTheme,
   } = useApp();
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [themeFeedback, setThemeFeedback] = useState<string | null>(null);
+  const unlockedThemes = isSuperAdmin
+    ? THEME_OPTIONS
+    : THEME_OPTIONS.filter((themeOpt) => user.unlockedThemes.includes(themeOpt.id));
 
   const completedCount = user.dailyCompleted.length;
   const totalDaily = dailyChallenges.length;
@@ -539,8 +544,16 @@ export function HomePage() {
 
         <div className="lg:col-span-5 bm-card rounded-3xl p-6 sm:p-7 flex flex-col justify-between space-y-6">
           <div className="space-y-3">
-            <div className="bm-control w-11 h-11 rounded-2xl flex items-center justify-center">
-              <Users className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
+            <div className="flex items-center justify-between gap-3">
+              <div className="bm-control w-11 h-11 rounded-2xl flex items-center justify-center">
+                <Users className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
+              </div>
+              {isOnline && (
+                <span className="bm-well px-3 py-1.5 rounded-xl text-xs font-mono-num font-bold inline-flex items-center gap-1.5">
+                  <span style={{ color: 'var(--bm-success-color)' }}>●</span>
+                  <span>{onlinePlayers.length} Online</span>
+                </span>
+              )}
             </div>
             <h2 className="font-display text-xl sm:text-2xl font-bold">
               Connect Online & 3D Board Arena
@@ -550,32 +563,51 @@ export function HomePage() {
                 ? `Join 2-player Chess 3D, 4-player Scrabble 3D & Ludo, 4–5 player Monopoly 3D, or speed duels — backed by ${BACKGROUND_OPTIONS.length} scenic backdrops.`
                 : 'Live multiplayer pauses automatically when offline — play Practice vs Bot or solo modes anytime.'}
             </p>
+            {isOnline && onlinePlayers.length > 0 && (
+              <p className="text-xs opacity-75 truncate">
+                Active now:{' '}
+                {onlinePlayers
+                  .slice(0, 3)
+                  .map((p) => p.displayName)
+                  .join(', ')}
+                {onlinePlayers.length > 3 ? ` +${onlinePlayers.length - 3} more` : ''}
+              </p>
+            )}
           </div>
 
           <div className="space-y-3 pt-2 border-t bm-border-hairline">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs opacity-85">
-                <Palette className="w-4 h-4" />
-                <span>Quick Theme</span>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs opacity-85">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <Palette className="w-4 h-4" />
+                  <span>Quick Theme ({unlockedThemes.length} Unlocked)</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('profile')}
+                  className="text-xs font-semibold underline underline-offset-4 cursor-pointer hover:opacity-100"
+                >
+                  All {THEME_OPTIONS.length} Themes
+                </button>
               </div>
-              <div className="flex items-center gap-2">
-                {THEME_OPTIONS.slice(0, 5).map((themeOpt) => {
-                  const unlocked = isSuperAdmin || user.unlockedThemes.includes(themeOpt.id);
+              <div className="flex flex-wrap items-center gap-2">
+                {unlockedThemes.map((themeOpt) => {
                   const active = user.activeTheme === themeOpt.id;
                   return (
                     <button
                       key={themeOpt.id}
                       type="button"
-                      title={unlocked ? themeOpt.name : `${themeOpt.name} (Unlock in Shop)`}
-                      onClick={() => {
-                        if (unlocked) {
-                          selectOrUnlockTheme(themeOpt.id);
-                        } else {
-                          setActiveTab('shop');
+                      title={themeOpt.name}
+                      aria-label={`Switch theme to ${themeOpt.name}`}
+                      onClick={async () => {
+                        const res = await selectOrUnlockTheme(themeOpt.id);
+                        if (!res.ok) {
+                          setThemeFeedback(res.error || 'Could not switch theme.');
+                          setTimeout(() => setThemeFeedback(null), 2600);
                         }
                       }}
-                      className={`w-8 h-8 rounded-lg border-2 transition cursor-pointer ${
-                        active ? 'scale-110' : 'opacity-80 hover:opacity-100'
+                      className={`w-9 h-9 rounded-lg border-2 transition cursor-pointer ${
+                        active ? 'scale-105' : 'opacity-80 hover:opacity-100'
                       }`}
                       style={{
                         borderColor: active ? 'var(--bm-text)' : 'var(--bm-hairline)',
@@ -585,6 +617,9 @@ export function HomePage() {
                   );
                 })}
               </div>
+              {themeFeedback && (
+                <p className="text-xs text-amber-300 font-medium">{themeFeedback}</p>
+              )}
             </div>
 
             <button

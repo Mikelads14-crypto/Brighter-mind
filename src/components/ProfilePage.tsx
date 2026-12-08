@@ -21,7 +21,7 @@ import {
   UserCheck,
   Zap,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AVATAR_PRESETS, PlayerAvatar } from './PlayerAvatar';
 import { PWAInstallButton } from './PWAControls';
 import { RunnerCharacterPreview } from './RunnerCharacterPreview';
@@ -140,6 +140,18 @@ export function ProfilePage() {
     });
   }, [themeCategory, themeQuery]);
 
+  useEffect(() => {
+    setNameDraft(user.displayName);
+  }, [user.uid, user.displayName]);
+
+  const unlockedThemesList = useMemo(
+    () =>
+      isSuperAdmin
+        ? THEME_OPTIONS
+        : THEME_OPTIONS.filter((theme) => user.unlockedThemes.includes(theme.id)),
+    [isSuperAdmin, user.unlockedThemes],
+  );
+
   const showNotice = (msg: string, ms = 2800) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(null), ms);
@@ -148,8 +160,12 @@ export function ProfilePage() {
   const handleSaveName = async (e: React.FormEvent) => {
     e.preventDefault();
     if (nameDraft.trim().length < 2) return;
-    await updateDisplayName(nameDraft);
-    showNotice('Display name updated.', 2400);
+    const res = await updateDisplayName(nameDraft);
+    if (res.ok) {
+      showNotice('Display name updated.', 2400);
+    } else {
+      showNotice(res.error || 'Could not update display name.', 3200);
+    }
   };
 
   const handleSelectPresetAvatar = async (presetId: string) => {
@@ -186,16 +202,24 @@ export function ProfilePage() {
   };
 
   const handleThemeAction = async (id: ThemeId, currency: PurchaseCurrency) => {
+    const wasUnlocked = isSuperAdmin || user.unlockedThemes.includes(id);
     const res = await selectOrUnlockTheme(id, currency);
-    if (!res.ok && res.error) {
-      showNotice(res.error, 3000);
+    if (!res.ok) {
+      showNotice(res.error || 'Unable to change theme.', 3200);
+    } else {
+      const themeName = THEME_OPTIONS.find((t) => t.id === id)?.name || id;
+      showNotice(wasUnlocked ? `Theme switched to ${themeName}.` : `Unlocked & equipped ${themeName}!`, 2200);
     }
   };
 
   const handleBgAction = async (id: BackgroundId, currency: PurchaseCurrency) => {
+    const wasUnlocked = isSuperAdmin || user.unlockedBackgrounds.includes(id);
     const res = await selectOrUnlockBackground(id, currency);
-    if (!res.ok && res.error) {
-      showNotice(res.error, 3000);
+    if (!res.ok) {
+      showNotice(res.error || 'Unable to change background.', 3200);
+    } else {
+      const bgName = BACKGROUND_OPTIONS.find((b) => b.id === id)?.name || id;
+      showNotice(wasUnlocked ? `Background set to ${bgName}.` : `Unlocked & equipped ${bgName}!`, 2200);
     }
   };
 
@@ -306,7 +330,10 @@ export function ProfilePage() {
             >
               <button
                 type="button"
-                onClick={() => toggleColorMode('light')}
+                onClick={async () => {
+                  const res = await toggleColorMode('light');
+                  if (!res.ok && res.error) showNotice(res.error, 3200);
+                }}
                 className={`min-h-[36px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
                   user.colorMode === 'light' ? 'bm-btn-accent' : 'opacity-75 hover:opacity-100'
                 }`}
@@ -316,7 +343,10 @@ export function ProfilePage() {
               </button>
               <button
                 type="button"
-                onClick={() => toggleColorMode('dark')}
+                onClick={async () => {
+                  const res = await toggleColorMode('dark');
+                  if (!res.ok && res.error) showNotice(res.error, 3200);
+                }}
                 className={`min-h-[36px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
                   user.colorMode !== 'light' ? 'bm-btn-accent' : 'opacity-75 hover:opacity-100'
                 }`}
@@ -337,9 +367,10 @@ export function ProfilePage() {
               <select
                 aria-label={t('languageLabel')}
                 value={language}
-                onChange={(e) => {
-                  setLanguage(e.target.value as LanguageCode);
-                  showNotice('Language updated!', 2000);
+                onChange={async (e) => {
+                  const res = await setLanguage(e.target.value as LanguageCode);
+                  if (res.ok) showNotice('Language updated!', 2000);
+                  else showNotice(res.error || 'Could not update language.', 3000);
                 }}
                 className="bm-input min-h-[36px] px-3 rounded-xl text-xs font-semibold outline-none cursor-pointer"
               >
@@ -362,10 +393,14 @@ export function ProfilePage() {
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     const next = !user.slideshowEnabled;
-                    updateSlideshowSettings(next, user.slideshowIntervalSec || 20);
-                    showNotice(next ? 'Background slideshow enabled!' : 'Background slideshow paused.', 2200);
+                    const res = await updateSlideshowSettings(next, user.slideshowIntervalSec || 20);
+                    if (res.ok) {
+                      showNotice(next ? 'Background slideshow enabled!' : 'Background slideshow paused.', 2200);
+                    } else {
+                      showNotice(res.error || 'Could not update slideshow settings.', 3000);
+                    }
                   }}
                   className={`min-h-[34px] px-3 rounded-xl text-xs font-bold cursor-pointer transition ${
                     user.slideshowEnabled ? 'bm-btn-accent' : 'bm-control'
@@ -376,10 +411,14 @@ export function ProfilePage() {
                 <select
                   aria-label="Slideshow Interval"
                   value={user.slideshowIntervalSec || 20}
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const sec = Number(e.target.value);
-                    updateSlideshowSettings(Boolean(user.slideshowEnabled), sec);
-                    showNotice(`Slideshow interval set to ${sec}s.`, 2000);
+                    const res = await updateSlideshowSettings(Boolean(user.slideshowEnabled), sec);
+                    if (res.ok) {
+                      showNotice(`Slideshow interval set to ${sec}s.`, 2000);
+                    } else {
+                      showNotice(res.error || 'Could not update slideshow interval.', 3000);
+                    }
                   }}
                   className="bm-input min-h-[34px] px-2.5 rounded-xl text-xs font-mono-num outline-none cursor-pointer"
                 >
@@ -620,6 +659,40 @@ export function ProfilePage() {
           >
             Browse Full Shop
           </button>
+        </div>
+
+        {/* Unlocked Themes Quick Switch */}
+        <div className="bm-well rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold">
+              Your Unlocked Themes ({unlockedThemesList.length}/{THEME_OPTIONS.length})
+            </span>
+            <span className="opacity-70">Tap any theme to switch immediately</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {unlockedThemesList.map((themeOpt) => {
+              const active = user.activeTheme === themeOpt.id;
+              return (
+                <button
+                  key={`quick-${themeOpt.id}`}
+                  type="button"
+                  onClick={() => void handleThemeAction(themeOpt.id, 'coins')}
+                  className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition ${
+                    active ? 'bm-btn-accent shadow-sm' : 'bm-control hover:opacity-95'
+                  }`}
+                >
+                  <span
+                    className="w-4 h-4 rounded-md border bm-border-hairline shrink-0"
+                    style={{
+                      background: `linear-gradient(135deg, ${themeOpt.swatches[1]}, ${themeOpt.swatches[2]})`,
+                    }}
+                  />
+                  <span>{themeOpt.name}</span>
+                  {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">

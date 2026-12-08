@@ -171,11 +171,11 @@ export interface ChristmasMilestone {
 }
 
 export const CHRISTMAS_MILESTONES: ChristmasMilestone[] = [
-  { xpTarget: 200, title: 'Snowflake Starter', rewardCoins: 150, rewardGems: 10, rewardFrostCoins: 3 },
-  { xpTarget: 600, title: 'Sleigh Sprinter', rewardCoins: 300, rewardGems: 20, rewardFrostCoins: 6 },
-  { xpTarget: 1200, title: 'Evergreen Tactician', rewardCoins: 500, rewardGems: 35, rewardFrostCoins: 10 },
-  { xpTarget: 2200, title: 'Aurora Grandmaster', rewardCoins: 850, rewardGems: 55, rewardFrostCoins: 18 },
-  { xpTarget: 3500, title: 'Frost Star Champion', rewardCoins: 1400, rewardGems: 90, rewardFrostCoins: 30 },
+  { xpTarget: 200, title: 'Snowflake Starter', rewardCoins: 150, rewardGems: 10, rewardFrostCoins: 0 },
+  { xpTarget: 600, title: 'Sleigh Sprinter', rewardCoins: 300, rewardGems: 20, rewardFrostCoins: 1 },
+  { xpTarget: 1200, title: 'Evergreen Tactician', rewardCoins: 500, rewardGems: 35, rewardFrostCoins: 1 },
+  { xpTarget: 2200, title: 'Aurora Grandmaster', rewardCoins: 850, rewardGems: 55, rewardFrostCoins: 2 },
+  { xpTarget: 3500, title: 'Frost Star Champion', rewardCoins: 1400, rewardGems: 90, rewardFrostCoins: 3 },
 ];
 
 export type RunnerPowerId =

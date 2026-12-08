@@ -586,8 +586,8 @@ export function Monopoly3DGame({
       return;
     }
 
-    const w = Math.max(320, container.clientWidth || 740);
-    const h = Math.max(380, container.clientHeight || 500);
+    const w = Math.max(240, container.clientWidth || 740);
+    const h = Math.max(280, container.clientHeight || 500);
     renderer.setSize(w, h);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -775,8 +775,8 @@ export function Monopoly3DGame({
 
     const onResize = () => {
       if (!container) return;
-      const nw = Math.max(320, container.clientWidth);
-      const nh = Math.max(380, container.clientHeight);
+      const nw = Math.max(240, container.clientWidth);
+      const nh = Math.max(280, container.clientHeight);
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
@@ -851,7 +851,7 @@ export function Monopoly3DGame({
                 setPreset(val);
                 handleReset(val);
               }}
-              className="bm-input rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
+              className="bm-input min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
             >
               <option value="1h3b" className="bg-slate-900 text-white">1 Human + 3 Bots (4P)</option>
               <option value="1h4b" className="bg-slate-900 text-white">1 Human + 4 Bots (5P)</option>
@@ -879,7 +879,7 @@ export function Monopoly3DGame({
                 setWebglError(false);
                 setViewMode('3d-angled');
               }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+              className={`min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
                 viewMode === '3d-angled' && !webglError ? 'bm-btn-accent' : 'opacity-80 hover:opacity-100'
               }`}
             >
@@ -892,7 +892,7 @@ export function Monopoly3DGame({
                 setWebglError(false);
                 setViewMode('3d-top');
               }}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+              className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
                 viewMode === '3d-top' && !webglError ? 'bm-btn-accent' : 'opacity-80 hover:opacity-100'
               }`}
             >
@@ -901,7 +901,7 @@ export function Monopoly3DGame({
             <button
               type="button"
               onClick={() => setViewMode('2d-clear')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+              className={`min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
                 showing2D ? 'bm-btn-accent' : 'opacity-80 hover:opacity-100'
               }`}
             >
@@ -913,7 +913,7 @@ export function Monopoly3DGame({
           <button
             type="button"
             onClick={() => handleReset()}
-            className="inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-1.5 text-xs font-bold cursor-pointer"
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-1.5 text-xs font-bold cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             New Empire
@@ -985,10 +985,10 @@ export function Monopoly3DGame({
                   return (
                     <div
                       key="center-hub"
-                      className="col-span-5 row-span-5 rounded-2xl border-2 border-emerald-400/35 bg-emerald-900/80 p-3 sm:p-5 flex flex-col items-center justify-between text-center text-white shadow-inner"
+                      className="col-span-5 row-span-5 rounded-2xl border-2 border-emerald-400/35 bg-emerald-900/80 p-2 sm:p-5 flex flex-col items-center justify-between text-center text-white shadow-inner"
                     >
-                      <div className="space-y-1">
-                        <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-emerald-200">
+                      <div className="space-y-0.5 sm:space-y-1">
+                        <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-200">
                           BrightMind Monopoly
                         </p>
                         <p className="text-xs sm:text-sm font-bold text-amber-200">
@@ -996,13 +996,13 @@ export function Monopoly3DGame({
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-3 my-2">
+                      <div className="flex items-center gap-2 sm:gap-3 my-1 sm:my-2">
                         <DiceFace value={state.dice[0]} />
                         <DiceFace value={state.dice[1]} />
                       </div>
 
-                      <div className="w-full max-w-xs space-y-2">
-                        <div className="rounded-xl bg-black/30 px-3 py-2 text-[11px] sm:text-xs">
+                      <div className="w-full max-w-xs space-y-1 sm:space-y-2">
+                        <div className="rounded-xl bg-black/30 px-2 sm:px-3 py-1.5 sm:py-2 text-[10px] sm:text-xs">
                           <span className="font-bold">{activeInspectTile.name}</span>
                           {activeInspectTile.price > 0 && (
                             <span className="opacity-85"> · ${activeInspectTile.price} · Rent ${activeInspectTile.rent * (1 + (state.houses[activeInspectTile.id] || 0))}</span>
@@ -1013,7 +1013,7 @@ export function Monopoly3DGame({
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] sm:text-xs opacity-90 line-clamp-2">{state.log}</p>
+                        <p className="text-[10px] sm:text-xs opacity-90 line-clamp-2">{state.log}</p>
                       </div>
                     </div>
                   );
@@ -1035,7 +1035,7 @@ export function Monopoly3DGame({
                   key={tile.id}
                   type="button"
                   onClick={() => setSelectedTileId(tile.id)}
-                  className={`relative min-h-[64px] sm:min-h-[82px] rounded-lg bg-white text-slate-900 overflow-hidden flex flex-col justify-between text-left cursor-pointer transition shadow-sm ${
+                  className={`relative min-h-[54px] sm:min-h-[82px] rounded-lg bg-white text-slate-900 overflow-hidden flex flex-col justify-between text-left cursor-pointer transition shadow-sm ${
                     isSelected ? 'ring-2 ring-amber-400 scale-[1.02] z-10' : 'border border-slate-300'
                   }`}
                 >
@@ -1092,12 +1092,12 @@ export function Monopoly3DGame({
         </div>
       ) : (
         <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-xl">
-          <div ref={mountRef} className="w-full h-[430px] sm:h-[520px]" />
+          <div ref={mountRef} className="w-full h-[330px] sm:h-[500px] [&_canvas]:max-w-full" />
         </div>
       )}
 
       {/* Turn Controls & Active Tile Summary */}
-      <div className="bm-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bm-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="hidden sm:flex items-center gap-1.5 shrink-0">
             <DiceFace value={state.dice[0]} />
@@ -1111,20 +1111,20 @@ export function Monopoly3DGame({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           {state.awaitingBuy !== null && isMyTurn ? (
             <>
               <button
                 type="button"
                 onClick={() => handleBuyDecision(true)}
-                className="rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-black text-slate-950 cursor-pointer hover:brightness-105"
+                className="min-h-[44px] flex-1 sm:flex-none rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-black text-slate-950 cursor-pointer hover:brightness-105"
               >
                 Buy {BOARD_TILES[state.awaitingBuy].name} (${BOARD_TILES[state.awaitingBuy].price})
               </button>
               <button
                 type="button"
                 onClick={() => handleBuyDecision(false)}
-                className="rounded-xl bm-control px-4 py-2.5 text-xs font-bold cursor-pointer"
+                className="min-h-[44px] rounded-xl bm-control px-4 py-2.5 text-xs font-bold cursor-pointer"
               >
                 Skip
               </button>
@@ -1135,7 +1135,7 @@ export function Monopoly3DGame({
                 type="button"
                 disabled={!isMyTurn || state.winnerId !== null}
                 onClick={() => executeRoll(state)}
-                className="bm-btn-accent inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-black disabled:opacity-45 cursor-pointer"
+                className="bm-btn-accent min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-black disabled:opacity-45 cursor-pointer"
               >
                 <Dices className="w-4 h-4" />
                 Roll Dice
@@ -1144,7 +1144,7 @@ export function Monopoly3DGame({
                 <button
                   type="button"
                   onClick={handleBuildHouse}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 px-3 py-2 text-xs font-bold text-emerald-400 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 px-3.5 py-2 text-xs font-bold text-emerald-400 cursor-pointer"
                 >
                   <Home className="w-3.5 h-3.5" />
                   Build House

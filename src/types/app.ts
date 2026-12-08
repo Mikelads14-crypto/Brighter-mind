@@ -261,3 +261,70 @@ export interface AdminAccountSummary {
   freezeReason?: string;
   updatedAt?: string;
 }
+
+export type NotificationType = 'reward' | 'tier' | 'milestone' | 'arena_invite' | 'system';
+
+export interface UserNotification {
+  id: string;
+  uid: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  read: boolean;
+  senderUid?: string;
+  senderName?: string;
+  roomCode?: string;
+  timestamp: number;
+}
+
+export interface OnlinePlayerPresence {
+  uid: string;
+  clientId: string;
+  displayName: string;
+  profilePicture?: string;
+  theme: ThemeId;
+  xp: number;
+  tier?: SubscriptionTier;
+  inRoom: boolean;
+  roomCode: string | null;
+  isOnline: boolean;
+  updatedAt?: number;
+}
+
+export interface FirestoreArenaPlayer {
+  uid: string;
+  name: string;
+  seatIdx: number;
+  score: number;
+  ready: boolean;
+  connected: boolean;
+  profilePicture?: string;
+  theme?: string;
+}
+
+export interface FirestoreArenaRoom {
+  roomCode: string;
+  mode: ArenaMode;
+  status: 'waiting' | 'playing' | 'finished';
+  hostUid: string;
+  maxPlayers: number;
+  memberUids: string[];
+  players: FirestoreArenaPlayer[];
+  roundIdx: number;
+  rounds?: Array<Record<string, unknown>>;
+  boardState?: Record<string, unknown>;
+  winnerUid?: string | null;
+  winnerName?: string | null;
+  updatedAt?: number;
+}
+
+export interface FirestoreArenaMessage {
+  id: string;
+  roomCode: string;
+  senderUid: string;
+  senderName: string;
+  senderPicture?: string;
+  text: string;
+  timestamp: number;
+}
+

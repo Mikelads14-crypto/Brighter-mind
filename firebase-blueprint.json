@@ -201,6 +201,126 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "actorName", "actionType", "detail", "coinsDelta", "gemsDelta", "createdAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Per-user notification inbox item for tier upgrades, reward claims, milestones, and multiplayer room invites.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["reward", "tier", "milestone", "arena_invite", "system"]
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "read": { "type": "boolean" },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "roomCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "type", "title", "body", "read", "createdAt"]
+    },
+    "ArenaPresence": {
+      "title": "ArenaPresence",
+      "description": "Public non-PII live online presence record for authenticated players.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "profilePicture": { "type": "string", "maxLength": 600 },
+        "activeTheme": { "type": "string", "maxLength": 40 },
+        "xp": { "type": "integer" },
+        "tier": { "type": "string", "enum": ["free", "plus", "pro", "ultra"] },
+        "inRoom": { "type": "boolean" },
+        "roomCode": { "type": "string", "maxLength": 16, "pattern": "^[A-Z0-9]*$" },
+        "isOnline": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "activeTheme", "xp", "inRoom", "isOnline", "updatedAt"]
+    },
+    "ArenaRoom": {
+      "title": "ArenaRoom",
+      "description": "Live multiplayer room state synchronized across Firestore for static deployments and cross-user play.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["word-scramble", "math-sprint", "trivia-duel", "word-swipe", "chess", "ludo", "scrabble", "monopoly"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "playing", "finished"]
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "maxPlayers": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "players": { "type": "array" },
+        "roundIdx": { "type": "integer" },
+        "rounds": { "type": "array" },
+        "boardState": { "type": "object" },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "winnerName": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomCode", "mode", "status", "hostUid", "maxPlayers", "memberUids", "players", "roundIdx", "createdAt", "updatedAt"]
+    },
+    "ArenaMessage": {
+      "title": "ArenaMessage",
+      "description": "Text-only lobby or in-room multiplayer chat message.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "senderPicture": { "type": "string", "maxLength": 600 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 280 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomCode", "senderUid", "senderName", "text", "createdAt"]
     }
   },
   "firestore": {
@@ -212,6 +332,10 @@
       "schema": { "$ref": "#/entities/ProgressEntry" },
       "description": "History of completed games and daily challenges owned by the user."
     },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "User-specific notifications including tier changes, rewards, milestones, and multiplayer room invites."
+    },
     "/leaderboard/{entryId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
       "description": "Public non-PII standings visible to authenticated players."
@@ -219,6 +343,22 @@
     "/activity/{activityId}": {
       "schema": { "$ref": "#/entities/ActivityLog" },
       "description": "Chronological app activity feed visible to verified admin accounts."
+    },
+    "/arenaPresence/{presenceId}": {
+      "schema": { "$ref": "#/entities/ArenaPresence" },
+      "description": "Public online status of signed-in players without any PII."
+    },
+    "/arenaRooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/ArenaRoom" },
+      "description": "Multiplayer Arena room metadata, players, rounds, and board synchronization."
+    },
+    "/arenaRooms/{roomCode}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ArenaMessage" },
+      "description": "In-room text-only chat messages restricted to room participants."
+    },
+    "/arenaMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ArenaMessage" },
+      "description": "Global Arena lobby text-only chat messages visible to signed-in players."
     }
   }
 }

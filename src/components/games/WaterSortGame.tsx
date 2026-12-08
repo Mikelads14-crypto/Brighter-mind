@@ -239,7 +239,7 @@ export function WaterSortGame({
             type="button"
             disabled={history.length === 0}
             onClick={handleUndo}
-            className="inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-2 text-xs font-bold disabled:opacity-40 cursor-pointer"
+            className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bm-control px-3.5 py-2 text-xs font-bold disabled:opacity-40 cursor-pointer"
           >
             <Undo2 className="w-3.5 h-3.5" />
             Undo
@@ -248,7 +248,7 @@ export function WaterSortGame({
             type="button"
             disabled={extraTubeUsed}
             onClick={handleAddExtraTube}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400/20 border border-amber-400/40 px-3 py-2 text-xs font-bold text-amber-300 disabled:opacity-40 cursor-pointer"
+            className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-amber-400/20 border border-amber-400/40 px-3.5 py-2 text-xs font-bold text-amber-300 disabled:opacity-40 cursor-pointer"
           >
             <PlusCircle className="w-3.5 h-3.5" />
             {extraTubeUsed ? '+1 Flask Added' : '+1 Empty Flask'}
@@ -256,7 +256,7 @@ export function WaterSortGame({
           <button
             type="button"
             onClick={handleRestart}
-            className="inline-flex items-center gap-1.5 rounded-xl bm-control px-3 py-2 text-xs font-bold cursor-pointer"
+            className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bm-control px-3.5 py-2 text-xs font-bold cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Reset
@@ -264,8 +264,8 @@ export function WaterSortGame({
         </div>
       </div>
 
-      <div className="bm-card rounded-2xl border border-white/15 p-5 sm:p-7">
-        <div className="flex flex-wrap items-end justify-center gap-3 sm:gap-5 min-h-[250px]">
+      <div className="bm-card rounded-2xl border border-white/15 p-3.5 sm:p-7">
+        <div className="flex flex-wrap items-end justify-center gap-2.5 sm:gap-5 min-h-[220px] sm:min-h-[250px]">
           {tubes.map((tube, idx) => {
             const isSel = selectedIdx === idx;
             const complete = isTubeComplete(tube);
@@ -275,7 +275,7 @@ export function WaterSortGame({
                 type="button"
                 onClick={() => handleTubeClick(idx)}
                 aria-label={`Bottle ${idx + 1} with ${tube.length} layers`}
-                className={`relative flex flex-col-reverse justify-start w-14 sm:w-16 h-44 sm:h-48 rounded-b-3xl rounded-t-lg border-2 p-1 transition-all cursor-pointer ${
+                className={`relative flex flex-col-reverse justify-start w-12 sm:w-16 h-36 sm:h-48 rounded-b-3xl rounded-t-lg border-2 p-1 transition-all cursor-pointer ${
                   isSel
                     ? '-translate-y-4 border-amber-400 shadow-[0_0_20px_rgba(250,204,21,0.45)]'
                     : complete

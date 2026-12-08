@@ -1,5 +1,10 @@
 import type { GameModeId } from '../types/app';
 import { WORLD_TOPICS_SWIPE_BANKS } from './englishWords';
+import {
+  pickMathQuestions,
+  pickScienceQuestions,
+  pickUnscrambleWords,
+} from './questionBanks';
 
 export interface LevelTierInfo {
   name: string;
@@ -71,7 +76,7 @@ function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
 }
 
 // ============================================================================
-// 1. WORD SWIPE 1000-LEVEL GENERATOR (Progressive 5x5 -> 6x6 -> 7x7 -> 8x8 -> 9x9)
+// 1. WORD SWIPE 1000-LEVEL GENERATOR (Lv 1-50: 5x5, 51-100: 6x6, ..., max 14x14)
 // ============================================================================
 
 
@@ -86,12 +91,8 @@ export interface GeneratedWordSwipeLevel {
 }
 
 export function getWordSwipeGridSize(level: number): number {
-  const clamped = Math.min(1000, Math.max(1, level));
-  if (clamped <= 20) return 5;
-  if (clamped <= 60) return 6;
-  if (clamped <= 150) return 7;
-  if (clamped <= 350) return 8;
-  return 9;
+  const clamped = Math.min(1000, Math.max(1, Math.floor(level) || 1));
+  return Math.min(14, 5 + Math.floor((clamped - 1) / 50));
 }
 
 const STRAIGHT_DIRECTIONS: ReadonlyArray<[number, number]> = [
@@ -126,7 +127,7 @@ export function generateWordSwipeLevel(level: number): GeneratedWordSwipeLevel {
     ...primaryBank.words.slice(0, cycleShift),
   ];
 
-  const targetCount = gridSize === 5 ? 5 : gridSize === 6 ? 6 : gridSize === 7 ? 7 : gridSize === 8 ? 8 : 9;
+  const targetCount = Math.min(12, gridSize);
   const pool = Array.from(new Set([...rotatedPrimary, ...secondaryBank.words]));
 
   let bestGrid: Array<string | null> = Array(gridSize * gridSize).fill(null);
@@ -320,49 +321,6 @@ export interface UnscrambleWordEntry {
   decoys: string[];
 }
 
-const UNSCRAMBLE_POOL: Array<{ word: string; hint: string; category: string }> = [
-  { word: 'STAR', hint: 'Luminous ball of plasma in space', category: 'Astronomy' },
-  { word: 'COIN', hint: 'Circular piece of minted currency', category: 'Economy' },
-  { word: 'PRISM', hint: 'Splits white light into a spectrum', category: 'Physics' },
-  { word: 'FROST', hint: 'Thin ice crystals formed on cold surfaces', category: 'Weather' },
-  { word: 'ORBIT', hint: 'Curved path around a planet or star', category: 'Space' },
-  { word: 'COMET', hint: 'Icy solar system body with a glowing tail', category: 'Astronomy' },
-  { word: 'SPARK', hint: 'Tiny glowing particle from fire or electricity', category: 'Physics' },
-  { word: 'ATLAS', hint: 'Bound collection of geographical maps', category: 'Geography' },
-  { word: 'GALAXY', hint: 'System of billions of stars and dust', category: 'Astronomy' },
-  { word: 'CIPHER', hint: 'Algorithm for encrypting secret text', category: 'Logic' },
-  { word: 'ZENITH', hint: 'Highest point in the celestial sphere', category: 'Vocabulary' },
-  { word: 'QUARTZ', hint: 'Crystalline mineral used in precision clocks', category: 'Geology' },
-  { word: 'NEBULA', hint: 'Vast interstellar cloud of glowing gas', category: 'Space' },
-  { word: 'BEACON', hint: 'Guiding tower or signal light', category: 'Navigation' },
-  { word: 'VECTOR', hint: 'Quantity with magnitude and direction', category: 'Math' },
-  { word: 'ORCHID', hint: 'Intricate flowering botanical family', category: 'Botany' },
-  { word: 'COBALT', hint: 'Deep blue metallic chemical element', category: 'Chemistry' },
-  { word: 'SUMMIT', hint: 'Highest peak of a mountain range', category: 'Geography' },
-  { word: 'FOSSIL', hint: 'Mineralized trace of ancient life', category: 'Paleontology' },
-  { word: 'CANOPY', hint: 'High leafy roof of a rainforest', category: 'Ecology' },
-  { word: 'SONNET', hint: 'Fourteen-line structured poem', category: 'Literature' },
-  { word: 'MATRIX', hint: 'Rectangular grid of numbers or symbols', category: 'Math' },
-  { word: 'QUANTUM', hint: 'Discrete packet of energy in physics', category: 'Physics' },
-  { word: 'ECLIPSE', hint: 'One celestial body casting a shadow on another', category: 'Astronomy' },
-  { word: 'HORIZON', hint: 'Apparent line where sky meets land or sea', category: 'Geography' },
-  { word: 'GLACIER', hint: 'Slow-moving river of dense ancient ice', category: 'Earth' },
-  { word: 'COMPASS', hint: 'Magnetic instrument pointing toward north', category: 'Navigation' },
-  { word: 'CRYSTAL', hint: 'Solid with atoms arranged in a repeating lattice', category: 'Chemistry' },
-  { word: 'SPECTRUM', hint: 'Continuous band of colors or wavelengths', category: 'Optics' },
-  { word: 'MOMENTUM', hint: 'Product of an object’s mass and velocity', category: 'Physics' },
-  { word: 'CATALYST', hint: 'Substance speeding up a chemical reaction', category: 'Chemistry' },
-  { word: 'SOLSTICE', hint: 'Day of the year with longest or shortest daylight', category: 'Astronomy' },
-  { word: 'LABYRINTH', hint: 'Intricate winding maze of passages', category: 'Mythology' },
-  { word: 'STARLIGHT', hint: 'Illumination arriving from distant suns', category: 'Space' },
-  { word: 'EVERGREEN', hint: 'Tree keeping green needles all winter', category: 'Botany' },
-  { word: 'EQUINOX', hint: 'Day when daylight and night are nearly equal', category: 'Astronomy' },
-  { word: 'PARADOX', hint: 'Statement that seems contradictory yet holds truth', category: 'Logic' },
-  { word: 'ALGORITHM', hint: 'Step-by-step procedure for solving a problem', category: 'Computing' },
-  { word: 'TECTONIC', hint: 'Relating to large-scale motion of Earth’s crust', category: 'Geology' },
-  { word: 'MOLECULE', hint: 'Two or more atoms chemically bonded together', category: 'Chemistry' },
-];
-
 export function generateUnscrambleLevel(level: number): {
   level: number;
   words: UnscrambleWordEntry[];
@@ -372,17 +330,13 @@ export function generateUnscrambleLevel(level: number): {
   const rng = createRng('unscramble', clamped);
   const tier = getLevelTier(clamped);
 
-  const minLen = clamped <= 80 ? 4 : clamped <= 300 ? 6 : 7;
+  const minLen = clamped <= 80 ? 4 : clamped <= 300 ? 5 : 6;
   const maxLen = clamped <= 80 ? 6 : clamped <= 300 ? 8 : 10;
-  const filtered = UNSCRAMBLE_POOL.filter(
-    (w) => w.word.length >= minLen && w.word.length <= maxLen,
-  );
-  const pool = filtered.length >= 6 ? filtered : UNSCRAMBLE_POOL;
   const count = clamped <= 100 ? 4 : clamped <= 400 ? 5 : 6;
   const decoyCount = clamped < 200 ? 0 : clamped < 600 ? 1 : 2;
   const decoyChars = 'RSTLNEAOI';
 
-  const picked = shuffleWithRng(pool, rng).slice(0, count);
+  const picked = pickUnscrambleWords(clamped, count, minLen, maxLen, rng);
   const words = picked.map((item) => {
     const decoys: string[] = [];
     for (let i = 0; i < decoyCount; i++) {
@@ -395,7 +349,7 @@ export function generateUnscrambleLevel(level: number): {
 }
 
 // ============================================================================
-// 4. MATH SPRINT 1000-LEVEL GENERATOR
+// 4. MATH SPRINT 1000-LEVEL GENERATOR (6,000-Question Bank)
 // ============================================================================
 
 export interface MathQuestionItem {
@@ -414,104 +368,12 @@ export function generateMathLevel(level: number): {
   const tier = getLevelTier(clamped);
   const count = clamped <= 100 ? 6 : clamped <= 400 ? 8 : 10;
 
-  const questions: MathQuestionItem[] = [];
-  for (let i = 0; i < count; i++) {
-    let prompt = '';
-    let answer = 0;
-
-    if (clamped <= 60) {
-      const mode = Math.floor(rng() * 3);
-      if (mode === 0) {
-        const a = 10 + Math.floor(rng() * (25 + clamped));
-        const b = 10 + Math.floor(rng() * (20 + clamped));
-        prompt = `${a} + ${b} = ?`;
-        answer = a + b;
-      } else if (mode === 1) {
-        const b = 8 + Math.floor(rng() * 30);
-        const a = b + 12 + Math.floor(rng() * 45);
-        prompt = `${a} − ${b} = ?`;
-        answer = a - b;
-      } else {
-        const a = 3 + Math.floor(rng() * 9);
-        const b = 3 + Math.floor(rng() * 9);
-        prompt = `${a} × ${b} = ?`;
-        answer = a * b;
-      }
-    } else if (clamped <= 300) {
-      const mode = Math.floor(rng() * 4);
-      if (mode === 0) {
-        const a = 45 + Math.floor(rng() * 180);
-        const b = 25 + Math.floor(rng() * 140);
-        prompt = `${a} + ${b} = ?`;
-        answer = a + b;
-      } else if (mode === 1) {
-        const a = 6 + Math.floor(rng() * 14);
-        const b = 4 + Math.floor(rng() * 12);
-        prompt = `${a} × ${b} = ?`;
-        answer = a * b;
-      } else if (mode === 2) {
-        const b = 4 + Math.floor(rng() * 11);
-        const q = 6 + Math.floor(rng() * 18);
-        prompt = `${b * q} ÷ ${b} = ?`;
-        answer = q;
-      } else {
-        const a = 3 + Math.floor(rng() * 9);
-        const b = 3 + Math.floor(rng() * 9);
-        const c = 5 + Math.floor(rng() * 20);
-        prompt = `${a} × ${b} + ${c} = ?`;
-        answer = a * b + c;
-      }
-    } else if (clamped <= 650) {
-      const mode = Math.floor(rng() * 3);
-      if (mode === 0) {
-        const base = 6 + Math.floor(rng() * 14);
-        const add = 5 + Math.floor(rng() * 35);
-        prompt = `${base}² + ${add} = ?`;
-        answer = base * base + add;
-      } else if (mode === 1) {
-        const pct = [10, 15, 20, 25, 30, 50][Math.floor(rng() * 6)];
-        const whole = (2 + Math.floor(rng() * 18)) * 20;
-        prompt = `${pct}% of ${whole} = ?`;
-        answer = Math.round((pct / 100) * whole);
-      } else {
-        const a = 12 + Math.floor(rng() * 16);
-        const b = 6 + Math.floor(rng() * 12);
-        const c = 4 + Math.floor(rng() * 25);
-        prompt = `${a} × ${b} − ${c} = ?`;
-        answer = a * b - c;
-      }
-    } else {
-      // Algebra & multi-step equations for levels 651-1000
-      const mode = Math.floor(rng() * 2);
-      if (mode === 0) {
-        const coeff = 3 + Math.floor(rng() * 8);
-        const x = 4 + Math.floor(rng() * 16);
-        const c = 5 + Math.floor(rng() * 25);
-        prompt = `Solve x: ${coeff}x + ${c} = ${coeff * x + c}`;
-        answer = x;
-      } else {
-        const a = 14 + Math.floor(rng() * 18);
-        const b = 11 + Math.floor(rng() * 14);
-        const c = 10 + Math.floor(rng() * 30);
-        prompt = `(${a} × ${b}) + ${c} = ?`;
-        answer = a * b + c;
-      }
-    }
-
-    const opts = new Set<number>([answer]);
-    while (opts.size < 4) {
-      const spread = Math.max(4, Math.floor(Math.abs(answer) * 0.15) + 3);
-      const offset = (1 + Math.floor(rng() * spread)) * (rng() > 0.5 ? 1 : -1);
-      const candidate = answer + offset;
-      if (candidate > 0 || answer <= 0) opts.add(candidate);
-    }
-
-    questions.push({
-      prompt,
-      answer,
-      options: shuffleWithRng(Array.from(opts), rng),
-    });
-  }
+  const picked = pickMathQuestions(clamped, count, rng);
+  const questions: MathQuestionItem[] = picked.map((q) => ({
+    prompt: q.prompt,
+    answer: q.answer,
+    options: q.options,
+  }));
 
   return { level: clamped, questions, tier };
 }
@@ -810,49 +672,8 @@ export function generateChoiceLevel(
   const questions: GeneratedChoiceQuestion[] = [];
 
   if (mode === 'science') {
-    const bank = shuffleWithRng(EXTRA_SCIENCE, rng).slice(0, count - 2);
-    bank.forEach((item, idx) => questions.push({ ...item, id: `sci-${clamped}-${idx}` }));
-
-    // Procedural Physics speed question
-    const speed = 15 + Math.floor(rng() * 45);
-    const hrs = 2 + Math.floor(rng() * 6);
-    const dist = speed * hrs;
-    const distSet = new Set<number>([dist]);
-    let dDelta = 10;
-    while (distSet.size < 4) {
-      const cand = dist + (distSet.size % 2 === 1 ? speed : -Math.min(dist - 5, dDelta));
-      if (cand > 0 && !distSet.has(cand)) {
-        distSet.add(cand);
-      } else {
-        distSet.add(dist + dDelta);
-      }
-      dDelta += 12;
-    }
-    const distOpts = shuffleWithRng(Array.from(distSet).map((d) => `${d} km`), rng);
-    questions.push({
-      id: `sci-proc-dist-${clamped}`,
-      prompt: `A spacecraft probe drifts at ${speed} km/h for ${hrs} hours. How far does it travel?`,
-      options: distOpts,
-      answerIndex: distOpts.indexOf(`${dist} km`),
-      hint: 'Distance = Speed × Time.',
-      explanation: `${speed} × ${hrs} = ${dist} km.`,
-    });
-
-    // Procedural Chemistry element question
-    const elem = ELEMENTS_DATA[Math.floor(rng() * ELEMENTS_DATA.length)];
-    const otherElems = shuffleWithRng(
-      ELEMENTS_DATA.filter((e) => e.name !== elem.name),
-      rng,
-    ).slice(0, 3);
-    const elemOpts = shuffleWithRng([elem.name, ...otherElems.map((e) => e.name)], rng);
-    questions.push({
-      id: `sci-proc-elem-${clamped}`,
-      prompt: `Which element has chemical symbol "${elem.sym}" and atomic number ${elem.num}?`,
-      options: elemOpts,
-      answerIndex: elemOpts.indexOf(elem.name),
-      hint: `Symbol starts with ${elem.sym[0]}.`,
-      explanation: `${elem.name} has symbol ${elem.sym} and atomic number ${elem.num}.`,
-    });
+    const sciQuestions = pickScienceQuestions(clamped, count, rng);
+    sciQuestions.forEach((item) => questions.push(item));
   } else if (mode === 'quizzes') {
     const bank = shuffleWithRng(EXTRA_QUIZZES, rng).slice(0, count - 2);
     bank.forEach((item, idx) => questions.push({ ...item, id: `quiz-${clamped}-${idx}` }));
