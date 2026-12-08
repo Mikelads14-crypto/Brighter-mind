@@ -298,6 +298,7 @@ export async function firebaseSignUpWithEmail(
   pendingSignupDisplayNames.set(cred.user.uid, cleanName);
   try {
     await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
+    await cred.user.getIdToken(true).catch(() => {});
     return await loadOrCreateGoogleProfile(
       cred.user.uid,
       cleanName,
@@ -317,6 +318,7 @@ export async function firebaseLogInWithEmail(
 ): Promise<UserProfile> {
   const cleanEmail = email.trim().toLowerCase();
   const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+  await cred.user.getIdToken().catch(() => {});
   return await loadOrCreateGoogleProfile(
     cred.user.uid,
     cred.user.displayName || cleanEmail.split('@')[0] || 'Player',
@@ -942,37 +944,92 @@ async function loadOrCreateGoogleProfileInternal(
       newProfile.profilePicture = initialPic;
     }
 
-    await setDoc(userRef, newProfile);
+    if (currentAuthUser) {
+      await currentAuthUser.getIdToken().catch(() => {});
+    }
+
+    let finalDoc: Record<string, unknown> = newProfile;
+    try {
+      await setDoc(userRef, newProfile);
+    } catch (createErr) {
+      // If a concurrent tab created the doc or a guest seed hit a rule cap, recover cleanly
+      const retryExisting = await getDoc(userRef).catch(() => null);
+      if (retryExisting && retryExisting.exists()) {
+        return await loadOrCreateGoogleProfileInternal(
+          uid,
+          fallbackDisplayName,
+          email,
+          null,
+          photoURL,
+          providerLabel,
+        );
+      }
+      if (seedFromLocal) {
+        const cleanMinimal: Record<string, unknown> = {
+          ...newProfile,
+          coins: 200,
+          gems: 20,
+          frostCoins: 0,
+          xp: 0,
+          streakDays: 1,
+          lastDailyDate: '',
+          dailyCompleted: [],
+          gamesPlayed: 0,
+          gamesWon: 0,
+          gameLevels: normalizeGameLevels(null),
+          unlockedThemes:
+            adminRole === 'super-admin'
+              ? [...VALID_THEMES]
+              : adminRole === 'executive-admin'
+                ? [...EXEC_DEFAULT_THEMES]
+                : initialTier === 'plus'
+                  ? [...PLUS_DEFAULT_THEMES]
+                  : ['purple-gold'],
+          unlockedBackgrounds:
+            adminRole === 'super-admin'
+              ? [...VALID_BACKGROUNDS]
+              : adminRole === 'executive-admin'
+                ? [...EXEC_DEFAULT_BACKGROUNDS]
+                : ['purple-gold-geo', 'clean-surface'],
+          unlockedRunners:
+            adminRole === 'super-admin' ? [...VALID_RUNNERS] : ['volt-sprinter'],
+        };
+        await setDoc(userRef, cleanMinimal);
+        finalDoc = cleanMinimal;
+      } else {
+        throw createErr;
+      }
+    }
     const builtProfile: UserProfile = {
       uid,
       displayName: cleanName,
       email: cleanEmailForDoc || (authEmail ? authEmail.slice(0, 120) : undefined),
       profilePicture: initialPic,
-      coins: newProfile.coins as number,
-      gems: newProfile.gems as number,
+      coins: finalDoc.coins as number,
+      gems: finalDoc.gems as number,
       frostCoins: 0,
-      xp: newProfile.xp as number,
+      xp: finalDoc.xp as number,
       weeklyXp: 0,
       lastWeeklyClaimKey: '',
       christmasXp: 0,
       claimedChristmasMilestones: [],
-      streakDays: newProfile.streakDays as number,
-      lastDailyDate: newProfile.lastDailyDate as string,
-      dailyCompleted: safeSeedDaily,
-      gamesPlayed: newProfile.gamesPlayed as number,
-      gamesWon: newProfile.gamesWon as number,
-      gameLevels: newProfile.gameLevels as GameLevels,
+      streakDays: finalDoc.streakDays as number,
+      lastDailyDate: finalDoc.lastDailyDate as string,
+      dailyCompleted: finalDoc.dailyCompleted as string[],
+      gamesPlayed: finalDoc.gamesPlayed as number,
+      gamesWon: finalDoc.gamesWon as number,
+      gameLevels: finalDoc.gameLevels as GameLevels,
       activeTheme: safeSeedTheme,
       colorMode: safeSeedColorMode,
       activeBackground: safeSeedBg,
       activeRunner: safeSeedRunner,
       activeBoardStyle: 'classic-wood',
-      language: newProfile.language as LanguageCode,
-      slideshowEnabled: newProfile.slideshowEnabled as boolean,
-      slideshowIntervalSec: newProfile.slideshowIntervalSec as number,
-      unlockedThemes,
-      unlockedBackgrounds,
-      unlockedRunners,
+      language: finalDoc.language as LanguageCode,
+      slideshowEnabled: finalDoc.slideshowEnabled as boolean,
+      slideshowIntervalSec: finalDoc.slideshowIntervalSec as number,
+      unlockedThemes: finalDoc.unlockedThemes as ThemeId[],
+      unlockedBackgrounds: finalDoc.unlockedBackgrounds as BackgroundId[],
+      unlockedRunners: finalDoc.unlockedRunners as RunnerId[],
       unlockedGames: [],
       unlockedBoardStyles: ['classic-wood'],
       tier: initialTier,

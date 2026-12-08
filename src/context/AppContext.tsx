@@ -303,6 +303,19 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 function formatFirebaseAuthError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
+  if (raw.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+        if (parsed.error.toLowerCase().includes('missing or insufficient permissions')) {
+          return 'Could not sync your cloud profile right now. Please sign out and sign in again, or try Continue with Google.';
+        }
+        return parsed.error;
+      }
+    } catch {
+      // Fall through to standard Firebase auth code matching
+    }
+  }
   if (raw.includes('auth/unauthorized-domain')) {
     const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
     return `Domain "${host}" is not authorized yet in Firebase Auth. Add "${host}" in Firebase Console -> Authentication -> Settings -> Authorized domains.`;
@@ -316,17 +329,26 @@ function formatFirebaseAuthError(err: unknown): string {
   if (raw.includes('auth/invalid-credential') || raw.includes('auth/wrong-password') || raw.includes('auth/user-not-found')) {
     return 'Invalid email or password.';
   }
+  if (raw.includes('auth/invalid-email')) {
+    return 'Please enter a valid email address.';
+  }
   if (raw.includes('auth/weak-password')) {
     return 'Password should be at least 6 characters.';
   }
+  if (raw.includes('auth/user-disabled')) {
+    return 'This account has been disabled by an administrator.';
+  }
+  if (raw.includes('auth/too-many-requests')) {
+    return 'Too many sign-in attempts. Please wait a moment and try again.';
+  }
   if (raw.includes('auth/popup-closed-by-user')) {
-    return 'Google sign-in popup was closed.';
+    return 'Google sign-in popup was closed before completing.';
   }
   if (raw.includes('auth/network-request-failed')) {
     return 'Network error during sign-in. Check your connection and try again.';
   }
   if (raw.includes('auth/operation-not-allowed')) {
-    return 'Email/Password sign-in is disabled in Firebase Console. Enable Email/Password in Firebase Authentication -> Sign-in method, or use Continue with Google.';
+    return 'Email/Password sign-in is disabled in Firebase Console. Click Continue with Google above for instant sign-in, or enable Email/Password in Firebase Auth.';
   }
   return raw;
 }
@@ -346,6 +368,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [adminDailyClaimNotice, setAdminDailyClaimNotice] = useState<string | null>(null);
   const loggedSessionUidRef = useRef<string | null>(null);
   const claimedRewardKeyRef = useRef<string | null>(null);
+  const userRef = useRef<UserProfile>(user);
+  userRef.current = user;
 
   const adminRole: AdminRole =
     user.authProvider === 'google'
@@ -401,6 +425,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     getRedirectResult(auth)
       .then((res) => {
         if (res?.user) {
+          setAuthError(null);
           setActiveTab((prev) => (prev === 'login' || prev === 'signup' ? 'home' : prev));
         }
       })
@@ -455,23 +480,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [isOnline],
   );
 
-  // Listen for Firebase auth state (Google + Firebase Email accounts on Netlify)
+  // Listen for Firebase auth state (Google + Firebase Email accounts across preview & Netlify)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser && isOnline) {
         try {
+          await fbUser.getIdToken().catch(() => {});
           const isGoogleProvider = fbUser.providerData.some((p) => p.providerId === 'google.com');
+          const liveCurrent = userRef.current;
+          const guestSeed =
+            liveCurrent.authProvider === 'guest' && liveCurrent.gamesPlayed > 0
+              ? liveCurrent
+              : null;
           let loaded = await loadOrCreateGoogleProfile(
             fbUser.uid,
             fbUser.displayName || fbUser.email?.split('@')[0] || 'Player',
             fbUser.email,
-            user.authProvider === 'guest' && user.gamesPlayed > 0 ? user : null,
+            guestSeed,
             fbUser.photoURL,
             isGoogleProvider ? 'google' : 'backend',
           );
           loaded = await maybeClaimTierAndAdminRewards(loaded);
           setUser(loaded);
           setBackendToken(null);
+          setAuthError(null);
+          setActiveTab((prev) => (prev === 'login' || prev === 'signup' ? 'home' : prev));
           if (loggedSessionUidRef.current !== fbUser.uid) {
             loggedSessionUidRef.current = fbUser.uid;
             logFirestoreActivity(loaded, {
@@ -483,13 +516,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         } catch (err) {
           console.error('Failed to load cloud profile:', err);
+          setAuthError(formatFirebaseAuthError(err));
         }
       }
       setAuthReady(true);
     });
     return unsub;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOnline]);
+  }, [isOnline, maybeClaimTierAndAdminRewards]);
 
   useEffect(() => {
     if (!isOnline) return;
@@ -581,6 +614,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthBusy(true);
       setAuthError(null);
       try {
+        try {
+          let loaded = await firebaseSignUpWithEmail(displayName, email, password);
+          loaded = await maybeClaimTierAndAdminRewards(loaded);
+          setBackendToken(null);
+          setUser(loaded);
+          loggedSessionUidRef.current = loaded.uid;
+          setActiveTab('home');
+          return true;
+        } catch (fbErr) {
+          const rawFb = fbErr instanceof Error ? fbErr.message : String(fbErr);
+          if (!rawFb.includes('auth/operation-not-allowed')) {
+            throw fbErr;
+          }
+        }
+
+        // Express fallback when Firebase Email/Password sign-in is disabled in Console
         const res = await fetch('/api/auth/signup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -604,13 +653,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return true;
         }
 
-        // Static host (e.g., Netlify) fallback: direct Firebase Email/Password Auth
-        let loaded = await firebaseSignUpWithEmail(displayName, email, password);
-        loaded = await maybeClaimTierAndAdminRewards(loaded);
-        setBackendToken(null);
-        setUser(loaded);
-        setActiveTab('home');
-        return true;
+        setAuthError(formatFirebaseAuthError('auth/operation-not-allowed'));
+        return false;
       } catch (err) {
         setAuthError(formatFirebaseAuthError(err));
         return false;
@@ -630,6 +674,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthBusy(true);
       setAuthError(null);
       try {
+        let fbErrToReport: unknown = null;
+        try {
+          let loaded = await firebaseLogInWithEmail(email, password);
+          loaded = await maybeClaimTierAndAdminRewards(loaded);
+          setBackendToken(null);
+          setUser(loaded);
+          loggedSessionUidRef.current = loaded.uid;
+          setActiveTab('home');
+          return true;
+        } catch (fbErr) {
+          fbErrToReport = fbErr;
+          const rawFb = fbErr instanceof Error ? fbErr.message : String(fbErr);
+          const allowServerFallback =
+            rawFb.includes('auth/operation-not-allowed') ||
+            rawFb.includes('auth/invalid-credential') ||
+            rawFb.includes('auth/user-not-found') ||
+            rawFb.includes('auth/wrong-password');
+          if (!allowServerFallback) {
+            throw fbErr;
+          }
+        }
+
+        // Check Express backend account fallback (supports legacy server-registered accounts)
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -649,29 +716,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setActiveTab('home');
             return true;
           }
-          if (res.status === 401) {
-            try {
-              let fbLoaded = await firebaseLogInWithEmail(email, password);
-              fbLoaded = await maybeClaimTierAndAdminRewards(fbLoaded);
-              setBackendToken(null);
-              setUser(fbLoaded);
-              setActiveTab('home');
-              return true;
-            } catch {
-              // Fall through to Express error message below
-            }
-          }
-          setAuthError(data.error || 'Invalid email or password.');
+          setAuthError(data.error || formatFirebaseAuthError(fbErrToReport));
           return false;
         }
 
-        // Static host (e.g., Netlify) fallback: direct Firebase Email/Password Auth
-        let loaded = await firebaseLogInWithEmail(email, password);
-        loaded = await maybeClaimTierAndAdminRewards(loaded);
-        setBackendToken(null);
-        setUser(loaded);
-        setActiveTab('home');
-        return true;
+        setAuthError(formatFirebaseAuthError(fbErrToReport));
+        return false;
       } catch (err) {
         setAuthError(formatFirebaseAuthError(err));
         return false;
@@ -691,11 +741,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
+      await cred.user.getIdToken().catch(() => {});
+      const liveCurrent = userRef.current;
+      const guestSeed =
+        liveCurrent.authProvider === 'guest' && liveCurrent.gamesPlayed > 0
+          ? liveCurrent
+          : null;
       let loaded = await loadOrCreateGoogleProfile(
         cred.user.uid,
         cred.user.displayName || cred.user.email?.split('@')[0] || 'Player',
         cred.user.email,
-        user.authProvider === 'guest' && user.gamesPlayed > 0 ? user : null,
+        guestSeed,
         cred.user.photoURL,
         'google',
       );
@@ -725,7 +781,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setAuthBusy(false);
     }
-  }, [isOnline, maybeClaimTierAndAdminRewards, user]);
+  }, [isOnline, maybeClaimTierAndAdminRewards]);
 
   const logOut = useCallback(async () => {
     if (auth.currentUser && isOnline) {

@@ -46,7 +46,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
               : 'Pick up right where your brain left off.'}
           </h1>
           <p className="text-sm sm:text-base leading-relaxed opacity-85">
-            Sign in with Google for automatic cloud tracking across devices, or use an email account stored directly on the BrightMind server.
+            Sign in with Google or email to sync your progress, coins, gems, and themes across devices on both the preview and live web app.
           </p>
         </div>
 
@@ -78,7 +78,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
                 clearAuthError();
                 setActiveTab('login');
               }}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[40px] ${
+              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px] ${
                 !isSignUp ? 'bm-btn-accent' : 'opacity-75 hover:opacity-100'
               }`}
             >
@@ -90,7 +90,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
                 clearAuthError();
                 setActiveTab('signup');
               }}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[40px] ${
+              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px] ${
                 isSignUp ? 'bm-btn-accent' : 'opacity-75 hover:opacity-100'
               }`}
             >
@@ -109,7 +109,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
           type="button"
           disabled={authBusy || !isOnline}
           onClick={() => logInWithGoogle()}
-          className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-white text-slate-900 border border-slate-200 font-semibold text-sm flex items-center justify-center gap-3 hover:bg-slate-100 active:scale-[0.99] transition cursor-pointer disabled:opacity-50 shadow-sm"
+          className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-white text-slate-900 border border-slate-200 font-semibold text-sm flex items-center justify-center gap-3 hover:bg-slate-100 active:scale-[0.99] transition cursor-pointer disabled:opacity-50 shadow-sm whitespace-nowrap"
         >
           <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -129,7 +129,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
               d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
             />
           </svg>
-          <span>Continue with Google to Save Track</span>
+          <span>{authBusy ? 'Signing in...' : 'Continue with Google'}</span>
         </button>
 
         <div className="flex items-center gap-3 text-xs opacity-65">
@@ -199,7 +199,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
           <button
             type="submit"
             disabled={authBusy || !isOnline}
-            className="bm-btn-accent w-full min-h-[48px] px-5 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 hover:brightness-105 active:scale-[0.99] transition cursor-pointer disabled:opacity-50"
+            className="bm-btn-accent w-full min-h-[48px] px-5 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 hover:brightness-105 active:scale-[0.99] transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
             <span>{authBusy ? 'Please wait...' : isSignUp ? 'Create Account' : 'Log In'}</span>
             <ArrowRight className="w-4 h-4" />
@@ -207,9 +207,18 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
         </form>
 
         {user.authProvider !== 'guest' && (
-          <p className="text-xs opacity-80 text-center">
-            Currently signed in as <strong>{user.displayName}</strong>.
-          </p>
+          <div className="pt-2 border-t bm-border-hairline flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs opacity-85">
+              Signed in as <strong>{user.displayName}</strong>
+            </p>
+            <button
+              type="button"
+              onClick={() => setActiveTab('home')}
+              className="bm-control px-4 py-2 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Open Your Dashboard
+            </button>
+          </div>
         )}
       </div>
     </div>

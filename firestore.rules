@@ -435,7 +435,7 @@ service cloud.firestore {
       return isSuperAdmin() ? (incoming().tier == 'ultra' && incoming().isPro == true)
         : (isExecutiveAdmin() ? (incoming().tier == 'pro' && incoming().isPro == true)
         : (isAutoPlusUser() ? (incoming().tier in ['plus', 'pro', 'ultra'])
-        : (incoming().tier == curTier && (!('isPro' in existing()) || incoming().isPro == existing().isPro))));
+        : (incoming().tier == curTier && (!('isPro' in existing()) || incoming().isPro == existing().isPro || incoming().isPro == (curTier in ['pro', 'ultra'])))));
     }
 
     function isValidDailyRewardClaim(userId) {
