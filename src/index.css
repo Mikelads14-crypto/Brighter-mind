@@ -86,7 +86,8 @@
   --bm-danger-color: #dc2626;
 }
 
-[data-theme="frost"] {
+[data-theme="frost"],
+[data-mode="light"][data-theme="frost"] {
   --bm-bg: #eef7ff;
   --bm-border: rgba(2, 132, 199, 0.24);
   --bm-accent: #0284c7;
@@ -95,7 +96,8 @@
   --bm-gradient: linear-gradient(135deg, #f8fcff 0%, #e0f2fe 52%, #bae6fd 100%);
 }
 
-[data-theme="arctic-mint"] {
+[data-theme="arctic-mint"],
+[data-mode="light"][data-theme="arctic-mint"] {
   --bm-bg: #ecfdf5;
   --bm-border: rgba(5, 150, 105, 0.24);
   --bm-accent: #059669;
@@ -107,7 +109,8 @@
   --bm-gradient: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 52%, #a7f3d0 100%);
 }
 
-[data-theme="lavender-cloud"] {
+[data-theme="lavender-cloud"],
+[data-mode="light"][data-theme="lavender-cloud"] {
   --bm-bg: #f5f3ff;
   --bm-border: rgba(109, 40, 217, 0.22);
   --bm-accent: #6d28d9;
@@ -119,7 +122,8 @@
   --bm-gradient: linear-gradient(135deg, #faf5ff 0%, #ede9fe 52%, #ddd6fe 100%);
 }
 
-[data-theme="rose-quartz"] {
+[data-theme="rose-quartz"],
+[data-mode="light"][data-theme="rose-quartz"] {
   --bm-bg: #fff1f2;
   --bm-border: rgba(190, 18, 60, 0.22);
   --bm-accent: #be123c;
@@ -131,7 +135,8 @@
   --bm-gradient: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 52%, #fecdd3 100%);
 }
 
-[data-theme="golden-ivory"] {
+[data-theme="golden-ivory"],
+[data-mode="light"][data-theme="golden-ivory"] {
   --bm-bg: #fefce8;
   --bm-border: rgba(161, 98, 7, 0.24);
   --bm-accent: #a16207;
@@ -143,7 +148,8 @@
   --bm-gradient: linear-gradient(135deg, #fefce8 0%, #fef9c3 52%, #fde68a 100%);
 }
 
-[data-theme="cherry-blossom"] {
+[data-theme="cherry-blossom"],
+[data-mode="light"][data-theme="cherry-blossom"] {
   --bm-bg: #fdf2f8;
   --bm-border: rgba(219, 39, 119, 0.22);
   --bm-accent: #db2777;
@@ -155,7 +161,8 @@
   --bm-gradient: linear-gradient(135deg, #fdf2f8 0%, #fce7f3 52%, #fbcfe8 100%);
 }
 
-[data-theme="citrine-splash"] {
+[data-theme="citrine-splash"],
+[data-mode="light"][data-theme="citrine-splash"] {
   --bm-bg: #fefce8;
   --bm-border: rgba(15, 118, 110, 0.24);
   --bm-accent: #0f766e;
@@ -167,7 +174,8 @@
   --bm-gradient: linear-gradient(135deg, #fefce8 0%, #ecfccb 52%, #cffafe 100%);
 }
 
-[data-theme="titanium-mist"] {
+[data-theme="titanium-mist"],
+[data-mode="light"][data-theme="titanium-mist"] {
   --bm-bg: #f8fafc;
   --bm-border: rgba(37, 99, 235, 0.22);
   --bm-accent: #2563eb;
@@ -599,6 +607,7 @@
 /* Global Light Mode Override (applied when user toggles Light Mode on any theme) */
 [data-mode="light"] {
   --bm-bg: #f4f7fb;
+  --bm-gradient: linear-gradient(135deg, #f8fafc 0%, #eff6ff 52%, #e2e8f0 100%);
   --bm-surface: rgba(255, 255, 255, 0.82);
   --bm-surface-alt: rgba(255, 255, 255, 0.94);
   --bm-text: #0f172a;

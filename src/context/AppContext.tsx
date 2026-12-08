@@ -40,6 +40,7 @@ import {
   BACKGROUND_OPTIONS,
   BOARD_STYLE_OPTIONS,
   CHRISTMAS_MILESTONES,
+  FREE_DEFAULT_THEMES,
   PLUS_DEFAULT_THEMES,
   PURCHASABLE_GAMES,
   RUNNER_CHARACTERS,
@@ -119,7 +120,7 @@ const DEFAULT_GUEST: UserProfile = {
   language: 'en',
   slideshowEnabled: false,
   slideshowIntervalSec: 20,
-  unlockedThemes: ['purple-gold'],
+  unlockedThemes: [...FREE_DEFAULT_THEMES],
   unlockedBackgrounds: ['purple-gold-geo', 'clean-surface'],
   unlockedRunners: ['volt-sprinter'],
   unlockedGames: [],
@@ -157,7 +158,7 @@ function readOfflineCachedProfile(): UserProfile {
       },
       unlockedThemes:
         Array.isArray(parsed.unlockedThemes) && parsed.unlockedThemes.length > 0
-          ? parsed.unlockedThemes
+          ? Array.from(new Set<ThemeId>([...FREE_DEFAULT_THEMES, ...parsed.unlockedThemes]))
           : DEFAULT_GUEST.unlockedThemes,
       unlockedBackgrounds:
         Array.isArray(parsed.unlockedBackgrounds) && parsed.unlockedBackgrounds.length > 0
@@ -400,6 +401,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const resolvedRewardKeysRef = useRef<Set<string>>(new Set());
   const claimedRewardPromisesRef = useRef<Map<string, Promise<UserProfile>>>(new Map());
   const lastPresenceKeyRef = useRef<string>('');
+  const explicitAuthInFlightRef = useRef<boolean>(false);
   const userRef = useRef<UserProfile>(user);
   userRef.current = user;
 
@@ -623,19 +625,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         try {
           await fbUser.getIdToken().catch(() => {});
           const isGoogleProvider = fbUser.providerData.some((p) => p.providerId === 'google.com');
+          const providerLabel: 'google' | 'backend' = isGoogleProvider ? 'google' : 'backend';
           const liveCurrent = userRef.current;
           const guestSeed =
             liveCurrent.authProvider === 'guest' && liveCurrent.gamesPlayed > 0
               ? liveCurrent
               : null;
-          let loaded = await loadOrCreateGoogleProfile(
-            fbUser.uid,
-            fbUser.displayName || fbUser.email?.split('@')[0] || 'Player',
-            fbUser.email,
-            guestSeed,
-            fbUser.photoURL,
-            isGoogleProvider ? 'google' : 'backend',
-          );
+          const fallbackName = fbUser.displayName || fbUser.email?.split('@')[0] || 'Player';
+          let loaded: UserProfile;
+          try {
+            loaded = await loadOrCreateGoogleProfile(
+              fbUser.uid,
+              fallbackName,
+              fbUser.email,
+              guestSeed,
+              fbUser.photoURL,
+              providerLabel,
+            );
+          } catch (firstErr) {
+            const firstMsg = (firstErr instanceof Error ? firstErr.message : String(firstErr)).toLowerCase();
+            if (firstMsg.includes('permission-denied') || firstMsg.includes('missing or insufficient permissions')) {
+              await fbUser.getIdToken(true).catch(() => {});
+              await new Promise((r) => setTimeout(r, 180));
+              loaded = await loadOrCreateGoogleProfile(
+                fbUser.uid,
+                fallbackName,
+                fbUser.email,
+                guestSeed,
+                fbUser.photoURL,
+                providerLabel,
+              );
+            } else {
+              throw firstErr;
+            }
+          }
           loaded = await maybeClaimTierAndAdminRewards(loaded);
           commitUser(loaded);
           setBackendToken(null);
@@ -652,7 +675,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         } catch (err) {
           console.error('Failed to load cloud profile:', err);
-          setAuthError(formatFirebaseAuthError(err));
+          if (!explicitAuthInFlightRef.current) {
+            setAuthError(formatFirebaseAuthError(err));
+          }
         }
       }
       setAuthReady(true);
@@ -820,6 +845,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAuthError('You are offline. Reconnect to create an online account.');
         return false;
       }
+      explicitAuthInFlightRef.current = true;
       setAuthBusy(true);
       setAuthError(null);
       try {
@@ -827,7 +853,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           let loaded = await firebaseSignUpWithEmail(displayName, email, password);
           loaded = await maybeClaimTierAndAdminRewards(loaded);
           setBackendToken(null);
-          setUser(loaded);
+          commitUser(loaded);
           loggedSessionUidRef.current = loaded.uid;
           setActiveTab('home');
           return true;
@@ -856,7 +882,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             await signOut(auth).catch(() => {});
           }
           setBackendToken(data.token);
-          setUser(data.user);
+          commitUser(data.user);
           if (data.dailyNotice) setAdminDailyClaimNotice(data.dailyNotice);
           setActiveTab('home');
           return true;
@@ -868,10 +894,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAuthError(formatFirebaseAuthError(err));
         return false;
       } finally {
+        explicitAuthInFlightRef.current = false;
         setAuthBusy(false);
       }
     },
-    [isOnline, maybeClaimTierAndAdminRewards],
+    [commitUser, isOnline, maybeClaimTierAndAdminRewards],
   );
 
   const logInWithBackend = useCallback(
@@ -880,6 +907,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAuthError('You are offline. Reconnect to log in.');
         return false;
       }
+      explicitAuthInFlightRef.current = true;
       setAuthBusy(true);
       setAuthError(null);
       try {
@@ -888,7 +916,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           let loaded = await firebaseLogInWithEmail(email, password);
           loaded = await maybeClaimTierAndAdminRewards(loaded);
           setBackendToken(null);
-          setUser(loaded);
+          commitUser(loaded);
           loggedSessionUidRef.current = loaded.uid;
           setActiveTab('home');
           return true;
@@ -920,7 +948,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               await signOut(auth).catch(() => {});
             }
             setBackendToken(data.token);
-            setUser(data.user);
+            commitUser(data.user);
             if (data.dailyNotice) setAdminDailyClaimNotice(data.dailyNotice);
             setActiveTab('home');
             return true;
@@ -935,10 +963,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAuthError(formatFirebaseAuthError(err));
         return false;
       } finally {
+        explicitAuthInFlightRef.current = false;
         setAuthBusy(false);
       }
     },
-    [isOnline, maybeClaimTierAndAdminRewards],
+    [commitUser, isOnline, maybeClaimTierAndAdminRewards],
   );
 
   const logInWithGoogle = useCallback(async (): Promise<boolean> => {
@@ -946,6 +975,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthError('You are offline. Reconnect to sign in with Google.');
       return false;
     }
+    explicitAuthInFlightRef.current = true;
     setAuthBusy(true);
     setAuthError(null);
     try {
@@ -966,7 +996,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       loaded = await maybeClaimTierAndAdminRewards(loaded);
       setBackendToken(null);
-      setUser(loaded);
+      commitUser(loaded);
       loggedSessionUidRef.current = cred.user.uid;
       logFirestoreActivity(loaded, {
         actionType: 'login',
@@ -988,9 +1018,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthError(formatFirebaseAuthError(err));
       return false;
     } finally {
+      explicitAuthInFlightRef.current = false;
       setAuthBusy(false);
     }
-  }, [isOnline, maybeClaimTierAndAdminRewards]);
+  }, [commitUser, isOnline, maybeClaimTierAndAdminRewards]);
 
   const logOut = useCallback(async () => {
     const prevUid = auth.currentUser?.uid;
@@ -1193,11 +1224,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const themeObj = THEME_OPTIONS.find((t) => t.id === themeId);
       if (!themeObj) return { ok: false, error: 'Theme not found.' };
 
+      const nextColorMode: ColorMode = themeObj.isLightDefault ? 'light' : 'dark';
       const alreadyUnlocked = isSuperAdmin || curUser.unlockedThemes.includes(themeId);
       if (alreadyUnlocked) {
         commitUser((prev) => ({
           ...prev,
           activeTheme: themeId,
+          colorMode: nextColorMode,
           unlockedThemes: isSuperAdmin ? ALL_THEME_IDS : prev.unlockedThemes,
         }));
         if (!isOnline) return { ok: true };
@@ -1206,7 +1239,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           try {
             await updateGoogleCustomization(curUser.uid, {
               activeTheme: themeId,
-              colorMode: curUser.colorMode,
+              colorMode: nextColorMode,
               activeBackground: curUser.activeBackground,
               activeRunner: curUser.activeRunner,
             });
@@ -1220,26 +1253,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${backendToken}`,
             },
-            body: JSON.stringify({ activeTheme: themeId }),
+            body: JSON.stringify({ activeTheme: themeId, colorMode: nextColorMode }),
           }).catch(() => {});
         }
         return { ok: true };
       }
 
-      if (currency === 'frostCoins' && curUser.frostCoins < themeObj.priceFrostCoins) {
+      const isZeroCostTheme =
+        themeObj.priceCoins <= 0 && themeObj.priceGems <= 0 && themeObj.priceFrostCoins <= 0;
+      const effectiveCurrency: PurchaseCurrency = isZeroCostTheme ? 'coins' : currency;
+
+      if (effectiveCurrency === 'frostCoins' && curUser.frostCoins < themeObj.priceFrostCoins) {
         return { ok: false, error: `Need ${themeObj.priceFrostCoins} Frost Coins to unlock.` };
       }
-      if (currency === 'gems' && curUser.gems < themeObj.priceGems) {
+      if (effectiveCurrency === 'gems' && curUser.gems < themeObj.priceGems) {
         return { ok: false, error: `Need ${themeObj.priceGems} gems to unlock.` };
       }
-      if (currency === 'coins' && curUser.coins < themeObj.priceCoins) {
+      if (effectiveCurrency === 'coins' && curUser.coins < themeObj.priceCoins) {
         return { ok: false, error: `Need ${themeObj.priceCoins} coins to unlock.` };
       }
 
-      const nextCoins = currency === 'coins' ? curUser.coins - themeObj.priceCoins : curUser.coins;
-      const nextGems = currency === 'gems' ? curUser.gems - themeObj.priceGems : curUser.gems;
+      const nextCoins =
+        effectiveCurrency === 'coins' ? curUser.coins - themeObj.priceCoins : curUser.coins;
+      const nextGems =
+        effectiveCurrency === 'gems' ? curUser.gems - themeObj.priceGems : curUser.gems;
       const nextFrost =
-        currency === 'frostCoins' ? curUser.frostCoins - themeObj.priceFrostCoins : curUser.frostCoins;
+        effectiveCurrency === 'frostCoins'
+          ? curUser.frostCoins - themeObj.priceFrostCoins
+          : curUser.frostCoins;
       const nextUnlocked = Array.from(new Set<ThemeId>([...curUser.unlockedThemes, themeId]));
 
       commitUser((prev) => ({
@@ -1249,6 +1290,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         frostCoins: nextFrost,
         unlockedThemes: nextUnlocked,
         activeTheme: themeId,
+        colorMode: nextColorMode,
       }));
 
       if (!isOnline) return { ok: true };
@@ -1265,15 +1307,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             unlockedGames: curUser.unlockedGames,
             unlockedBoardStyles: curUser.unlockedBoardStyles,
             activeTheme: themeId,
+            colorMode: nextColorMode,
             activeBackground: curUser.activeBackground,
             activeRunner: curUser.activeRunner,
             activeBoardStyle: curUser.activeBoardStyle,
           });
           logFirestoreActivity(curUser, {
             actionType: 'unlock',
-            detail: `Unlocked theme "${themeObj.name}"`,
-            coinsDelta: currency === 'coins' ? -themeObj.priceCoins : 0,
-            gemsDelta: currency === 'gems' ? -themeObj.priceGems : 0,
+            detail: `${isZeroCostTheme ? 'Equipped starter theme' : 'Unlocked theme'} "${themeObj.name}"`,
+            coinsDelta: effectiveCurrency === 'coins' ? -themeObj.priceCoins : 0,
+            gemsDelta: effectiveCurrency === 'gems' ? -themeObj.priceGems : 0,
           });
         } catch (err) {
           return { ok: false, error: formatFirebaseAuthError(err) };
@@ -1285,11 +1328,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${backendToken}`,
           },
-          body: JSON.stringify({ itemType: 'theme', itemId: themeId, currency }),
+          body: JSON.stringify({ itemType: 'theme', itemId: themeId, currency: effectiveCurrency }),
         }).catch(() => null);
         if (res && res.ok) {
           const data = await res.json();
-          commitUser(data.user);
+          commitUser({ ...data.user, colorMode: nextColorMode });
         }
       }
       return { ok: true };

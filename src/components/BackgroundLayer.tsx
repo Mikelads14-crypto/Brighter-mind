@@ -78,11 +78,19 @@ export function BackgroundLayer() {
           ? 'var(--bm-scrim-1k)'
           : 'var(--bm-scrim)';
 
+  const isDefaultPurpleBackdrop = bgOption.id === 'purple-gold-geo';
+  const useThemeGradientWash = isDefaultPurpleBackdrop && user.activeTheme !== 'purple-gold';
+
   return (
     <div
       aria-hidden="true"
       className="fixed inset-0 -z-10 overflow-hidden pointer-events-none transition-all duration-700"
-      style={{ background: bgOption.fallbackGradient }}
+      style={{
+        background:
+          bgOption.id === 'clean-surface' || useThemeGradientWash
+            ? 'var(--bm-gradient)'
+            : bgOption.fallbackGradient,
+      }}
     >
       {showImage && bgOption.imagePath && (
         <img
@@ -92,6 +100,22 @@ export function BackgroundLayer() {
           decoding="async"
           onError={() => setFailedPath(bgOption.imagePath)}
           className={`w-full h-full object-cover transition-all duration-700 ${backdropClass}`}
+          style={
+            useThemeGradientWash
+              ? { opacity: isLight ? 0.08 : 0.18 }
+              : undefined
+          }
+        />
+      )}
+
+      {/* Active Theme Gradient Layer — transforms default canvas and harmonizes scenic backdrops */}
+      {bgOption.id !== 'clean-surface' && (
+        <div
+          className="absolute inset-0 transition-all duration-500"
+          style={{
+            background: 'var(--bm-gradient)',
+            opacity: useThemeGradientWash ? 0.82 : isLight ? 0.14 : 0.22,
+          }}
         />
       )}
 

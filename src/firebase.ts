@@ -35,6 +35,7 @@ import firebaseConfig from '../firebase-applet-config.json';
 import {
   BACKGROUND_OPTIONS,
   BOARD_STYLE_OPTIONS,
+  FREE_DEFAULT_THEMES,
   PLUS_DEFAULT_THEMES,
   PURCHASABLE_GAMES,
   RUNNER_CHARACTERS,
@@ -296,6 +297,12 @@ const ALLOWED_USER_DOC_KEYS = new Set([
 ]);
 
 const pendingSignupDisplayNames = new Map<string, string>();
+const pendingSignupNamesByEmail = new Map<string, string>();
+
+function isPermissionDeniedError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return msg.includes('permission-denied') || msg.includes('missing or insufficient permissions');
+}
 
 export async function firebaseSignUpWithEmail(
   displayName: string,
@@ -304,9 +311,12 @@ export async function firebaseSignUpWithEmail(
 ): Promise<UserProfile> {
   const cleanName = displayName.trim().slice(0, 40) || 'Player';
   const cleanEmail = email.trim().toLowerCase();
-  const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-  pendingSignupDisplayNames.set(cred.user.uid, cleanName);
+  pendingSignupNamesByEmail.set(cleanEmail, cleanName);
+  let createdUid: string | null = null;
   try {
+    const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+    createdUid = cred.user.uid;
+    pendingSignupDisplayNames.set(cred.user.uid, cleanName);
     await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
     await cred.user.getIdToken(true).catch(() => {});
     return await loadOrCreateGoogleProfile(
@@ -318,7 +328,10 @@ export async function firebaseSignUpWithEmail(
       'backend',
     );
   } finally {
-    pendingSignupDisplayNames.delete(cred.user.uid);
+    pendingSignupNamesByEmail.delete(cleanEmail);
+    if (createdUid) {
+      pendingSignupDisplayNames.delete(createdUid);
+    }
   }
 }
 
@@ -603,15 +616,32 @@ async function loadOrCreateGoogleProfileInternal(
   const currentAuthUser = auth.currentUser?.uid === uid ? auth.currentUser : null;
   const tokenEmail = currentAuthUser?.email || '';
   const authEmail = tokenEmail || email || '';
-  const cleanEmailForDoc = tokenEmail ? tokenEmail.slice(0, 120) : undefined;
+  const cleanEmailForDoc = tokenEmail ? tokenEmail.trim().slice(0, 120) : undefined;
   const emailVerified = Boolean(currentAuthUser?.emailVerified);
   const adminRole = getVerifiedAdminRole(tokenEmail, emailVerified);
   const isAutoPlus = isVerifiedAutoPlusEmail(tokenEmail, emailVerified);
   const safeGooglePhoto = sanitizeProfilePicture(photoURL || currentAuthUser?.photoURL);
-  const preferredDisplayName = pendingSignupDisplayNames.get(uid) || fallbackDisplayName;
+  const preferredDisplayName =
+    pendingSignupDisplayNames.get(uid) ||
+    (authEmail ? pendingSignupNamesByEmail.get(authEmail.trim().toLowerCase()) : undefined) ||
+    fallbackDisplayName;
 
   try {
-    const snap = await getDoc(userRef);
+    if (currentAuthUser) {
+      await currentAuthUser.getIdToken().catch(() => {});
+    }
+    let snap;
+    try {
+      snap = await getDoc(userRef);
+    } catch (readErr) {
+      if (currentAuthUser && isPermissionDeniedError(readErr)) {
+        await currentAuthUser.getIdToken(true).catch(() => {});
+        await new Promise((r) => setTimeout(r, 150));
+        snap = await getDoc(userRef);
+      } else {
+        throw readErr;
+      }
+    }
     const today = new Date().toISOString().slice(0, 10);
 
     if (snap.exists()) {
@@ -778,13 +808,24 @@ async function loadOrCreateGoogleProfileInternal(
           cleanDoc.lastMonthlyFrostDate = data.lastMonthlyFrostDate.slice(0, 20);
         }
         if (adminRole !== null || !cleanDoc.accountStopped) {
-          await setDoc(userRef, cleanDoc)
-            .then(() => {
-              repairedOk = true;
-            })
-            .catch((repairErr) => {
+          try {
+            await setDoc(userRef, cleanDoc);
+            repairedOk = true;
+          } catch (repairErr) {
+            if (isPermissionDeniedError(repairErr)) {
+              await currentAuthUser.getIdToken(true).catch(() => {});
+              await new Promise((r) => setTimeout(r, 150));
+              await setDoc(userRef, cleanDoc)
+                .then(() => {
+                  repairedOk = true;
+                })
+                .catch((retryErr) => {
+                  console.warn('Profile repair skipped or denied:', retryErr);
+                });
+            } else {
               console.warn('Profile repair skipped or denied:', repairErr);
-            });
+            }
+          }
         }
       } else if (
         cleanEmailForDoc &&
@@ -877,8 +918,8 @@ async function loadOrCreateGoogleProfileInternal(
           : initialTier === 'plus'
             ? [...PLUS_DEFAULT_THEMES]
             : seededThemes.length > 0
-              ? seededThemes.slice(0, 45)
-              : (['purple-gold'] as ThemeId[]);
+              ? Array.from(new Set<ThemeId>([...FREE_DEFAULT_THEMES, ...seededThemes])).slice(0, 45)
+              : [...FREE_DEFAULT_THEMES];
     const unlockedBackgrounds =
       adminRole === 'super-admin'
         ? [...VALID_BACKGROUNDS]
@@ -969,7 +1010,11 @@ async function loadOrCreateGoogleProfileInternal(
     try {
       await setDoc(userRef, newProfile);
     } catch (createErr) {
-      // If a concurrent tab created the doc or a guest seed hit a rule cap, recover cleanly
+      // If a concurrent tab created the doc or token propagation lagged, recover cleanly
+      if (currentAuthUser && isPermissionDeniedError(createErr)) {
+        await currentAuthUser.getIdToken(true).catch(() => {});
+        await new Promise((r) => setTimeout(r, 150));
+      }
       const retryExisting = await getDoc(userRef).catch(() => null);
       if (retryExisting && retryExisting.exists()) {
         return await loadOrCreateGoogleProfileInternal(
@@ -981,7 +1026,48 @@ async function loadOrCreateGoogleProfileInternal(
           providerLabel,
         );
       }
-      if (seedFromLocal) {
+      if (currentAuthUser && isPermissionDeniedError(createErr)) {
+        try {
+          await setDoc(userRef, newProfile);
+          finalDoc = newProfile;
+        } catch (retryCreateErr) {
+          if (seedFromLocal) {
+            const cleanMinimal: Record<string, unknown> = {
+              ...newProfile,
+              coins: 200,
+              gems: 20,
+              frostCoins: 0,
+              xp: 0,
+              streakDays: 1,
+              lastDailyDate: '',
+              dailyCompleted: [],
+              gamesPlayed: 0,
+              gamesWon: 0,
+              gameLevels: normalizeGameLevels(null),
+              unlockedThemes:
+                adminRole === 'super-admin'
+                  ? [...VALID_THEMES]
+                  : adminRole === 'executive-admin'
+                    ? [...EXEC_DEFAULT_THEMES]
+                    : initialTier === 'plus'
+                      ? [...PLUS_DEFAULT_THEMES]
+                      : [...FREE_DEFAULT_THEMES],
+              unlockedBackgrounds:
+                adminRole === 'super-admin'
+                  ? [...VALID_BACKGROUNDS]
+                  : adminRole === 'executive-admin'
+                    ? [...EXEC_DEFAULT_BACKGROUNDS]
+                    : ['purple-gold-geo', 'clean-surface'],
+              unlockedRunners:
+                adminRole === 'super-admin' ? [...VALID_RUNNERS] : ['volt-sprinter'],
+            };
+            await setDoc(userRef, cleanMinimal);
+            finalDoc = cleanMinimal;
+          } else {
+            throw retryCreateErr;
+          }
+        }
+      } else if (seedFromLocal) {
         const cleanMinimal: Record<string, unknown> = {
           ...newProfile,
           coins: 200,
@@ -1001,7 +1087,7 @@ async function loadOrCreateGoogleProfileInternal(
                 ? [...EXEC_DEFAULT_THEMES]
                 : initialTier === 'plus'
                   ? [...PLUS_DEFAULT_THEMES]
-                  : ['purple-gold'],
+                  : [...FREE_DEFAULT_THEMES],
           unlockedBackgrounds:
             adminRole === 'super-admin'
               ? [...VALID_BACKGROUNDS]
@@ -1397,6 +1483,7 @@ export async function updateGoogleUnlock(
     unlockedGames?: PurchasableGameId[];
     unlockedBoardStyles?: BoardStyleId[];
     activeTheme: ThemeId;
+    colorMode?: ColorMode;
     activeBackground: BackgroundId;
     activeRunner: RunnerId;
     activeBoardStyle?: BoardStyleId;
@@ -1408,35 +1495,58 @@ export async function updateGoogleUnlock(
     const safeThemes = data.unlockedThemes.filter((t) => VALID_THEMES.includes(t)).slice(0, 50);
     const safeBgs = data.unlockedBackgrounds.filter((b) => VALID_BACKGROUNDS.includes(b)).slice(0, 45);
     const safeRunners = data.unlockedRunners.filter((r) => VALID_RUNNERS.includes(r)).slice(0, 15);
-    const payload: Record<string, unknown> = {
-      coins: clampInt(data.coins, 0, 10000000),
-      gems: clampInt(data.gems, 0, 1000000),
-      frostCoins: clampInt(data.frostCoins, 0, 1000000),
-      unlockedThemes: safeThemes.length > 0 ? safeThemes : ['purple-gold'],
-      unlockedBackgrounds: safeBgs.length > 0 ? safeBgs : ['purple-gold-geo', 'clean-surface'],
-      unlockedRunners: safeRunners.length > 0 ? safeRunners : ['volt-sprinter'],
-      activeTheme: VALID_THEMES.includes(data.activeTheme) ? data.activeTheme : 'purple-gold',
-      activeBackground: VALID_BACKGROUNDS.includes(data.activeBackground)
-        ? data.activeBackground
-        : 'purple-gold-geo',
-      activeRunner: VALID_RUNNERS.includes(data.activeRunner) ? data.activeRunner : 'volt-sprinter',
-      updatedAt: serverTimestamp(),
+    const buildPayload = (): Record<string, unknown> => {
+      const payload: Record<string, unknown> = {
+        coins: clampInt(data.coins, 0, 10000000),
+        gems: clampInt(data.gems, 0, 1000000),
+        frostCoins: clampInt(data.frostCoins, 0, 1000000),
+        unlockedThemes: safeThemes.length > 0 ? safeThemes : [...FREE_DEFAULT_THEMES],
+        unlockedBackgrounds: safeBgs.length > 0 ? safeBgs : ['purple-gold-geo', 'clean-surface'],
+        unlockedRunners: safeRunners.length > 0 ? safeRunners : ['volt-sprinter'],
+        activeTheme: VALID_THEMES.includes(data.activeTheme) ? data.activeTheme : 'purple-gold',
+        activeBackground: VALID_BACKGROUNDS.includes(data.activeBackground)
+          ? data.activeBackground
+          : 'purple-gold-geo',
+        activeRunner: VALID_RUNNERS.includes(data.activeRunner) ? data.activeRunner : 'volt-sprinter',
+        updatedAt: serverTimestamp(),
+      };
+      if (data.colorMode === 'dark' || data.colorMode === 'light') {
+        payload.colorMode = data.colorMode;
+      }
+      if (data.unlockedGames !== undefined) {
+        payload.unlockedGames = data.unlockedGames
+          .filter((g) => VALID_PURCHASABLE_GAMES.includes(g))
+          .slice(0, 5);
+      }
+      if (data.unlockedBoardStyles !== undefined) {
+        const safeStyles = data.unlockedBoardStyles
+          .filter((s) => VALID_BOARD_STYLES.includes(s))
+          .slice(0, 10);
+        payload.unlockedBoardStyles = safeStyles.length > 0 ? safeStyles : ['classic-wood'];
+      }
+      if (data.activeBoardStyle && VALID_BOARD_STYLES.includes(data.activeBoardStyle)) {
+        payload.activeBoardStyle = data.activeBoardStyle;
+      }
+      return payload;
     };
-    if (data.unlockedGames !== undefined) {
-      payload.unlockedGames = data.unlockedGames
-        .filter((g) => VALID_PURCHASABLE_GAMES.includes(g))
-        .slice(0, 5);
+
+    try {
+      await updateDoc(doc(db, 'users', uid), buildPayload());
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        await auth.currentUser.getIdToken(true).catch(() => {});
+        await loadOrCreateGoogleProfile(
+          uid,
+          auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || 'Player',
+          auth.currentUser.email,
+          null,
+          auth.currentUser.photoURL,
+        );
+        await updateDoc(doc(db, 'users', uid), buildPayload());
+      } else {
+        throw err;
+      }
     }
-    if (data.unlockedBoardStyles !== undefined) {
-      const safeStyles = data.unlockedBoardStyles
-        .filter((s) => VALID_BOARD_STYLES.includes(s))
-        .slice(0, 10);
-      payload.unlockedBoardStyles = safeStyles.length > 0 ? safeStyles : ['classic-wood'];
-    }
-    if (data.activeBoardStyle && VALID_BOARD_STYLES.includes(data.activeBoardStyle)) {
-      payload.activeBoardStyle = data.activeBoardStyle;
-    }
-    await updateDoc(doc(db, 'users', uid), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

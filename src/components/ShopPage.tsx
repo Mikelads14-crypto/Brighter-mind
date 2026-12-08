@@ -515,7 +515,8 @@ export function ShopPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {visibleThemes.map((t) => {
-              const unlocked = isSuperAdmin || user.unlockedThemes.includes(t.id);
+              const isFree = t.priceCoins <= 0 && t.priceGems <= 0 && t.priceFrostCoins <= 0;
+              const unlocked = isSuperAdmin || isFree || user.unlockedThemes.includes(t.id);
               const active = user.activeTheme === t.id;
               return (
                 <div

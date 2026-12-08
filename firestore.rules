@@ -22,25 +22,33 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function hasTokenEmail() {
+      return isSignedIn()
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string;
+    }
+
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn()
+        && ('email_verified' in request.auth.token)
+        && request.auth.token.email_verified == true;
     }
 
     function isSuperAdmin() {
       return isVerifiedUser()
-        && request.auth.token.email is string
+        && hasTokenEmail()
         && request.auth.token.email.lower() == 'mikelads14@gmail.com';
     }
 
     function isExecutiveAdmin() {
       return isVerifiedUser()
-        && request.auth.token.email is string
+        && hasTokenEmail()
         && request.auth.token.email.lower() in ['amarads13@gmail.com', 'amaraads13@gmail.com'];
     }
 
     function isAutoPlusUser() {
       return isVerifiedUser()
-        && request.auth.token.email is string
+        && hasTokenEmail()
         && request.auth.token.email.lower() == 'kevinled243@gmail.com';
     }
 
@@ -511,7 +519,7 @@ service cloud.firestore {
       && data.keys().hasOnly(['uid', 'actorName', 'actorEmail', 'actionType', 'detail', 'coinsDelta', 'gemsDelta', 'createdAt'])
       && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
       && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 40
-      && (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 120 && request.auth.token.email is string && data.actorEmail.lower() == request.auth.token.email.lower()))
+      && (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 120 && hasTokenEmail() && data.actorEmail.lower() == request.auth.token.email.lower()))
       && data.actionType is string && data.actionType in ['login', 'signup', 'game', 'unlock', 'daily', 'admin']
       && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 200
       && data.coinsDelta is int && data.coinsDelta >= -10000 && data.coinsDelta <= 10000
@@ -571,7 +579,7 @@ service cloud.firestore {
       || !('christmasXp' in data)
       || !('language' in data)
       || !('activeBoardStyle' in data)
-      || (request.auth.token.email is string && (!('email' in data) || !(data.email is string) || data.email.lower() != request.auth.token.email.lower()))
+      || (hasTokenEmail() && (!('email' in data) || !(data.email is string) || data.email.lower() != request.auth.token.email.lower()))
       || (isAdmin() && (existingTier(data) != (isSuperAdmin() ? 'ultra' : 'pro') || !('isPro' in data) || data.isPro != true || ('accountStopped' in data && data.accountStopped == true) || data.unlockedThemes.size() < 30 || data.unlockedBackgrounds.size() < 12))
       || (isAutoPlusUser() && (existingTier(data) == 'free' || data.unlockedThemes.size() < 4));
     }
@@ -583,7 +591,7 @@ service cloud.firestore {
         && (!('email' in resource.data) || !(resource.data.email is string) || resource.data.email.lower() != 'mikelads14@gmail.com');
       allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId
         && isValidUserProfile(incoming(), userId)
-        && (!('email' in incoming()) || (request.auth.token.email is string && incoming().email.lower() == request.auth.token.email.lower()))
+        && (!('email' in incoming()) || (hasTokenEmail() && incoming().email.lower() == request.auth.token.email.lower()))
         && (
           isSuperAdmin() ? (incoming().tier == 'ultra' && incoming().isPro == true)
           : (isExecutiveAdmin() ? (incoming().tier == 'pro' && incoming().isPro == true)
@@ -608,7 +616,11 @@ service cloud.firestore {
             isValidUserProfile(incoming(), userId)
             && request.auth.uid == userId
             && (isAdmin() || isNotStopped(existing()))
-            && (!('email' in incoming()) || (request.auth.token.email is string && incoming().email.lower() == request.auth.token.email.lower()))
+            && (
+              !('email' in incoming())
+              || (hasTokenEmail() && incoming().email.lower() == request.auth.token.email.lower())
+              || (!hasTokenEmail() && 'email' in existing() && incoming().email == existing().email)
+            )
             && (
               // Action: Update profile, avatar, language, slideshow settings, color mode, or equipped customization
               incoming().diff(existing()).affectedKeys().hasOnly([
@@ -622,7 +634,7 @@ service cloud.firestore {
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'coins', 'gems', 'frostCoins',
                   'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners', 'unlockedGames', 'unlockedBoardStyles',
-                  'activeTheme', 'activeBackground', 'activeRunner', 'activeBoardStyle', 'updatedAt'
+                  'activeTheme', 'colorMode', 'activeBackground', 'activeRunner', 'activeBoardStyle', 'updatedAt'
                 ])
                 && incoming().coins <= safeCoins(existing(), 0)
                 && incoming().gems <= safeGems(existing(), 0)

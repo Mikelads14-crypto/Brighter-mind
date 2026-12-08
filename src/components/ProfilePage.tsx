@@ -148,7 +148,11 @@ export function ProfilePage() {
     () =>
       isSuperAdmin
         ? THEME_OPTIONS
-        : THEME_OPTIONS.filter((theme) => user.unlockedThemes.includes(theme.id)),
+        : THEME_OPTIONS.filter(
+            (theme) =>
+              user.unlockedThemes.includes(theme.id) ||
+              (theme.priceCoins <= 0 && theme.priceGems <= 0 && theme.priceFrostCoins <= 0),
+          ),
     [isSuperAdmin, user.unlockedThemes],
   );
 
@@ -724,7 +728,8 @@ export function ProfilePage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {visibleThemes.map((t) => {
-            const unlocked = isSuperAdmin || user.unlockedThemes.includes(t.id);
+            const isFree = t.priceCoins <= 0 && t.priceGems <= 0 && t.priceFrostCoins <= 0;
+            const unlocked = isSuperAdmin || isFree || user.unlockedThemes.includes(t.id);
             const active = user.activeTheme === t.id;
             return (
               <div key={t.id} className="bm-card rounded-2xl p-5 flex flex-col justify-between gap-4">

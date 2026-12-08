@@ -5,6 +5,7 @@ import {
   Brain,
   Building2,
   Calculator,
+  Check,
   CheckCircle2,
   Coins,
   Crown,
@@ -40,6 +41,7 @@ import { LANGUAGE_OPTIONS } from '../data/i18n';
 import {
   BACKGROUND_OPTIONS,
   CHRISTMAS_MILESTONES,
+  FREE_DEFAULT_THEMES,
   HERO_ARTWORK_PATH,
   PURCHASABLE_GAMES,
   THEME_OPTIONS,
@@ -183,7 +185,12 @@ export function HomePage() {
   const [themeFeedback, setThemeFeedback] = useState<string | null>(null);
   const unlockedThemes = isSuperAdmin
     ? THEME_OPTIONS
-    : THEME_OPTIONS.filter((themeOpt) => user.unlockedThemes.includes(themeOpt.id));
+    : THEME_OPTIONS.filter(
+        (themeOpt) =>
+          user.unlockedThemes.includes(themeOpt.id) || FREE_DEFAULT_THEMES.includes(themeOpt.id),
+      );
+  const activeThemeName =
+    THEME_OPTIONS.find((themeOpt) => themeOpt.id === user.activeTheme)?.name || 'Royal Purple & Yellow';
 
   const completedCount = user.dailyCompleted.length;
   const totalDaily = dailyChallenges.length;
@@ -578,14 +585,14 @@ export function HomePage() {
           <div className="space-y-3 pt-2 border-t bm-border-hairline">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 text-xs opacity-85">
-                <span className="inline-flex items-center gap-1.5 font-semibold">
-                  <Palette className="w-4 h-4" />
-                  <span>Quick Theme ({unlockedThemes.length} Unlocked)</span>
+                <span className="inline-flex items-center gap-1.5 font-semibold min-w-0">
+                  <Palette className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Theme: {activeThemeName}</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => setActiveTab('profile')}
-                  className="text-xs font-semibold underline underline-offset-4 cursor-pointer hover:opacity-100"
+                  className="text-xs font-semibold underline underline-offset-4 cursor-pointer hover:opacity-100 shrink-0"
                 >
                   All {THEME_OPTIONS.length} Themes
                 </button>
@@ -601,24 +608,31 @@ export function HomePage() {
                       aria-label={`Switch theme to ${themeOpt.name}`}
                       onClick={async () => {
                         const res = await selectOrUnlockTheme(themeOpt.id);
-                        if (!res.ok) {
+                        if (res.ok) {
+                          setThemeFeedback(`Theme: ${themeOpt.name}`);
+                          setTimeout(() => setThemeFeedback(null), 2200);
+                        } else {
                           setThemeFeedback(res.error || 'Could not switch theme.');
                           setTimeout(() => setThemeFeedback(null), 2600);
                         }
                       }}
-                      className={`w-9 h-9 rounded-lg border-2 transition cursor-pointer ${
-                        active ? 'scale-105' : 'opacity-80 hover:opacity-100'
+                      className={`w-9 h-9 rounded-lg border-2 transition cursor-pointer inline-flex items-center justify-center ${
+                        active ? 'scale-105 shadow-sm' : 'opacity-80 hover:opacity-100'
                       }`}
                       style={{
                         borderColor: active ? 'var(--bm-text)' : 'var(--bm-hairline)',
                         background: `linear-gradient(135deg, ${themeOpt.swatches[1]}, ${themeOpt.swatches[2]})`,
                       }}
-                    />
+                    >
+                      {active && <Check className="w-4 h-4 text-white drop-shadow" />}
+                    </button>
                   );
                 })}
               </div>
               {themeFeedback && (
-                <p className="text-xs text-amber-300 font-medium">{themeFeedback}</p>
+                <p className="text-xs font-semibold" style={{ color: 'var(--bm-accent)' }}>
+                  {themeFeedback}
+                </p>
               )}
             </div>
 

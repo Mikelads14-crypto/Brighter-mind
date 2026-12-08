@@ -241,8 +241,8 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     dailyGems: 0,
     dailyFrostCoins: 0,
     monthlyFrostCoins: 0,
-    themesIncluded: 1,
-    summary: 'Starter profile · Unlock items & board styles with Coins, Gems, or Frost Coins',
+    themesIncluded: 4,
+    summary: '4 Starter Themes · Unlock items & board styles with Coins, Gems, or Frost Coins',
   },
   plus: {
     id: 'plus',
@@ -252,8 +252,8 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     dailyGems: 50,
     dailyFrostCoins: 0,
     monthlyFrostCoins: 2,
-    themesIncluded: 4,
-    summary: '4 Themes · 1K Backgrounds · Half Chess/Scrabble styles · +500 Coins & +50 Gems daily · +2 Frost monthly',
+    themesIncluded: 8,
+    summary: '8 Themes · 1K Backgrounds · Half Chess/Scrabble styles · +500 Coins & +50 Gems daily · +2 Frost monthly',
   },
   pro: {
     id: 'pro',
@@ -263,7 +263,7 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     dailyGems: 0,
     dailyFrostCoins: 25,
     monthlyFrostCoins: 0,
-    themesIncluded: 1,
+    themesIncluded: 4,
     summary: '4K Backgrounds · Water Sort & Ludo FREE · 4 Board Styles · +10,000 Coin Welcome · +25 Frost daily',
   },
   ultra: {
@@ -274,16 +274,27 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     dailyGems: 0,
     dailyFrostCoins: 50,
     monthlyFrostCoins: 0,
-    themesIncluded: 4,
+    themesIncluded: 41,
     summary: '5K Ultra Backgrounds · Water Sort, Ludo, Monopoly & ALL Styles FREE · +10,000 Coins · +50 Frost daily',
   },
 };
+
+export const FREE_DEFAULT_THEMES: ThemeId[] = [
+  'purple-gold',
+  'ocean-blue',
+  'emerald-aurora',
+  'lavender-cloud',
+];
 
 export const PLUS_DEFAULT_THEMES: ThemeId[] = [
   'purple-gold',
   'frost',
   'ocean-blue',
   'emerald-aurora',
+  'lavender-cloud',
+  'sunset-amber',
+  'cyber-cherry',
+  'sahara-dusk',
 ];
 
 export const HERO_ARTWORK_PATH = '/src/assets/images/hero_puzzle_arena_1796563701646.jpg';
@@ -336,9 +347,9 @@ export const THEME_OPTIONS: ThemeOption[] = [
     subtitle: 'Deep abyssal navy with luminous turquoise',
     category: 'Nature & Earth',
     swatches: ['#05192d', '#0b3358', '#22d3ee'],
-    priceCoins: 100,
-    priceGems: 4,
-    priceFrostCoins: 2,
+    priceCoins: 0,
+    priceGems: 0,
+    priceFrostCoins: 0,
   },
   {
     id: 'sunset-amber',
@@ -356,9 +367,9 @@ export const THEME_OPTIONS: ThemeOption[] = [
     subtitle: 'Northern lights teal and deep midnight pine',
     category: 'Frost & Winter',
     swatches: ['#071e1b', '#0d3b34', '#34d399'],
-    priceCoins: 160,
-    priceGems: 8,
-    priceFrostCoins: 4,
+    priceCoins: 0,
+    priceGems: 0,
+    priceFrostCoins: 0,
   },
   {
     id: 'cyber-cherry',
@@ -386,9 +397,9 @@ export const THEME_OPTIONS: ThemeOption[] = [
     subtitle: 'Soft sunlit lavender mist and indigo ink contrast',
     category: 'Royal & Classic',
     swatches: ['#f5f3ff', '#ddd6fe', '#6d28d9'],
-    priceCoins: 110,
-    priceGems: 4,
-    priceFrostCoins: 2,
+    priceCoins: 0,
+    priceGems: 0,
+    priceFrostCoins: 0,
     isLightDefault: true,
   },
   {
