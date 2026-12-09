@@ -667,8 +667,18 @@ service cloud.firestore {
       || !('language' in data)
       || !('activeBoardStyle' in data)
       || (hasTokenEmail() && (!('email' in data) || !(data.email is string) || data.email.lower() != request.auth.token.email.lower()))
-      || (isAdmin() && (existingTier(data) != (isSuperAdmin() ? 'ultra' : 'pro') || !('isPro' in data) || data.isPro != true || ('accountStopped' in data && data.accountStopped == true) || data.unlockedThemes.size() < 30 || data.unlockedBackgrounds.size() < 12))
-      || (isAutoPlusUser() && (existingTier(data) == 'free' || data.unlockedThemes.size() < 4));
+      || (isAdmin() && (
+        existingTier(data) != (isSuperAdmin() ? 'ultra' : 'pro')
+        || !('isPro' in data)
+        || data.isPro != true
+        || ('accountStopped' in data && data.accountStopped == true)
+        || !('unlockedRunners' in data)
+        || !(data.unlockedRunners is list)
+        || data.unlockedThemes.size() < (isSuperAdmin() ? 41 : 33)
+        || data.unlockedBackgrounds.size() < (isSuperAdmin() ? 40 : 13)
+        || data.unlockedRunners.size() < (isSuperAdmin() ? 10 : 1)
+      ))
+      || (isAutoPlusUser() && (existingTier(data) == 'free' || data.unlockedThemes.size() < 8));
     }
 
     match /users/{userId} {

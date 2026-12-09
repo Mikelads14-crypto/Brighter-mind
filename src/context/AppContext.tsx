@@ -1370,10 +1370,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
       if (fbBacked) {
         try {
-          await updateGoogleUnlock(curUser.uid, {
+          const synced = await updateGoogleUnlock(curUser.uid, {
             coins: nextCoins,
             gems: nextGems,
             frostCoins: nextFrost,
+            spentCoins: effectiveCurrency === 'coins' ? themeObj.priceCoins : 0,
+            spentGems: effectiveCurrency === 'gems' ? themeObj.priceGems : 0,
+            spentFrostCoins: effectiveCurrency === 'frostCoins' ? themeObj.priceFrostCoins : 0,
             unlockedThemes: nextUnlocked,
             unlockedBackgrounds: curUser.unlockedBackgrounds,
             unlockedRunners: curUser.unlockedRunners,
@@ -1385,6 +1388,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             activeRunner: curUser.activeRunner,
             activeBoardStyle: curUser.activeBoardStyle,
           });
+          commitUser((prev) => ({
+            ...prev,
+            coins: synced.coins,
+            gems: synced.gems,
+            frostCoins: synced.frostCoins,
+            unlockedThemes: synced.unlockedThemes,
+            unlockedBackgrounds: synced.unlockedBackgrounds,
+            unlockedRunners: synced.unlockedRunners,
+            unlockedGames: synced.unlockedGames,
+            unlockedBoardStyles: synced.unlockedBoardStyles,
+          }));
           logFirestoreActivity(curUser, {
             actionType: 'unlock',
             detail: `${isZeroCostTheme ? 'Equipped starter theme' : 'Unlocked theme'} "${themeObj.name}"`,
@@ -1482,10 +1496,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
       if (fbBacked) {
         try {
-          await updateGoogleUnlock(curUser.uid, {
+          const synced = await updateGoogleUnlock(curUser.uid, {
             coins: nextCoins,
             gems: nextGems,
             frostCoins: nextFrost,
+            spentCoins: currency === 'coins' ? bgObj.priceCoins : 0,
+            spentGems: currency === 'gems' ? bgObj.priceGems : 0,
+            spentFrostCoins: currency === 'frostCoins' ? bgObj.priceFrostCoins : 0,
             unlockedThemes: curUser.unlockedThemes,
             unlockedBackgrounds: nextUnlocked,
             unlockedRunners: curUser.unlockedRunners,
@@ -1496,6 +1513,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             activeRunner: curUser.activeRunner,
             activeBoardStyle: curUser.activeBoardStyle,
           });
+          commitUser((prev) => ({
+            ...prev,
+            coins: synced.coins,
+            gems: synced.gems,
+            frostCoins: synced.frostCoins,
+            unlockedThemes: synced.unlockedThemes,
+            unlockedBackgrounds: synced.unlockedBackgrounds,
+            unlockedRunners: synced.unlockedRunners,
+            unlockedGames: synced.unlockedGames,
+            unlockedBoardStyles: synced.unlockedBoardStyles,
+          }));
           logFirestoreActivity(curUser, {
             actionType: 'unlock',
             detail: `Unlocked background "${bgObj.name}"`,
@@ -1597,10 +1625,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
       if (fbBacked) {
         try {
-          await updateGoogleUnlock(curUser.uid, {
+          const synced = await updateGoogleUnlock(curUser.uid, {
             coins: nextCoins,
             gems: nextGems,
             frostCoins: nextFrost,
+            spentCoins: currency === 'coins' ? runnerObj.priceCoins : 0,
+            spentGems: currency === 'gems' ? runnerObj.priceGems : 0,
+            spentFrostCoins: currency === 'frostCoins' ? runnerObj.priceFrostCoins : 0,
             unlockedThemes: curUser.unlockedThemes,
             unlockedBackgrounds: curUser.unlockedBackgrounds,
             unlockedRunners: nextUnlocked,
@@ -1611,6 +1642,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             activeRunner: runnerId,
             activeBoardStyle: curUser.activeBoardStyle,
           });
+          commitUser((prev) => ({
+            ...prev,
+            coins: synced.coins,
+            gems: synced.gems,
+            frostCoins: synced.frostCoins,
+            unlockedThemes: synced.unlockedThemes,
+            unlockedBackgrounds: synced.unlockedBackgrounds,
+            unlockedRunners: synced.unlockedRunners,
+            unlockedGames: synced.unlockedGames,
+            unlockedBoardStyles: synced.unlockedBoardStyles,
+          }));
           logFirestoreActivity(curUser, {
             actionType: 'unlock',
             detail: `Unlocked runner "${runnerObj.name}"`,
@@ -1751,10 +1793,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
       if (fbBacked) {
         try {
-          await updateGoogleUnlock(curUser.uid, {
+          const synced = await updateGoogleUnlock(curUser.uid, {
             coins: nextCoins,
             gems: curUser.gems,
             frostCoins: curUser.frostCoins,
+            spentCoins: rule.priceCoins,
             unlockedThemes: curUser.unlockedThemes,
             unlockedBackgrounds: curUser.unlockedBackgrounds,
             unlockedRunners: curUser.unlockedRunners,
@@ -1765,6 +1808,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             activeRunner: curUser.activeRunner,
             activeBoardStyle: curUser.activeBoardStyle,
           });
+          commitUser((prev) => ({
+            ...prev,
+            coins: synced.coins,
+            gems: synced.gems,
+            frostCoins: synced.frostCoins,
+            unlockedThemes: synced.unlockedThemes,
+            unlockedBackgrounds: synced.unlockedBackgrounds,
+            unlockedRunners: synced.unlockedRunners,
+            unlockedGames: synced.unlockedGames,
+            unlockedBoardStyles: synced.unlockedBoardStyles,
+          }));
           logFirestoreActivity(curUser, {
             actionType: 'unlock',
             detail: `Unlocked game "${rule.title}"`,
@@ -1878,10 +1932,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
       if (fbBacked) {
         try {
-          await updateGoogleUnlock(curUser.uid, {
+          const synced = await updateGoogleUnlock(curUser.uid, {
             coins: nextCoins,
             gems: nextGems,
             frostCoins: nextFrost,
+            spentCoins: currency === 'coins' ? styleObj.priceCoins : 0,
+            spentGems: currency === 'gems' ? styleObj.priceGems : 0,
+            spentFrostCoins: currency === 'frostCoins' ? styleObj.priceFrostCoins : 0,
             unlockedThemes: curUser.unlockedThemes,
             unlockedBackgrounds: curUser.unlockedBackgrounds,
             unlockedRunners: curUser.unlockedRunners,
@@ -1892,6 +1949,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             activeRunner: curUser.activeRunner,
             activeBoardStyle: styleId,
           });
+          commitUser((prev) => ({
+            ...prev,
+            coins: synced.coins,
+            gems: synced.gems,
+            frostCoins: synced.frostCoins,
+            unlockedThemes: synced.unlockedThemes,
+            unlockedBackgrounds: synced.unlockedBackgrounds,
+            unlockedRunners: synced.unlockedRunners,
+            unlockedGames: synced.unlockedGames,
+            unlockedBoardStyles: synced.unlockedBoardStyles,
+          }));
           logFirestoreActivity(curUser, {
             actionType: 'unlock',
             detail: `Unlocked 3D board style "${styleObj.name}"`,

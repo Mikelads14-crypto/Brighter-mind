@@ -580,7 +580,7 @@ function isExistingDocValidForRules(
     }
   }
   if (isAutoPlus) {
-    if (data.tier === 'free' || data.unlockedThemes.length < 4) return false;
+    if (data.tier === 'free' || data.unlockedThemes.length < 8) return false;
   }
 
   return true;
@@ -1491,8 +1491,9 @@ export async function updateGoogleCustomization(
     if (typeof updates.slideshowIntervalSec === 'number') {
       payload.slideshowIntervalSec = clampInt(updates.slideshowIntervalSec, 5, 300);
     }
-    if (updates.displayName) {
-      payload.displayName = updates.displayName.trim().slice(0, 40);
+    const cleanName = typeof updates.displayName === 'string' ? updates.displayName.trim().slice(0, 40) : '';
+    if (cleanName) {
+      payload.displayName = cleanName;
     }
     const safePic = sanitizeProfilePicture(updates.profilePicture);
     if (safePic) {
@@ -1506,8 +1507,8 @@ export async function updateGoogleCustomization(
     try {
       await updateDoc(doc(db, 'users', uid), buildPayload());
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
+      if (isPermissionDeniedError(err)) {
+        await auth.currentUser.getIdToken(true).catch(() => {});
         await loadOrCreateGoogleProfile(
           uid,
           auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || 'Player',
@@ -1531,6 +1532,9 @@ export async function updateGoogleUnlock(
     coins: number;
     gems: number;
     frostCoins: number;
+    spentCoins?: number;
+    spentGems?: number;
+    spentFrostCoins?: number;
     unlockedThemes: ThemeId[];
     unlockedBackgrounds: BackgroundId[];
     unlockedRunners: RunnerId[];
@@ -1542,21 +1546,97 @@ export async function updateGoogleUnlock(
     activeRunner: RunnerId;
     activeBoardStyle?: BoardStyleId;
   },
-): Promise<void> {
+): Promise<{
+  coins: number;
+  gems: number;
+  frostCoins: number;
+  unlockedThemes: ThemeId[];
+  unlockedBackgrounds: BackgroundId[];
+  unlockedRunners: RunnerId[];
+  unlockedGames: PurchasableGameId[];
+  unlockedBoardStyles: BoardStyleId[];
+}> {
   const path = `users/${uid}`;
-  try {
-    if (!auth.currentUser || auth.currentUser.uid !== uid) return;
-    const safeThemes = data.unlockedThemes.filter((t) => VALID_THEMES.includes(t)).slice(0, 50);
-    const safeBgs = data.unlockedBackgrounds.filter((b) => VALID_BACKGROUNDS.includes(b)).slice(0, 45);
-    const safeRunners = data.unlockedRunners.filter((r) => VALID_RUNNERS.includes(r)).slice(0, 15);
-    const buildPayload = (): Record<string, unknown> => {
+  const safeThemes = data.unlockedThemes.filter((t) => VALID_THEMES.includes(t)).slice(0, 50);
+  const safeBgs = data.unlockedBackgrounds.filter((b) => VALID_BACKGROUNDS.includes(b)).slice(0, 45);
+  const safeRunners = data.unlockedRunners.filter((r) => VALID_RUNNERS.includes(r)).slice(0, 15);
+  const safeGamesInput = (data.unlockedGames || [])
+    .filter((g) => VALID_PURCHASABLE_GAMES.includes(g))
+    .slice(0, 5);
+  const safeBoardStylesInput = (data.unlockedBoardStyles || [])
+    .filter((s) => VALID_BOARD_STYLES.includes(s))
+    .slice(0, 10);
+
+  const runUnlockTx = async () => {
+    return await runTransaction(db, async (tx) => {
+      const userRef = doc(db, 'users', uid);
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) {
+        throw new Error('permission-denied: User profile missing');
+      }
+      const live = snap.data();
+      const liveCoins = clampInt(live.coins, 0, 10000000);
+      const liveGems = clampInt(live.gems, 0, 1000000);
+      const liveFrost = clampInt(live.frostCoins ?? 0, 0, 1000000);
+
+      const spentCoins = Math.max(0, Math.floor(data.spentCoins ?? 0));
+      const spentGems = Math.max(0, Math.floor(data.spentGems ?? 0));
+      const spentFrost = Math.max(0, Math.floor(data.spentFrostCoins ?? 0));
+
+      const targetCoins = clampInt(data.coins, 0, 10000000);
+      const targetGems = clampInt(data.gems, 0, 1000000);
+      const targetFrost = clampInt(data.frostCoins, 0, 1000000);
+
+      const nextCoins =
+        spentCoins > 0
+          ? Math.min(liveCoins, Math.max(0, liveCoins - spentCoins), targetCoins)
+          : Math.min(liveCoins, targetCoins);
+      const nextGems =
+        spentGems > 0
+          ? Math.min(liveGems, Math.max(0, liveGems - spentGems), targetGems)
+          : Math.min(liveGems, targetGems);
+      const nextFrost =
+        spentFrost > 0
+          ? Math.min(liveFrost, Math.max(0, liveFrost - spentFrost), targetFrost)
+          : Math.min(liveFrost, targetFrost);
+
+      const liveThemes = Array.isArray(live.unlockedThemes)
+        ? (live.unlockedThemes.filter((t: unknown) => VALID_THEMES.includes(t as ThemeId)) as ThemeId[])
+        : [...FREE_DEFAULT_THEMES];
+      const liveBgs = Array.isArray(live.unlockedBackgrounds)
+        ? (live.unlockedBackgrounds.filter((b: unknown) => VALID_BACKGROUNDS.includes(b as BackgroundId)) as BackgroundId[])
+        : (['purple-gold-geo', 'clean-surface'] as BackgroundId[]);
+      const liveRunners = Array.isArray(live.unlockedRunners)
+        ? (live.unlockedRunners.filter((r: unknown) => VALID_RUNNERS.includes(r as RunnerId)) as RunnerId[])
+        : (['volt-sprinter'] as RunnerId[]);
+      const liveGames = Array.isArray(live.unlockedGames)
+        ? (live.unlockedGames.filter((g: unknown) => VALID_PURCHASABLE_GAMES.includes(g as PurchasableGameId)) as PurchasableGameId[])
+        : ([] as PurchasableGameId[]);
+      const liveStyles = Array.isArray(live.unlockedBoardStyles)
+        ? (live.unlockedBoardStyles.filter((s: unknown) => VALID_BOARD_STYLES.includes(s as BoardStyleId)) as BoardStyleId[])
+        : (['classic-wood'] as BoardStyleId[]);
+
+      const mergedThemes = Array.from(new Set<ThemeId>([...liveThemes, ...safeThemes])).slice(0, 50);
+      const mergedBgs = Array.from(new Set<BackgroundId>([...liveBgs, ...safeBgs])).slice(0, 45);
+      const mergedRunners = Array.from(new Set<RunnerId>([...liveRunners, ...safeRunners])).slice(0, 15);
+      const mergedGames = Array.from(new Set<PurchasableGameId>([...liveGames, ...safeGamesInput])).slice(0, 5);
+      const mergedStyles = Array.from(new Set<BoardStyleId>([...liveStyles, ...safeBoardStylesInput])).slice(0, 10);
+
+      const finalThemes = mergedThemes.length > 0 ? mergedThemes : [...FREE_DEFAULT_THEMES];
+      const finalBgs: BackgroundId[] =
+        mergedBgs.length > 0 ? mergedBgs : ['purple-gold-geo', 'clean-surface'];
+      const finalRunners: RunnerId[] =
+        mergedRunners.length > 0 ? mergedRunners : ['volt-sprinter'];
+      const finalStyles: BoardStyleId[] =
+        mergedStyles.length > 0 ? mergedStyles : ['classic-wood'];
+
       const payload: Record<string, unknown> = {
-        coins: clampInt(data.coins, 0, 10000000),
-        gems: clampInt(data.gems, 0, 1000000),
-        frostCoins: clampInt(data.frostCoins, 0, 1000000),
-        unlockedThemes: safeThemes.length > 0 ? safeThemes : [...FREE_DEFAULT_THEMES],
-        unlockedBackgrounds: safeBgs.length > 0 ? safeBgs : ['purple-gold-geo', 'clean-surface'],
-        unlockedRunners: safeRunners.length > 0 ? safeRunners : ['volt-sprinter'],
+        coins: nextCoins,
+        gems: nextGems,
+        frostCoins: nextFrost,
+        unlockedThemes: finalThemes,
+        unlockedBackgrounds: finalBgs,
+        unlockedRunners: finalRunners,
         activeTheme: VALID_THEMES.includes(data.activeTheme) ? data.activeTheme : 'purple-gold',
         activeBackground: VALID_BACKGROUNDS.includes(data.activeBackground)
           ? data.activeBackground
@@ -1568,24 +1648,46 @@ export async function updateGoogleUnlock(
         payload.colorMode = data.colorMode;
       }
       if (data.unlockedGames !== undefined) {
-        payload.unlockedGames = data.unlockedGames
-          .filter((g) => VALID_PURCHASABLE_GAMES.includes(g))
-          .slice(0, 5);
+        payload.unlockedGames = mergedGames;
       }
       if (data.unlockedBoardStyles !== undefined) {
-        const safeStyles = data.unlockedBoardStyles
-          .filter((s) => VALID_BOARD_STYLES.includes(s))
-          .slice(0, 10);
-        payload.unlockedBoardStyles = safeStyles.length > 0 ? safeStyles : ['classic-wood'];
+        payload.unlockedBoardStyles = finalStyles;
       }
       if (data.activeBoardStyle && VALID_BOARD_STYLES.includes(data.activeBoardStyle)) {
         payload.activeBoardStyle = data.activeBoardStyle;
       }
-      return payload;
-    };
+
+      tx.update(userRef, payload);
+
+      return {
+        coins: nextCoins,
+        gems: nextGems,
+        frostCoins: nextFrost,
+        unlockedThemes: finalThemes,
+        unlockedBackgrounds: finalBgs,
+        unlockedRunners: finalRunners,
+        unlockedGames: mergedGames,
+        unlockedBoardStyles: finalStyles,
+      };
+    });
+  };
+
+  try {
+    if (!auth.currentUser || auth.currentUser.uid !== uid) {
+      return {
+        coins: clampInt(data.coins, 0, 10000000),
+        gems: clampInt(data.gems, 0, 1000000),
+        frostCoins: clampInt(data.frostCoins, 0, 1000000),
+        unlockedThemes: safeThemes.length > 0 ? safeThemes : [...FREE_DEFAULT_THEMES],
+        unlockedBackgrounds: safeBgs.length > 0 ? safeBgs : ['purple-gold-geo', 'clean-surface'],
+        unlockedRunners: safeRunners.length > 0 ? safeRunners : ['volt-sprinter'],
+        unlockedGames: safeGamesInput,
+        unlockedBoardStyles: safeBoardStylesInput.length > 0 ? safeBoardStylesInput : ['classic-wood'],
+      };
+    }
 
     try {
-      await updateDoc(doc(db, 'users', uid), buildPayload());
+      return await runUnlockTx();
     } catch (err) {
       if (isPermissionDeniedError(err)) {
         await auth.currentUser.getIdToken(true).catch(() => {});
@@ -1596,10 +1698,9 @@ export async function updateGoogleUnlock(
           null,
           auth.currentUser.photoURL,
         );
-        await updateDoc(doc(db, 'users', uid), buildPayload());
-      } else {
-        throw err;
+        return await runUnlockTx();
       }
+      throw err;
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -1729,24 +1830,97 @@ export async function recordGoogleProgress(
   const progressPath = `users/${profile.uid}/progress`;
   const today = new Date().toISOString().slice(0, 10);
 
-  try {
-    await updateDoc(doc(db, 'users', profile.uid), {
-      coins: clampInt(profile.coins, 0, 10000000),
-      gems: clampInt(profile.gems, 0, 1000000),
-      frostCoins: clampInt(profile.frostCoins, 0, 1000000),
-      xp: clampInt(profile.xp, 0, 10000000),
-      weeklyXp: clampInt(profile.weeklyXp ?? 0, 0, 10000000),
-      lastWeeklyClaimKey: (profile.lastWeeklyClaimKey || '').slice(0, 24),
-      christmasXp: clampInt(profile.christmasXp ?? 0, 0, 10000000),
-      claimedChristmasMilestones: (profile.claimedChristmasMilestones || []).slice(0, 10),
-      streakDays: clampInt(profile.streakDays, 0, 36500),
-      lastDailyDate: (profile.lastDailyDate || today).slice(0, 20),
-      dailyCompleted: profile.dailyCompleted.slice(0, 10),
-      gamesPlayed: clampInt(profile.gamesPlayed, 0, 1000000),
-      gamesWon: clampInt(profile.gamesWon, 0, 1000000),
-      gameLevels: normalizeGameLevels(profile.gameLevels),
-      updatedAt: serverTimestamp(),
+  const runProgressTx = async () => {
+    return await runTransaction(db, async (tx) => {
+      const userRef = doc(db, 'users', profile.uid);
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) {
+        throw new Error('permission-denied: User profile missing');
+      }
+      const live = snap.data();
+      const liveCoins = clampInt(live.coins, 0, 10000000);
+      const liveGems = clampInt(live.gems, 0, 1000000);
+      const liveFrost = clampInt(live.frostCoins ?? 0, 0, 1000000);
+      const liveXp = clampInt(live.xp ?? 0, 0, 10000000);
+      const liveWeeklyXp = clampInt(live.weeklyXp ?? 0, 0, 10000000);
+      const liveChristmasXp = clampInt(live.christmasXp ?? 0, 0, 10000000);
+      const livePlayed = clampInt(live.gamesPlayed ?? 0, 0, 1000000);
+      const liveWon = clampInt(live.gamesWon ?? 0, 0, 1000000);
+
+      const safeCoins = Math.min(liveCoins + 2000, clampInt(profile.coins, 0, 10000000));
+      const safeGems = Math.min(liveGems + 200, clampInt(profile.gems, 0, 1000000));
+      const safeFrost = Math.min(liveFrost + 15, clampInt(profile.frostCoins, 0, 1000000));
+
+      const liveLevels = normalizeGameLevels(live.gameLevels);
+      const localLevels = normalizeGameLevels(profile.gameLevels);
+      const mergedLevels = { ...liveLevels } as GameLevels;
+      for (const k of Object.keys(localLevels) as Array<keyof GameLevels>) {
+        mergedLevels[k] = Math.max(liveLevels[k] ?? 1, localLevels[k] ?? 1);
+      }
+
+      const liveMilestones = Array.isArray(live.claimedChristmasMilestones)
+        ? live.claimedChristmasMilestones.filter((m): m is number => typeof m === 'number' && Number.isInteger(m))
+        : [];
+      const mergedMilestones = Array.from(
+        new Set<number>([...liveMilestones, ...(profile.claimedChristmasMilestones || [])]),
+      ).slice(0, 10);
+
+      const liveDailyDate = typeof live.lastDailyDate === 'string' ? live.lastDailyDate : '';
+      const liveDaily =
+        liveDailyDate === today && Array.isArray(live.dailyCompleted)
+          ? live.dailyCompleted.filter((d): d is string => typeof d === 'string')
+          : [];
+      const mergedDaily = Array.from(new Set<string>([...liveDaily, ...profile.dailyCompleted])).slice(0, 10);
+
+      tx.update(userRef, {
+        coins: safeCoins,
+        gems: safeGems,
+        frostCoins: safeFrost,
+        xp: Math.max(liveXp, clampInt(profile.xp, 0, 10000000)),
+        weeklyXp: Math.max(liveWeeklyXp, clampInt(profile.weeklyXp ?? 0, 0, 10000000)),
+        lastWeeklyClaimKey: (profile.lastWeeklyClaimKey || live.lastWeeklyClaimKey || '').slice(0, 24),
+        christmasXp: Math.max(liveChristmasXp, clampInt(profile.christmasXp ?? 0, 0, 10000000)),
+        claimedChristmasMilestones: mergedMilestones,
+        streakDays: clampInt(profile.streakDays, 0, 36500),
+        lastDailyDate: (profile.lastDailyDate || liveDailyDate || today).slice(0, 20),
+        dailyCompleted: mergedDaily,
+        gamesPlayed: Math.max(livePlayed + (gameType === 'xp-claim' ? 0 : 1), clampInt(profile.gamesPlayed, 0, 1000000)),
+        gamesWon: Math.max(liveWon, clampInt(profile.gamesWon, 0, 1000000)),
+        gameLevels: mergedLevels,
+        updatedAt: serverTimestamp(),
+      });
+
+      return {
+        ...profile,
+        coins: safeCoins,
+        gems: safeGems,
+        frostCoins: safeFrost,
+        claimedChristmasMilestones: mergedMilestones,
+        dailyCompleted: mergedDaily,
+        gameLevels: mergedLevels,
+      };
     });
+  };
+
+  try {
+    let syncedProfile: UserProfile;
+    try {
+      syncedProfile = await runProgressTx();
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        await auth.currentUser.getIdToken(true).catch(() => {});
+        await loadOrCreateGoogleProfile(
+          profile.uid,
+          auth.currentUser.displayName || profile.displayName || 'Player',
+          auth.currentUser.email || profile.email || null,
+          null,
+          auth.currentUser.photoURL,
+        );
+        syncedProfile = await runProgressTx();
+      } else {
+        throw err;
+      }
+    }
 
     if (gameType !== 'xp-claim') {
       await addDoc(collection(db, progressPath), {
@@ -1760,7 +1934,7 @@ export async function recordGoogleProgress(
       });
     }
 
-    await syncPublicLeaderboard(profile).catch(() => {});
+    await syncPublicLeaderboard(syncedProfile).catch(() => {});
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, userPath);
   }
