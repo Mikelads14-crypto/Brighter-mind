@@ -432,6 +432,13 @@ export function HomePage() {
           >
             All {THEME_OPTIONS.length}
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('shop')}
+            className="bm-control min-h-[34px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Scenes ({BACKGROUND_OPTIONS.length})
+          </button>
         </div>
       </section>
 

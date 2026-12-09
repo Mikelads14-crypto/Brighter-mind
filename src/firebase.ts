@@ -478,12 +478,12 @@ function isExistingDocValidForRules(
     return false;
   }
   if (!isGameLevelsValidForRules(data.gameLevels)) return false;
-  if ('colorMode' in data && data.colorMode !== 'dark' && data.colorMode !== 'light') return false;
+  if (!('colorMode' in data) || (data.colorMode !== 'dark' && data.colorMode !== 'light')) return false;
   if (typeof data.language !== 'string' || !VALID_LANGUAGES.includes(data.language as LanguageCode)) {
     return false;
   }
-  if ('slideshowEnabled' in data && typeof data.slideshowEnabled !== 'boolean') return false;
-  if ('slideshowIntervalSec' in data && !isValidIntRange(data.slideshowIntervalSec, 5, 300)) return false;
+  if (typeof data.slideshowEnabled !== 'boolean') return false;
+  if (!isValidIntRange(data.slideshowIntervalSec, 5, 300)) return false;
   if ('activeRunner' in data && !VALID_RUNNERS.includes(data.activeRunner as RunnerId)) return false;
   if (
     typeof data.activeBoardStyle !== 'string' ||
@@ -504,10 +504,9 @@ function isExistingDocValidForRules(
   if (!isValidIntRange(data.weeklyXp, 0, 10000000)) return false;
   if (!isValidIntRange(data.christmasXp, 0, 10000000)) return false;
   if (
-    'claimedChristmasMilestones' in data &&
-    (!Array.isArray(data.claimedChristmasMilestones) ||
-      data.claimedChristmasMilestones.length > 10 ||
-      !data.claimedChristmasMilestones.every((m) => typeof m === 'number' && Number.isInteger(m)))
+    !Array.isArray(data.claimedChristmasMilestones) ||
+    data.claimedChristmasMilestones.length > 10 ||
+    !data.claimedChristmasMilestones.every((m) => typeof m === 'number' && Number.isInteger(m))
   ) {
     return false;
   }
@@ -533,27 +532,24 @@ function isExistingDocValidForRules(
     return false;
   }
   if (
-    'unlockedRunners' in data &&
-    (!Array.isArray(data.unlockedRunners) ||
-      data.unlockedRunners.length < 1 ||
-      data.unlockedRunners.length > 15 ||
-      !data.unlockedRunners.every((r) => VALID_RUNNERS.includes(r as RunnerId)))
+    !Array.isArray(data.unlockedRunners) ||
+    data.unlockedRunners.length < 1 ||
+    data.unlockedRunners.length > 15 ||
+    !data.unlockedRunners.every((r) => VALID_RUNNERS.includes(r as RunnerId))
   ) {
     return false;
   }
   if (
-    'unlockedGames' in data &&
-    (!Array.isArray(data.unlockedGames) ||
-      data.unlockedGames.length > 5 ||
-      !data.unlockedGames.every((g) => VALID_PURCHASABLE_GAMES.includes(g as PurchasableGameId)))
+    !Array.isArray(data.unlockedGames) ||
+    data.unlockedGames.length > 5 ||
+    !data.unlockedGames.every((g) => VALID_PURCHASABLE_GAMES.includes(g as PurchasableGameId))
   ) {
     return false;
   }
   if (
-    'unlockedBoardStyles' in data &&
-    (!Array.isArray(data.unlockedBoardStyles) ||
-      data.unlockedBoardStyles.length > 10 ||
-      !data.unlockedBoardStyles.every((s) => VALID_BOARD_STYLES.includes(s as BoardStyleId)))
+    !Array.isArray(data.unlockedBoardStyles) ||
+    data.unlockedBoardStyles.length > 10 ||
+    !data.unlockedBoardStyles.every((s) => VALID_BOARD_STYLES.includes(s as BoardStyleId))
   ) {
     return false;
   }
@@ -566,21 +562,33 @@ function isExistingDocValidForRules(
   }
   if (!isFirestoreTimestamp(data.createdAt) || !isFirestoreTimestamp(data.updatedAt)) return false;
 
+  if (!FREE_DEFAULT_THEMES.every((t) => (data.unlockedThemes as ThemeId[]).includes(t))) return false;
+  if (!(['purple-gold-geo', 'clean-surface'] as BackgroundId[]).every((b) => (data.unlockedBackgrounds as BackgroundId[]).includes(b))) {
+    return false;
+  }
+
   if (adminRole !== null) {
     if (
       data.tier !== resolvedTier ||
       data.isPro !== expectedIsPro ||
       data.accountStopped === true ||
       data.unlockedThemes.length < resolvedThemes.length ||
+      !resolvedThemes.every((t) => (data.unlockedThemes as ThemeId[]).includes(t)) ||
       data.unlockedBackgrounds.length < resolvedBgs.length ||
-      !Array.isArray(data.unlockedRunners) ||
+      !resolvedBgs.every((b) => (data.unlockedBackgrounds as BackgroundId[]).includes(b)) ||
       data.unlockedRunners.length < resolvedRunners.length
     ) {
       return false;
     }
   }
-  if (isAutoPlus) {
-    if (data.tier === 'free' || data.unlockedThemes.length < 8) return false;
+  if (isAutoPlus || resolvedTier === 'plus') {
+    if (
+      data.tier === 'free' ||
+      data.unlockedThemes.length < 8 ||
+      !PLUS_DEFAULT_THEMES.every((t) => (data.unlockedThemes as ThemeId[]).includes(t))
+    ) {
+      return false;
+    }
   }
 
   return true;
@@ -700,18 +708,14 @@ async function loadOrCreateGoogleProfileInternal(
             ? Array.from(new Set<ThemeId>([...EXEC_DEFAULT_THEMES, ...existingThemesRaw]))
             : resolvedTier === 'plus'
               ? Array.from(new Set<ThemeId>([...PLUS_DEFAULT_THEMES, ...existingThemesRaw]))
-              : existingThemesRaw.length > 0
-                ? existingThemesRaw
-                : (['purple-gold'] as ThemeId[]);
+              : Array.from(new Set<ThemeId>([...FREE_DEFAULT_THEMES, ...existingThemesRaw]));
 
       const resolvedBgs =
         adminRole === 'super-admin'
           ? [...VALID_BACKGROUNDS]
           : adminRole === 'executive-admin'
             ? Array.from(new Set<BackgroundId>([...EXEC_DEFAULT_BACKGROUNDS, ...existingBgsRaw]))
-            : existingBgsRaw.length > 0
-              ? existingBgsRaw
-              : (['purple-gold-geo', 'clean-surface'] as BackgroundId[]);
+            : Array.from(new Set<BackgroundId>(['purple-gold-geo', 'clean-surface', ...existingBgsRaw]));
 
       const resolvedRunners =
         adminRole === 'super-admin'
@@ -947,9 +951,9 @@ async function loadOrCreateGoogleProfileInternal(
         ? [...VALID_BACKGROUNDS]
         : adminRole === 'executive-admin'
           ? [...EXEC_DEFAULT_BACKGROUNDS]
-          : seededBgs.length > 0
-            ? seededBgs.slice(0, 45)
-            : (['purple-gold-geo', 'clean-surface'] as BackgroundId[]);
+          : Array.from(
+              new Set<BackgroundId>(['purple-gold-geo', 'clean-surface', ...seededBgs]),
+            ).slice(0, 45);
     const unlockedRunners =
       adminRole === 'super-admin'
         ? [...VALID_RUNNERS]

@@ -246,7 +246,9 @@ interface AppContextValue {
   dismissAdminDailyNotice: () => void;
   authReady: boolean;
   authBusy: boolean;
+  cloudSyncing: boolean;
   authError: string | null;
+  syncCloudProfile: () => Promise<boolean>;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
   activeGameMode: GameModeId | null;
@@ -427,6 +429,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [backendToken, setBackendToken] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [activeGameMode, setActiveGameMode] = useState<GameModeId | null>(null);
@@ -444,6 +447,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const claimedRewardPromisesRef = useRef<Map<string, Promise<UserProfile>>>(new Map());
   const lastPresenceKeyRef = useRef<string>('');
   const explicitAuthInFlightRef = useRef<boolean>(false);
+  const lastLocalCustomizationAtRef = useRef<number>(0);
   const userRef = useRef<UserProfile>(user);
   userRef.current = user;
 
@@ -670,6 +674,72 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [isOnline],
   );
 
+  const loadCloudSessionWithRetries = useCallback(
+    async (
+      fbUser: NonNullable<typeof auth.currentUser>,
+      providerLabel: 'google' | 'backend',
+      guestSeed: UserProfile | null,
+    ): Promise<UserProfile> => {
+      const fallbackName = fbUser.displayName || fbUser.email?.split('@')[0] || 'Player';
+      const retryDelays = [250, 650];
+      let lastErr: unknown = null;
+
+      for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+        try {
+          await fbUser.getIdToken(attempt > 0).catch(() => {});
+          const loaded = await loadOrCreateGoogleProfile(
+            fbUser.uid,
+            fallbackName,
+            fbUser.email,
+            guestSeed,
+            fbUser.photoURL,
+            providerLabel,
+          );
+          return loaded;
+        } catch (err) {
+          lastErr = err;
+          const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+          const isRetryable =
+            msg.includes('permission-denied') ||
+            msg.includes('missing or insufficient permissions') ||
+            msg.includes('unavailable') ||
+            msg.includes('network');
+          if (!isRetryable || attempt >= retryDelays.length) {
+            throw err;
+          }
+          await new Promise((r) => setTimeout(r, retryDelays[attempt]));
+        }
+      }
+      throw lastErr;
+    },
+    [],
+  );
+
+  const syncCloudProfile = useCallback(async (): Promise<boolean> => {
+    const fbUser = auth.currentUser;
+    if (!isOnline || !fbUser) return false;
+    setCloudSyncing(true);
+    setAuthError(null);
+    try {
+      const isGoogleProvider = fbUser.providerData.some((p) => p.providerId === 'google.com');
+      const providerLabel: 'google' | 'backend' = isGoogleProvider ? 'google' : 'backend';
+      const liveCurrent = userRef.current;
+      const guestSeed =
+        liveCurrent.authProvider === 'guest' && liveCurrent.gamesPlayed > 0 ? liveCurrent : null;
+      let loaded = await loadCloudSessionWithRetries(fbUser, providerLabel, guestSeed);
+      loaded = await maybeClaimTierAndAdminRewards(loaded);
+      setBackendToken(null);
+      commitUser(loaded);
+      setAuthError(null);
+      return true;
+    } catch (err) {
+      setAuthError(formatFirebaseAuthError(err));
+      return false;
+    } finally {
+      setCloudSyncing(false);
+    }
+  }, [commitUser, isOnline, loadCloudSessionWithRetries, maybeClaimTierAndAdminRewards]);
+
   // Listen for Firebase auth state (Google + Firebase Email accounts across preview & Netlify)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
@@ -678,8 +748,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setAuthReady(true);
           return;
         }
+        setCloudSyncing(true);
         try {
-          await fbUser.getIdToken().catch(() => {});
           const isGoogleProvider = fbUser.providerData.some((p) => p.providerId === 'google.com');
           const providerLabel: 'google' | 'backend' = isGoogleProvider ? 'google' : 'backend';
           const liveCurrent = userRef.current;
@@ -687,34 +757,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             liveCurrent.authProvider === 'guest' && liveCurrent.gamesPlayed > 0
               ? liveCurrent
               : null;
-          const fallbackName = fbUser.displayName || fbUser.email?.split('@')[0] || 'Player';
-          let loaded: UserProfile;
-          try {
-            loaded = await loadOrCreateGoogleProfile(
-              fbUser.uid,
-              fallbackName,
-              fbUser.email,
-              guestSeed,
-              fbUser.photoURL,
-              providerLabel,
-            );
-          } catch (firstErr) {
-            const firstMsg = (firstErr instanceof Error ? firstErr.message : String(firstErr)).toLowerCase();
-            if (firstMsg.includes('permission-denied') || firstMsg.includes('missing or insufficient permissions')) {
-              await fbUser.getIdToken(true).catch(() => {});
-              await new Promise((r) => setTimeout(r, 220));
-              loaded = await loadOrCreateGoogleProfile(
-                fbUser.uid,
-                fallbackName,
-                fbUser.email,
-                guestSeed,
-                fbUser.photoURL,
-                providerLabel,
-              );
-            } else {
-              throw firstErr;
-            }
-          }
+          let loaded = await loadCloudSessionWithRetries(fbUser, providerLabel, guestSeed);
           loaded = await maybeClaimTierAndAdminRewards(loaded);
           commitUser(loaded);
           setBackendToken(null);
@@ -734,12 +777,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!explicitAuthInFlightRef.current) {
             setAuthError(formatFirebaseAuthError(err));
           }
+        } finally {
+          setCloudSyncing(false);
         }
       }
       setAuthReady(true);
     });
     return unsub;
-  }, [commitUser, isOnline, maybeClaimTierAndAdminRewards]);
+  }, [commitUser, isOnline, loadCloudSessionWithRetries, maybeClaimTierAndAdminRewards]);
 
   // Real-time Firestore profile sync, notifications, friendships, Frost gifts, and live online presence listeners
   const activeFbUid = authReady && isOnline && auth.currentUser?.uid === user.uid && !backendToken ? user.uid : null;
@@ -754,7 +799,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const unsubProfile = subscribeToUserProfile(activeFbUid, activeFbProvider, (fresh) => {
       const prevTier = userRef.current.tier;
-      commitUser(fresh);
+      const recentlyEditedCustomizations = Date.now() - lastLocalCustomizationAtRef.current < 4000;
+      commitUser((prev) =>
+        recentlyEditedCustomizations
+          ? {
+              ...fresh,
+              activeTheme: prev.activeTheme,
+              colorMode: prev.colorMode,
+              activeBackground: prev.activeBackground,
+              activeRunner: prev.activeRunner,
+              activeBoardStyle: prev.activeBoardStyle,
+              language: prev.language,
+              slideshowEnabled: prev.slideshowEnabled,
+              slideshowIntervalSec: prev.slideshowIntervalSec,
+            }
+          : fresh,
+      );
       if (fresh.tier !== prevTier && prevTier === 'free' && fresh.tier !== 'free') {
         createUserNotification(fresh.uid, {
           type: 'tier',
@@ -1260,6 +1320,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const curUser = userRef.current;
       if (curUser.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
       const nextMode: ColorMode = mode || (curUser.colorMode === 'light' ? 'dark' : 'light');
+      lastLocalCustomizationAtRef.current = Date.now();
       commitUser((prev) => ({ ...prev, colorMode: nextMode }));
       if (!isOnline) return { ok: true };
       const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
@@ -1300,6 +1361,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const nextColorMode: ColorMode = themeObj.isLightDefault ? 'light' : 'dark';
       const alreadyUnlocked = isSuperAdmin || curUser.unlockedThemes.includes(themeId);
       if (alreadyUnlocked) {
+        lastLocalCustomizationAtRef.current = Date.now();
         commitUser((prev) => ({
           ...prev,
           activeTheme: themeId,
@@ -1356,6 +1418,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : curUser.frostCoins;
       const nextUnlocked = Array.from(new Set<ThemeId>([...curUser.unlockedThemes, themeId]));
 
+      lastLocalCustomizationAtRef.current = Date.now();
       commitUser((prev) => ({
         ...prev,
         coins: nextCoins,
@@ -1436,6 +1499,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const alreadyUnlocked = isSuperAdmin || curUser.unlockedBackgrounds.includes(bgId);
       if (alreadyUnlocked) {
+        lastLocalCustomizationAtRef.current = Date.now();
         commitUser((prev) => ({
           ...prev,
           activeBackground: bgId,
@@ -1483,6 +1547,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         currency === 'frostCoins' ? curUser.frostCoins - bgObj.priceFrostCoins : curUser.frostCoins;
       const nextUnlocked = Array.from(new Set<BackgroundId>([...curUser.unlockedBackgrounds, bgId]));
 
+      lastLocalCustomizationAtRef.current = Date.now();
       commitUser((prev) => ({
         ...prev,
         coins: nextCoins,
@@ -1562,6 +1627,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const owned = curUser.unlockedRunners?.length ? curUser.unlockedRunners : (['volt-sprinter'] as RunnerId[]);
       const alreadyUnlocked = isSuperAdmin || owned.includes(runnerId);
       if (alreadyUnlocked) {
+        lastLocalCustomizationAtRef.current = Date.now();
         commitUser((prev) => ({
           ...prev,
           activeRunner: runnerId,
@@ -1612,6 +1678,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         currency === 'frostCoins' ? curUser.frostCoins - runnerObj.priceFrostCoins : curUser.frostCoins;
       const nextUnlocked = Array.from(new Set<RunnerId>([...owned, runnerId]));
 
+      lastLocalCustomizationAtRef.current = Date.now();
       commitUser((prev) => ({
         ...prev,
         coins: nextCoins,
@@ -1685,6 +1752,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (nextLang: LanguageCode): Promise<{ ok: boolean; error?: string }> => {
       const curUser = userRef.current;
       if (curUser.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
+      lastLocalCustomizationAtRef.current = Date.now();
       commitUser((prev) => ({ ...prev, language: nextLang }));
       if (!isOnline) return { ok: true };
       const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
@@ -1721,6 +1789,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const curUser = userRef.current;
       if (curUser.accountStopped) return { ok: false, error: 'Account is currently stopped.' };
       const safeSec = Math.min(300, Math.max(5, Math.floor(intervalSec)));
+      lastLocalCustomizationAtRef.current = Date.now();
       commitUser((prev) => ({
         ...prev,
         slideshowEnabled: enabled,
@@ -1871,6 +1940,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const owned = curUser.unlockedBoardStyles || ['classic-wood'];
       const alreadyAvailable = isSuperAdmin || styleObj.freeOnTiers.includes(effectiveTier) || owned.includes(styleId);
       if (alreadyAvailable) {
+        lastLocalCustomizationAtRef.current = Date.now();
         commitUser((prev) => ({
           ...prev,
           activeBoardStyle: styleId,
@@ -1919,6 +1989,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         currency === 'frostCoins' ? curUser.frostCoins - styleObj.priceFrostCoins : curUser.frostCoins;
       const nextStyles = Array.from(new Set<BoardStyleId>([...owned, styleId]));
 
+      lastLocalCustomizationAtRef.current = Date.now();
       commitUser((prev) => ({
         ...prev,
         coins: nextCoins,
@@ -2627,7 +2698,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         dismissAdminDailyNotice,
         authReady,
         authBusy,
+        cloudSyncing,
         authError,
+        syncCloudProfile,
         activeTab,
         setActiveTab,
         activeGameMode,

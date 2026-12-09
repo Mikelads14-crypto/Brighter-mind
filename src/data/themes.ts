@@ -6,6 +6,22 @@ import type {
   SubscriptionTier,
   ThemeId,
 } from '../types/app';
+import heroPuzzleArenaImg from '../assets/images/hero_puzzle_arena_1796563701646.jpg';
+import bgPurpleGoldImg from '../assets/images/bg_purple_gold_1796563699806.jpg';
+import bgFrostGlacierImg from '../assets/images/bg_frost_glacier_1796583641948.jpg';
+import bgHalloweenManorImg from '../assets/images/bg_halloween_manor_1796583641124.jpg';
+import bgChristmasWonderlandImg from '../assets/images/bg_christmas_wonderland_1796563701277.jpg';
+import bgEiffelParisImg from '../assets/images/bg_eiffel_paris_1796583641251.jpg';
+import bgSantoriniGreeceImg from '../assets/images/bg_santorini_greece_1796583642384.jpg';
+import bgMachuPicchuImg from '../assets/images/bg_machu_picchu_1796583641091.jpg';
+import bgKyotoSakuraImg from '../assets/images/bg_kyoto_sakura_1796584507992.jpg';
+import bgColosseumRomeImg from '../assets/images/bg_colosseum_rome_1796584508465.jpg';
+import bgTajMahalImg from '../assets/images/bg_taj_mahal_1796584508982.jpg';
+import bgTokyoLanternsImg from '../assets/images/bg_tokyo_lanterns_1796584508341.jpg';
+import bgSaharaDunesImg from '../assets/images/bg_sahara_dunes_1796584508020.jpg';
+import bgCosmicNebulaImg from '../assets/images/bg_cosmic_nebula_1796584509006.jpg';
+import bgOceanBlueImg from '../assets/images/bg_ocean_blue_1796563700860.jpg';
+import bgAuroraGradientImg from '../assets/images/bg_aurora_gradient_1796563701273.jpg';
 
 export type ThemeCategory = 'Frost & Winter' | 'Space & Neon' | 'Nature & Earth' | 'Royal & Classic';
 
@@ -297,7 +313,7 @@ export const PLUS_DEFAULT_THEMES: ThemeId[] = [
   'sahara-dusk',
 ];
 
-export const HERO_ARTWORK_PATH = '/src/assets/images/hero_puzzle_arena_1796563701646.jpg';
+export const HERO_ARTWORK_PATH = heroPuzzleArenaImg;
 
 export const THEME_OPTIONS: ThemeOption[] = [
   {
@@ -727,7 +743,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Royal Geometric Mosaic',
     subtitle: 'Gold lattice over deep purple velvet',
     category: 'Signature',
-    imagePath: '/src/assets/images/bg_purple_gold_1796563699806.jpg',
+    imagePath: bgPurpleGoldImg,
     fallbackGradient: 'linear-gradient(135deg, #17092b 0%, #341160 55%, #4f1d86 100%)',
     priceCoins: 0,
     priceGems: 0,
@@ -738,7 +754,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Frost Glacier Peaks',
     subtitle: 'Sunlit snow-capped alpine peaks and clear ice ridges',
     category: 'Seasonal',
-    imagePath: '/src/assets/images/bg_frost_glacier_1796583641948.jpg',
+    imagePath: bgFrostGlacierImg,
     fallbackGradient: 'linear-gradient(135deg, #e0f2fe 0%, #bae6fd 52%, #7dd3fc 100%)',
     priceCoins: 110,
     priceGems: 4,
@@ -750,7 +766,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Halloween Lantern Manor',
     subtitle: 'Moonlit autumn manor surrounded by glowing jack-o’-lanterns',
     category: 'Seasonal',
-    imagePath: '/src/assets/images/bg_halloween_manor_1796583641124.jpg',
+    imagePath: bgHalloweenManorImg,
     fallbackGradient: 'linear-gradient(135deg, #140b18 0%, #2f1438 55%, #7c2d12 100%)',
     priceCoins: 140,
     priceGems: 6,
@@ -761,7 +777,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Christmas Winter Forest',
     subtitle: 'Snowy pines, ornaments, and drifting snow',
     category: 'Seasonal',
-    imagePath: '/src/assets/images/bg_christmas_wonderland_1796563701277.jpg',
+    imagePath: bgChristmasWonderlandImg,
     fallbackGradient: 'linear-gradient(135deg, #072216 0%, #114029 55%, #5c141c 100%)',
     priceCoins: 150,
     priceGems: 6,
@@ -773,7 +789,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Eiffel Tower · Paris',
     subtitle: 'Golden twilight over the Eiffel Tower and Champ de Mars gardens',
     category: 'Tourist Attraction',
-    imagePath: '/src/assets/images/bg_eiffel_paris_1796583641251.jpg',
+    imagePath: bgEiffelParisImg,
     fallbackGradient: 'linear-gradient(135deg, #1e1b4b 0%, #581c87 50%, #c2410c 100%)',
     priceCoins: 140,
     priceGems: 6,
@@ -784,7 +800,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Santorini Cliffs · Greece',
     subtitle: 'Whitewashed Aegean domes overlooking sparkling cobalt water',
     category: 'Tourist Attraction',
-    imagePath: '/src/assets/images/bg_santorini_greece_1796583642384.jpg',
+    imagePath: bgSantoriniGreeceImg,
     fallbackGradient: 'linear-gradient(135deg, #0c4a6e 0%, #0284c7 55%, #e0f2fe 100%)',
     priceCoins: 150,
     priceGems: 6,
@@ -795,7 +811,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Machu Picchu · Peru',
     subtitle: 'Ancient terraced citadel framed by misty green Andean peaks',
     category: 'Tourist Attraction',
-    imagePath: '/src/assets/images/bg_machu_picchu_1796583641091.jpg',
+    imagePath: bgMachuPicchuImg,
     fallbackGradient: 'linear-gradient(135deg, #064e3b 0%, #0f766e 55%, #1e3a8a 100%)',
     priceCoins: 160,
     priceGems: 7,
@@ -806,7 +822,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Kyoto Pagoda & Sakura · Japan',
     subtitle: 'Sunlit cherry blossoms framing a classic five-story wooden pagoda',
     category: 'Tourist Attraction',
-    imagePath: '/src/assets/images/bg_kyoto_sakura_1796584507992.jpg',
+    imagePath: bgKyotoSakuraImg,
     fallbackGradient: 'linear-gradient(135deg, #4a1942 0%, #9d174d 50%, #fbcfe8 100%)',
     priceCoins: 170,
     priceGems: 7,
@@ -817,7 +833,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Roman Colosseum · Italy',
     subtitle: 'Golden sunset light washing across travertine stone arches',
     category: 'Tourist Attraction',
-    imagePath: '/src/assets/images/bg_colosseum_rome_1796584508465.jpg',
+    imagePath: bgColosseumRomeImg,
     fallbackGradient: 'linear-gradient(135deg, #431407 0%, #9a3412 50%, #fdba74 100%)',
     priceCoins: 180,
     priceGems: 8,
@@ -828,7 +844,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Taj Mahal Reflections · India',
     subtitle: 'Ivory marble domes glowing over tranquil reflecting pools at dawn',
     category: 'Tourist Attraction',
-    imagePath: '/src/assets/images/bg_taj_mahal_1796584508982.jpg',
+    imagePath: bgTajMahalImg,
     fallbackGradient: 'linear-gradient(135deg, #312e81 0%, #be185d 52%, #fde68a 100%)',
     priceCoins: 190,
     priceGems: 8,
@@ -839,7 +855,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Tokyo Neon Alley · Japan',
     subtitle: 'Rain-slicked evening avenue illuminated by crimson paper lanterns',
     category: 'Tourist Attraction',
-    imagePath: '/src/assets/images/bg_tokyo_lanterns_1796584508341.jpg',
+    imagePath: bgTokyoLanternsImg,
     fallbackGradient: 'linear-gradient(135deg, #090d1f 0%, #4c1d95 50%, #e11d48 100%)',
     priceCoins: 200,
     priceGems: 9,
@@ -850,7 +866,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Sahara Starlight Dunes',
     subtitle: 'Sweeping crimson desert ridges under a crisp twilight canopy',
     category: 'Tourist Attraction',
-    imagePath: '/src/assets/images/bg_sahara_dunes_1796584508020.jpg',
+    imagePath: bgSaharaDunesImg,
     fallbackGradient: 'linear-gradient(135deg, #271206 0%, #9a3412 52%, #f59e0b 100%)',
     priceCoins: 150,
     priceGems: 6,
@@ -861,7 +877,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Cosmic Nebula Horizon',
     subtitle: 'Deep space stardust clouds and luminous sapphire spiral stars',
     category: 'Cosmic',
-    imagePath: '/src/assets/images/bg_cosmic_nebula_1796584509006.jpg',
+    imagePath: bgCosmicNebulaImg,
     fallbackGradient: 'linear-gradient(135deg, #040718 0%, #312e81 50%, #0ea5e9 100%)',
     priceCoins: 220,
     priceGems: 10,
@@ -873,7 +889,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Ocean Light Rays',
     subtitle: 'Sunlit coral silhouettes beneath turquoise water',
     category: 'Signature',
-    imagePath: '/src/assets/images/bg_ocean_blue_1796563700860.jpg',
+    imagePath: bgOceanBlueImg,
     fallbackGradient: 'linear-gradient(135deg, #041629 0%, #0b3358 55%, #0e5a7a 100%)',
     priceCoins: 130,
     priceGems: 5,
@@ -884,7 +900,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Aurora Mountain Gradient',
     subtitle: 'Violet, amber, and teal ribbons over peaks',
     category: 'Signature',
-    imagePath: '/src/assets/images/bg_aurora_gradient_1796563701273.jpg',
+    imagePath: bgAuroraGradientImg,
     fallbackGradient: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 48%, #0f766e 100%)',
     priceCoins: 180,
     priceGems: 8,

@@ -11,6 +11,7 @@ import {
   Moon,
   Palette,
   PlayCircle,
+  RefreshCw,
   Save,
   Search,
   ShieldCheck,
@@ -25,6 +26,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AVATAR_PRESETS, PlayerAvatar } from './PlayerAvatar';
 import { PWAInstallButton } from './PWAControls';
 import { RunnerCharacterPreview } from './RunnerCharacterPreview';
+import { ScenicArtwork } from './ScenicArtwork';
 import { useApp, type PurchaseCurrency } from '../context/AppContext';
 import { LANGUAGE_OPTIONS } from '../data/i18n';
 import {
@@ -99,6 +101,9 @@ export function ProfilePage() {
     selectOrUnlockBackground,
     logInWithGoogle,
     logOut,
+    syncCloudProfile,
+    cloudSyncing,
+    authError,
     setActiveTab,
   } = useApp();
 
@@ -277,17 +282,50 @@ export function ProfilePage() {
                   </button>
                 </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => logOut()}
-                  className="bm-control min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>Log Out</span>
-                </button>
+                <>
+                  {user.authProvider === 'google' || user.authProvider === 'backend' ? (
+                    <button
+                      type="button"
+                      disabled={!isOnline || cloudSyncing}
+                      onClick={async () => {
+                        const ok = await syncCloudProfile();
+                        showNotice(ok ? 'Cloud profile synced.' : 'Unable to sync cloud profile right now.', 2800);
+                      }}
+                      className="bm-control min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${cloudSyncing ? 'animate-spin' : ''}`} />
+                      <span>{cloudSyncing ? 'Syncing...' : 'Sync Cloud'}</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => logOut()}
+                    className="bm-control min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>Log Out</span>
+                  </button>
+                </>
               )}
             </div>
           </div>
+
+          {authError && (
+            <div role="alert" className="bm-error-box rounded-xl px-4 py-3 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-2">
+              <span>{authError}</span>
+              <button
+                type="button"
+                disabled={!isOnline || cloudSyncing}
+                onClick={async () => {
+                  const ok = await syncCloudProfile();
+                  if (ok) showNotice('Cloud profile synced.', 2400);
+                }}
+                className="bm-control px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap disabled:opacity-50"
+              >
+                {cloudSyncing ? 'Syncing...' : 'Retry Sync'}
+              </button>
+            </div>
+          )}
 
           <form onSubmit={handleSaveName} className="flex flex-col sm:flex-row gap-3">
             <input
@@ -830,15 +868,16 @@ export function ProfilePage() {
                   className="h-36 relative overflow-hidden"
                   style={{ background: bg.fallbackGradient }}
                 >
-                  {bg.imagePath && !failedBg[bg.id] && (
+                  {bg.imagePath && !failedBg[bg.id] ? (
                     <img
                       src={bg.imagePath}
                       alt={bg.name}
-                      referrerPolicy="no-referrer"
                       onError={() => setFailedBg((prev) => ({ ...prev, [bg.id]: true }))}
                       className={`w-full h-full object-cover ${backdropClass}`}
                     />
-                  )}
+                  ) : bg.id !== 'clean-surface' ? (
+                    <ScenicArtwork bgId={bg.id} />
+                  ) : null}
                   <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-slate-950/75 text-white text-[11px] font-semibold">
                     {bg.category}
                     {bg.imagePath && visualResolutionTier !== 'HD' ? ` · ${visualResolutionTier}` : ''}

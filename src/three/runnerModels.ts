@@ -9,11 +9,14 @@ export interface RunnerRig {
   headGroup: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
+  leftKnee: THREE.Group;
+  rightKnee: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
   wingLeft?: THREE.Mesh;
   wingRight?: THREE.Mesh;
   auraRing: THREE.Mesh;
+  contactShadow: THREE.Mesh;
   character: RunnerCharacterOption;
   materials: THREE.MeshStandardMaterial[];
 }
@@ -55,6 +58,25 @@ function makeWingGeometry(): THREE.ExtrudeGeometry {
   return geo;
 }
 
+function makeContactShadowTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+    grad.addColorStop(0, 'rgba(2, 6, 23, 0.72)');
+    grad.addColorStop(0.55, 'rgba(2, 6, 23, 0.34)');
+    grad.addColorStop(1, 'rgba(2, 6, 23, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function buildRunnerModel(runnerId: RunnerId): RunnerRig {
   const char = RUNNER_CHARACTERS.find((c) => c.id === runnerId) || RUNNER_CHARACTERS[0];
   const group = new THREE.Group();
@@ -62,30 +84,30 @@ export function buildRunnerModel(runnerId: RunnerId): RunnerRig {
 
   const bodyMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(char.bodyColor),
-    roughness: 0.42,
-    metalness: 0.22,
+    roughness: 0.38,
+    metalness: 0.24,
   });
   const trimMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(char.trimColor),
     roughness: 0.16,
-    metalness: 0.78,
+    metalness: 0.8,
   });
   const visorMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(char.visorColor),
     roughness: 0.08,
     metalness: 0.92,
     emissive: new THREE.Color(char.trimColor),
-    emissiveIntensity: 0.18,
+    emissiveIntensity: 0.2,
   });
   const darkJointMat = new THREE.MeshStandardMaterial({
     color: 0x0f172a,
-    roughness: 0.75,
-    metalness: 0.1,
+    roughness: 0.72,
+    metalness: 0.14,
   });
   const soleMat = new THREE.MeshStandardMaterial({
     color: 0xf8fafc,
-    roughness: 0.68,
-    metalness: 0.05,
+    roughness: 0.65,
+    metalness: 0.06,
   });
   const auraMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(char.trimColor),
@@ -98,8 +120,22 @@ export function buildRunnerModel(runnerId: RunnerId): RunnerRig {
   });
   materials.push(bodyMat, trimMat, visorMat, darkJointMat, soleMat, auraMat);
 
-  // Ground Aura Ring (y = 0.03)
-  const auraRing = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.035, 10, 32), auraMat);
+  // Soft Grounded Contact Shadow
+  const shadowTex = makeContactShadowTexture();
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: shadowTex ?? undefined,
+    color: 0xffffff,
+    transparent: true,
+    opacity: shadowTex ? 0.85 : 0.38,
+    depthWrite: false,
+  });
+  const contactShadow = new THREE.Mesh(new THREE.CircleGeometry(0.68, 24), shadowMat);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.015;
+  group.add(contactShadow);
+
+  // Ground Aura Ring (y = 0.04)
+  const auraRing = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.032, 10, 32), auraMat);
   auraRing.rotation.x = Math.PI / 2;
   auraRing.position.y = 0.04;
   group.add(auraRing);
@@ -114,16 +150,21 @@ export function buildRunnerModel(runnerId: RunnerId): RunnerRig {
   belt.castShadow = true;
   torsoGroup.add(belt);
 
-  // Sculpted Athletic Chest (slightly tapered cylinder + chest plate)
-  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.23, 0.56, 16), bodyMat);
+  // Sculpted Athletic Chest + Collarbone Ridge
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.23, 0.56, 18), bodyMat);
   chest.position.y = 0.36;
   chest.scale.set(1.06, 1, 0.76);
   chest.castShadow = true;
   torsoGroup.add(chest);
 
-  const chestBadge = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), trimMat);
-  chestBadge.position.set(0, 0.42, 0.21);
-  chestBadge.scale.set(1.1, 1.25, 0.55);
+  const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.12), darkJointMat);
+  chestPlate.position.set(0, 0.42, 0.16);
+  chestPlate.rotation.x = -0.1;
+  torsoGroup.add(chestPlate);
+
+  const chestBadge = new THREE.Mesh(new THREE.OctahedronGeometry(0.105, 0), trimMat);
+  chestBadge.position.set(0, 0.43, 0.23);
+  chestBadge.scale.set(1.1, 1.25, 0.52);
   torsoGroup.add(chestBadge);
 
   // Shoulder Pauldrons
@@ -138,35 +179,52 @@ export function buildRunnerModel(runnerId: RunnerId): RunnerRig {
   rightPauldron.scale.set(1.1, 0.8, 0.95);
   torsoGroup.add(rightPauldron);
 
-  // Legs (pivot at hip y = 0.68 -> foot sole sits at y = 0)
-  function createLeg(xOffset: number): THREE.Group {
+  // Articulated Legs (hip at y = 0.68, knee pivot at y = -0.34)
+  function createLeg(xOffset: number): { legPivot: THREE.Group; kneePivot: THREE.Group } {
     const legPivot = new THREE.Group();
     legPivot.position.set(xOffset, 0.68, 0);
 
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.34, 12), darkJointMat);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.092, 0.34, 12), darkJointMat);
     thigh.position.y = -0.17;
     thigh.castShadow = true;
     legPivot.add(thigh);
 
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.075, 0.28, 12), bodyMat);
-    shin.position.y = -0.45;
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 10), trimMat);
+    kneeCap.position.set(0, -0.34, 0.03);
+    legPivot.add(kneeCap);
+
+    const kneePivot = new THREE.Group();
+    kneePivot.position.set(0, -0.34, 0);
+    legPivot.add(kneePivot);
+
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.072, 0.26, 12), bodyMat);
+    shin.position.y = -0.13;
     shin.castShadow = true;
-    legPivot.add(shin);
+    kneePivot.add(shin);
 
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.3), trimMat);
-    shoe.position.set(0, -0.61, 0.05);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.105, 0.28), trimMat);
+    shoe.position.set(0, -0.275, 0.045);
     shoe.castShadow = true;
-    legPivot.add(shoe);
+    kneePivot.add(shoe);
 
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, 0.32), soleMat);
-    sole.position.set(0, -0.662, 0.05);
-    legPivot.add(sole);
+    const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.082, 10, 8), trimMat);
+    toeCap.position.set(0, -0.28, 0.17);
+    toeCap.scale.set(1.02, 0.65, 1.15);
+    kneePivot.add(toeCap);
 
-    return legPivot;
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.034, 0.32), soleMat);
+    sole.position.set(0, -0.323, 0.06);
+    kneePivot.add(sole);
+
+    return { legPivot, kneePivot };
   }
 
-  const leftLeg = createLeg(-0.14);
-  const rightLeg = createLeg(0.14);
+  const leftLegBuilt = createLeg(-0.14);
+  const rightLegBuilt = createLeg(0.14);
+  const leftLeg = leftLegBuilt.legPivot;
+  const rightLeg = rightLegBuilt.legPivot;
+  const leftKnee = leftLegBuilt.kneePivot;
+  const rightKnee = rightLegBuilt.kneePivot;
   group.add(leftLeg, rightLeg);
 
   // Arms (pivot at shoulder inside torsoGroup at y = 0.56)
@@ -174,18 +232,19 @@ export function buildRunnerModel(runnerId: RunnerId): RunnerRig {
     const armPivot = new THREE.Group();
     armPivot.position.set(xOffset, 0.56, 0);
 
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.068, 0.26, 12), darkJointMat);
-    upper.position.y = -0.13;
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.068, 0.25, 12), darkJointMat);
+    upper.position.y = -0.125;
     upper.castShadow = true;
     armPivot.add(upper);
 
     const gauntlet = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.064, 0.24, 12), trimMat);
-    gauntlet.position.y = -0.35;
+    gauntlet.position.set(0, -0.34, 0.03);
+    gauntlet.rotation.x = -0.28;
     gauntlet.castShadow = true;
     armPivot.add(gauntlet);
 
     const glove = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 10), bodyMat);
-    glove.position.y = -0.49;
+    glove.position.set(0, -0.47, 0.07);
     armPivot.add(glove);
 
     return armPivot;
@@ -218,7 +277,7 @@ export function buildRunnerModel(runnerId: RunnerId): RunnerRig {
 
   // Sculpted Visor / Face Plate
   const visorMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.235, 0.225, 0.11, 18, 1, false, -Math.PI * 0.36, Math.PI * 0.72),
+    new THREE.CylinderGeometry(0.236, 0.225, 0.11, 18, 1, false, -Math.PI * 0.36, Math.PI * 0.72),
     visorMat,
   );
   visorMesh.position.set(0, 0.25, 0.02);
@@ -375,11 +434,14 @@ export function buildRunnerModel(runnerId: RunnerId): RunnerRig {
     headGroup,
     leftLeg,
     rightLeg,
+    leftKnee,
+    rightKnee,
     leftArm,
     rightArm,
     wingLeft,
     wingRight,
     auraRing,
+    contactShadow,
     character: char,
     materials,
   };
@@ -392,21 +454,41 @@ export function animateRunnerRig(
   airborne: boolean,
   powerActive: boolean,
   elapsed: number,
+  jumpHeight = 0,
 ): void {
-  const swing = sliding ? 0 : airborne ? 0.55 : Math.sin(phase) * 0.85;
+  const strideSin = Math.sin(phase);
+  const swing = sliding ? 0 : airborne ? 0.48 : strideSin * 0.88;
   rig.leftLeg.rotation.x = swing;
   rig.rightLeg.rotation.x = -swing;
-  rig.leftArm.rotation.x = airborne ? -1.05 : -swing * 0.85;
-  rig.rightArm.rotation.x = airborne ? -0.85 : swing * 0.85;
+
+  // Articulated knee bend during backswing or airborne tuck
+  rig.leftKnee.rotation.x = sliding
+    ? -0.35
+    : airborne
+      ? 0.55
+      : Math.max(0, -strideSin * 0.92);
+  rig.rightKnee.rotation.x = sliding
+    ? -0.2
+    : airborne
+      ? 0.38
+      : Math.max(0, strideSin * 0.92);
+
+  rig.leftArm.rotation.x = airborne ? -1.02 : -swing * 0.9;
+  rig.rightArm.rotation.x = airborne ? -0.82 : swing * 0.9;
 
   if (sliding) {
     rig.torsoGroup.rotation.x = 0.92;
+    rig.torsoGroup.rotation.y = 0;
     rig.torsoGroup.position.y = 0.44;
-    rig.leftLeg.rotation.x = -1.2;
-    rig.rightLeg.rotation.x = -0.95;
+    rig.leftLeg.rotation.x = -1.15;
+    rig.rightLeg.rotation.x = -0.9;
+    rig.headGroup.rotation.x = -0.42;
   } else {
-    rig.torsoGroup.rotation.x = powerActive ? 0.28 : 0.14;
-    rig.torsoGroup.position.y = 0.68 + (airborne ? 0 : Math.abs(Math.sin(phase)) * 0.045);
+    rig.torsoGroup.rotation.x = powerActive ? 0.28 : 0.15;
+    rig.torsoGroup.rotation.y = airborne ? 0 : strideSin * 0.08;
+    rig.torsoGroup.position.y = 0.68 + (airborne ? 0 : Math.abs(strideSin) * 0.045);
+    rig.headGroup.rotation.x = airborne ? -0.08 : -0.05;
+    rig.headGroup.rotation.y = airborne ? 0 : -strideSin * 0.04;
   }
 
   if (rig.wingLeft && rig.wingRight) {
@@ -415,6 +497,13 @@ export function animateRunnerRig(
     rig.wingRight.rotation.y = -0.42 - flap;
   }
 
+  // Keep grounded contact shadow & aura ring anchored cleanly near y = 0 on terrain
+  const shadowScale = Math.max(0.42, 1.0 - jumpHeight * 0.26);
+  rig.contactShadow.position.y = 0.02 - jumpHeight;
+  rig.contactShadow.scale.setScalar(shadowScale);
+  const shadowMat = rig.contactShadow.material as THREE.MeshBasicMaterial;
+  shadowMat.opacity = Math.max(0.18, 0.85 - jumpHeight * 0.35);
+
   const auraMat = rig.auraRing.material as THREE.MeshStandardMaterial;
   auraMat.opacity = powerActive ? 0.88 : 0.28;
   rig.auraRing.scale.setScalar(powerActive ? 1.25 + Math.sin(elapsed * 12) * 0.12 : 1.0);
@@ -422,6 +511,18 @@ export function animateRunnerRig(
 }
 
 export function disposeObject3D(root: THREE.Object3D): void {
+  const disposedTex = new Set<THREE.Texture>();
+  const disposeMat = (m: THREE.Material) => {
+    const std = m as THREE.MeshStandardMaterial;
+    for (const tex of [std.map, std.roughnessMap, std.bumpMap, std.alphaMap, std.emissiveMap]) {
+      if (tex && !disposedTex.has(tex)) {
+        disposedTex.add(tex);
+        tex.dispose();
+      }
+    }
+    m.dispose();
+  };
+
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (mesh.geometry) {
@@ -429,9 +530,9 @@ export function disposeObject3D(root: THREE.Object3D): void {
     }
     if (mesh.material) {
       if (Array.isArray(mesh.material)) {
-        mesh.material.forEach((m) => m.dispose());
+        mesh.material.forEach(disposeMat);
       } else {
-        mesh.material.dispose();
+        disposeMat(mesh.material);
       }
     }
   });

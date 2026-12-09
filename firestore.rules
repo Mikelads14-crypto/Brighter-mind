@@ -666,19 +666,35 @@ service cloud.firestore {
       || !('christmasXp' in data)
       || !('language' in data)
       || !('activeBoardStyle' in data)
+      || !('colorMode' in data)
+      || !('slideshowEnabled' in data)
+      || !('slideshowIntervalSec' in data)
+      || !('unlockedRunners' in data)
+      || !(data.unlockedRunners is list)
+      || !('unlockedGames' in data)
+      || !('unlockedBoardStyles' in data)
+      || !('claimedChristmasMilestones' in data)
       || (hasTokenEmail() && (!('email' in data) || !(data.email is string) || data.email.lower() != request.auth.token.email.lower()))
       || (isAdmin() && (
         existingTier(data) != (isSuperAdmin() ? 'ultra' : 'pro')
         || !('isPro' in data)
         || data.isPro != true
         || ('accountStopped' in data && data.accountStopped == true)
-        || !('unlockedRunners' in data)
-        || !(data.unlockedRunners is list)
         || data.unlockedThemes.size() < (isSuperAdmin() ? 41 : 33)
         || data.unlockedBackgrounds.size() < (isSuperAdmin() ? 40 : 13)
         || data.unlockedRunners.size() < (isSuperAdmin() ? 10 : 1)
+        || (isExecutiveAdmin() && (
+          !data.unlockedThemes.hasAll(['purple-gold', 'frost', 'christmas', 'ocean-blue', 'sunset-amber', 'emerald-aurora', 'cyber-cherry', 'sahara-dusk', 'lavender-cloud'])
+          || !data.unlockedBackgrounds.hasAll(['purple-gold-geo', 'frost-glacier', 'christmas-wonderland', 'ocean-reef', 'aurora-night', 'paris-eiffel', 'santorini-greece', 'machu-picchu', 'kyoto-sakura', 'colosseum-rome', 'taj-mahal', 'sahara-dunes', 'clean-surface'])
+        ))
       ))
-      || (isAutoPlusUser() && (existingTier(data) == 'free' || data.unlockedThemes.size() < 8));
+      || ((existingTier(data) == 'plus' || isAutoPlusUser()) && (
+        existingTier(data) == 'free'
+        || data.unlockedThemes.size() < 8
+        || !data.unlockedThemes.hasAll(['purple-gold', 'frost', 'ocean-blue', 'emerald-aurora', 'lavender-cloud', 'sunset-amber', 'cyber-cherry', 'sahara-dusk'])
+      ))
+      || !data.unlockedThemes.hasAll(['purple-gold', 'ocean-blue', 'emerald-aurora', 'lavender-cloud'])
+      || !data.unlockedBackgrounds.hasAll(['purple-gold-geo', 'clean-surface']);
     }
 
     match /users/{userId} {

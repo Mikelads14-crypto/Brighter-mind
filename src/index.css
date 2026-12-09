@@ -606,22 +606,27 @@
 
 /* Global Light Mode Override (applied when user toggles Light Mode on any theme) */
 [data-mode="light"] {
-  --bm-bg: #f4f7fb;
-  --bm-gradient: linear-gradient(135deg, #f8fafc 0%, #eff6ff 52%, #e2e8f0 100%);
-  --bm-surface: rgba(255, 255, 255, 0.82);
-  --bm-surface-alt: rgba(255, 255, 255, 0.94);
+  --bm-bg: color-mix(in srgb, var(--bm-accent) 8%, #f8fafc);
+  --bm-gradient: linear-gradient(
+    135deg,
+    #f8fafc 0%,
+    color-mix(in srgb, var(--bm-accent) 16%, #ffffff) 52%,
+    color-mix(in srgb, var(--bm-secondary, var(--bm-accent)) 22%, #e2e8f0) 100%
+  );
+  --bm-surface: color-mix(in srgb, var(--bm-accent) 4%, rgba(255, 255, 255, 0.86));
+  --bm-surface-alt: color-mix(in srgb, var(--bm-accent) 3%, rgba(255, 255, 255, 0.96));
   --bm-text: #0f172a;
   --bm-muted: #334155;
   --bm-header-bg: rgba(248, 250, 252, 0.86);
   --bm-nav-bg: rgba(248, 250, 252, 0.96);
   --bm-control-bg: rgba(15, 23, 42, 0.07);
   --bm-control-hover: rgba(15, 23, 42, 0.13);
-  --bm-well-bg: rgba(241, 245, 249, 0.86);
+  --bm-well-bg: color-mix(in srgb, var(--bm-accent) 9%, rgba(241, 245, 249, 0.88));
   --bm-hairline: rgba(15, 23, 42, 0.13);
-  --bm-scrim: linear-gradient(180deg, rgba(248, 250, 252, 0.18) 0%, rgba(241, 245, 249, 0.28) 55%, rgba(248, 250, 252, 0.44) 100%);
-  --bm-scrim-1k: linear-gradient(180deg, rgba(248, 250, 252, 0.10) 0%, rgba(241, 245, 249, 0.18) 55%, rgba(248, 250, 252, 0.30) 100%);
-  --bm-scrim-pro: linear-gradient(180deg, rgba(248, 250, 252, 0.05) 0%, rgba(241, 245, 249, 0.11) 55%, rgba(248, 250, 252, 0.20) 100%);
-  --bm-scrim-ultra: linear-gradient(180deg, rgba(248, 250, 252, 0.02) 0%, rgba(241, 245, 249, 0.06) 55%, rgba(248, 250, 252, 0.14) 100%);
+  --bm-scrim: linear-gradient(180deg, rgba(248, 250, 252, 0.14) 0%, rgba(241, 245, 249, 0.22) 55%, rgba(248, 250, 252, 0.36) 100%);
+  --bm-scrim-1k: linear-gradient(180deg, rgba(248, 250, 252, 0.08) 0%, rgba(241, 245, 249, 0.15) 55%, rgba(248, 250, 252, 0.26) 100%);
+  --bm-scrim-pro: linear-gradient(180deg, rgba(248, 250, 252, 0.04) 0%, rgba(241, 245, 249, 0.09) 55%, rgba(248, 250, 252, 0.18) 100%);
+  --bm-scrim-ultra: linear-gradient(180deg, rgba(248, 250, 252, 0.02) 0%, rgba(241, 245, 249, 0.05) 55%, rgba(248, 250, 252, 0.12) 100%);
   --bm-error-bg: rgba(220, 38, 38, 0.12);
   --bm-error-text: #991b1b;
   --bm-coin-color: #b45309;
@@ -700,6 +705,27 @@
 
 /* Global Dark Mode overrides for naturally light themes */
 [data-mode="dark"][data-theme="frost"],
+[data-mode="dark"][data-theme="titanium-mist"],
+[data-mode="dark"][data-theme="arctic-mint"],
+[data-mode="dark"][data-theme="lavender-cloud"],
+[data-mode="dark"][data-theme="rose-quartz"],
+[data-mode="dark"][data-theme="cherry-blossom"],
+[data-mode="dark"][data-theme="golden-ivory"],
+[data-mode="dark"][data-theme="citrine-splash"] {
+  --bm-scrim: linear-gradient(180deg, rgba(6, 4, 18, 0.20) 0%, rgba(6, 4, 18, 0.30) 55%, rgba(6, 4, 18, 0.50) 100%);
+  --bm-scrim-1k: linear-gradient(180deg, rgba(6, 4, 18, 0.14) 0%, rgba(6, 4, 18, 0.22) 55%, rgba(6, 4, 18, 0.38) 100%);
+  --bm-scrim-pro: linear-gradient(180deg, rgba(6, 4, 18, 0.08) 0%, rgba(6, 4, 18, 0.15) 55%, rgba(6, 4, 18, 0.28) 100%);
+  --bm-scrim-ultra: linear-gradient(180deg, rgba(6, 4, 18, 0.04) 0%, rgba(6, 4, 18, 0.10) 55%, rgba(6, 4, 18, 0.22) 100%);
+  --bm-error-bg: rgba(239, 68, 68, 0.22);
+  --bm-error-text: #fee2e2;
+  --bm-coin-color: #fcd34d;
+  --bm-gem-color: #67e8f9;
+  --bm-frost-color: #7dd3fc;
+  --bm-success-color: #34d399;
+  --bm-danger-color: #f87171;
+}
+
+[data-mode="dark"][data-theme="frost"],
 [data-mode="dark"][data-theme="titanium-mist"] {
   --bm-bg: #07192d;
   --bm-surface: rgba(11, 34, 60, 0.80);
@@ -707,6 +733,7 @@
   --bm-border: rgba(56, 189, 248, 0.28);
   --bm-accent: #38bdf8;
   --bm-accent-fg: #041d31;
+  --bm-secondary: #60a5fa;
   --bm-text: #f0f9ff;
   --bm-muted: #bae6fd;
   --bm-gradient: linear-gradient(135deg, #061729 0%, #0d335c 52%, #075985 100%);
@@ -716,12 +743,6 @@
   --bm-control-hover: rgba(255, 255, 255, 0.19);
   --bm-well-bg: rgba(4, 16, 30, 0.44);
   --bm-hairline: rgba(186, 230, 253, 0.16);
-  --bm-error-bg: rgba(239, 68, 68, 0.22);
-  --bm-error-text: #fee2e2;
-  --bm-coin-color: #fcd34d;
-  --bm-gem-color: #67e8f9;
-  --bm-frost-color: #7dd3fc;
-  --bm-success-color: #34d399;
 }
 
 [data-mode="dark"][data-theme="arctic-mint"] {
@@ -731,6 +752,7 @@
   --bm-border: rgba(52, 211, 153, 0.28);
   --bm-accent: #34d399;
   --bm-accent-fg: #04221a;
+  --bm-secondary: #38bdf8;
   --bm-text: #ecfdf5;
   --bm-muted: #a7f3d0;
   --bm-gradient: linear-gradient(135deg, #05221a 0%, #0a4232 52%, #065f46 100%);
@@ -749,6 +771,7 @@
   --bm-border: rgba(196, 181, 253, 0.26);
   --bm-accent: #c4b5fd;
   --bm-accent-fg: #1b1038;
+  --bm-secondary: #f472b6;
   --bm-text: #f5f3ff;
   --bm-muted: #ddd6fe;
   --bm-gradient: linear-gradient(135deg, #161028 0%, #2e1d5e 52%, #4c1d95 100%);
@@ -758,12 +781,6 @@
   --bm-control-hover: rgba(255, 255, 255, 0.19);
   --bm-well-bg: rgba(14, 9, 28, 0.44);
   --bm-hairline: rgba(221, 214, 254, 0.16);
-  --bm-error-bg: rgba(239, 68, 68, 0.22);
-  --bm-error-text: #fee2e2;
-  --bm-coin-color: #fcd34d;
-  --bm-gem-color: #67e8f9;
-  --bm-frost-color: #7dd3fc;
-  --bm-success-color: #34d399;
 }
 
 [data-mode="dark"][data-theme="rose-quartz"],
@@ -774,6 +791,7 @@
   --bm-border: rgba(251, 113, 133, 0.28);
   --bm-accent: #fb7185;
   --bm-accent-fg: #260612;
+  --bm-secondary: #f472b6;
   --bm-text: #fff1f2;
   --bm-muted: #fecdd3;
   --bm-gradient: linear-gradient(135deg, #260b16 0%, #581530 52%, #881337 100%);
@@ -793,6 +811,7 @@
   --bm-border: rgba(250, 204, 21, 0.28);
   --bm-accent: #facc15;
   --bm-accent-fg: #211803;
+  --bm-secondary: #2dd4bf;
   --bm-text: #fefce8;
   --bm-muted: #fef08a;
   --bm-gradient: linear-gradient(135deg, #1e1706 0%, #4d3b0b 52%, #854d0e 100%);
@@ -804,8 +823,7 @@
   --bm-hairline: rgba(254, 240, 138, 0.16);
 }
 
-html,
-body {
+html {
   margin: 0;
   background-color: var(--bm-bg);
   color: var(--bm-text);
@@ -813,6 +831,16 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
   transition: background-color 220ms ease, color 180ms ease;
+}
+
+body {
+  margin: 0;
+  background-color: transparent;
+  color: var(--bm-text);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  transition: color 180ms ease;
 }
 
 .font-display {

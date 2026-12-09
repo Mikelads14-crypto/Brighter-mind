@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BACKGROUND_OPTIONS } from '../data/themes';
 import { useApp } from '../context/AppContext';
+import { ScenicArtwork } from './ScenicArtwork';
 
 const SNOWFLAKES = [
   { left: '8%', size: 6, duration: 9, delay: 0 },
@@ -70,7 +71,7 @@ export function BackgroundLayer() {
         ? 'bm-4k-backdrop opacity-100'
         : visualResolutionTier === '1K'
           ? 'bm-1k-backdrop opacity-95'
-          : 'opacity-90';
+          : 'opacity-95';
 
   const scrimVar =
     visualResolutionTier === '5K'
@@ -82,42 +83,47 @@ export function BackgroundLayer() {
           : 'var(--bm-scrim)';
 
   const isDefaultPurpleBackdrop = bgOption.id === 'purple-gold-geo';
+  const isCleanGradient = bgOption.id === 'clean-surface';
   const useThemeGradientWash = isDefaultPurpleBackdrop && user.activeTheme !== 'purple-gold';
+  const hasScenicScene = !isDefaultPurpleBackdrop && !isCleanGradient;
 
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-0 -z-10 overflow-hidden pointer-events-none transition-all duration-500"
+      className="fixed inset-0 z-0 overflow-hidden pointer-events-none transition-all duration-500"
       style={{
         background:
-          bgOption.id === 'clean-surface' || useThemeGradientWash
+          isCleanGradient || useThemeGradientWash
             ? 'var(--bm-gradient)'
             : bgOption.fallbackGradient,
       }}
     >
-      {showImage && bgOption.imagePath && (
+      {showImage && bgOption.imagePath ? (
         <img
           src={bgOption.imagePath}
           alt=""
-          referrerPolicy="no-referrer"
           decoding="async"
           onError={() => setFailedPath(bgOption.imagePath)}
           className={`w-full h-full object-cover transition-all duration-700 ${backdropClass}`}
           style={
             useThemeGradientWash
-              ? { opacity: isLight ? 0.08 : 0.16 }
+              ? { opacity: isLight ? 0.08 : 0.18 }
               : undefined
           }
         />
-      )}
+      ) : hasScenicScene ? (
+        <div className={`w-full h-full transition-all duration-700 ${backdropClass}`}>
+          <ScenicArtwork bgId={bgOption.id} />
+        </div>
+      ) : null}
 
-      {/* Active Theme Gradient Layer — visibly shifts palette across all 41 themes & scenic backdrops */}
-      {bgOption.id !== 'clean-surface' && (
+      {/* Active Theme Gradient Layer — rich on theme-surface modes, ultra-subtle rim tint on scenic landmarks */}
+      {!isCleanGradient && (
         <div
           className="absolute inset-0 transition-all duration-500"
           style={{
             background: 'var(--bm-gradient)',
-            opacity: useThemeGradientWash ? 0.86 : isLight ? 0.30 : 0.38,
+            opacity: useThemeGradientWash ? 0.86 : hasScenicScene ? (isLight ? 0.10 : 0.14) : isLight ? 0.14 : 0.20,
           }}
         />
       )}
@@ -128,7 +134,7 @@ export function BackgroundLayer() {
         style={{
           background:
             'radial-gradient(circle at 14% 16%, color-mix(in srgb, var(--bm-accent) 26%, transparent) 0%, transparent 44%), radial-gradient(circle at 86% 78%, color-mix(in srgb, var(--bm-secondary) 24%, transparent) 0%, transparent 46%)',
-          opacity: isLight ? 0.72 : 0.9,
+          opacity: hasScenicScene ? (isLight ? 0.28 : 0.36) : isLight ? 0.72 : 0.90,
         }}
       />
 
@@ -146,11 +152,11 @@ export function BackgroundLayer() {
             background:
               visualResolutionTier === '5K'
                 ? isLight
-                  ? 'radial-gradient(ellipse at 50% 42%, transparent 66%, rgba(15, 23, 42, 0.10) 100%)'
-                  : 'radial-gradient(ellipse at 50% 42%, rgba(255, 255, 255, 0.03) 0%, transparent 62%, rgba(4, 6, 16, 0.24) 100%)'
+                  ? 'radial-gradient(ellipse at 50% 42%, transparent 68%, rgba(15, 23, 42, 0.08) 100%)'
+                  : 'radial-gradient(ellipse at 50% 42%, rgba(255, 255, 255, 0.03) 0%, transparent 64%, rgba(4, 6, 16, 0.20) 100%)'
                 : isLight
-                  ? 'radial-gradient(ellipse at 50% 42%, transparent 60%, rgba(15, 23, 42, 0.14) 100%)'
-                  : 'radial-gradient(ellipse at 50% 42%, transparent 56%, rgba(4, 6, 16, 0.34) 100%)',
+                  ? 'radial-gradient(ellipse at 50% 42%, transparent 62%, rgba(15, 23, 42, 0.12) 100%)'
+                  : 'radial-gradient(ellipse at 50% 42%, transparent 58%, rgba(4, 6, 16, 0.28) 100%)',
           }}
         />
       )}

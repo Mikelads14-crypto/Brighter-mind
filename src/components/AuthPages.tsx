@@ -9,7 +9,9 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
     logInWithGoogle,
     isOnline,
     authBusy,
+    cloudSyncing,
     authError,
+    syncCloudProfile,
     clearAuthError,
     setActiveTab,
     user,
@@ -191,8 +193,20 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
           </label>
 
           {authError && (
-            <div role="alert" className="bm-error-box rounded-xl px-4 py-3 text-sm">
-              {authError}
+            <div role="alert" className="bm-error-box rounded-xl px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2">
+              <span>{authError}</span>
+              {isOnline && (
+                <button
+                  type="button"
+                  disabled={cloudSyncing}
+                  onClick={() => {
+                    syncCloudProfile();
+                  }}
+                  className="bm-control px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap disabled:opacity-50"
+                >
+                  {cloudSyncing ? 'Syncing...' : 'Retry Sync'}
+                </button>
+              )}
             </div>
           )}
 

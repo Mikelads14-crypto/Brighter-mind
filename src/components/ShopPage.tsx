@@ -18,6 +18,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { RunnerCharacterPreview } from './RunnerCharacterPreview';
+import { ScenicArtwork } from './ScenicArtwork';
 import { useApp, type PurchaseCurrency } from '../context/AppContext';
 import {
   BACKGROUND_OPTIONS,
@@ -293,15 +294,16 @@ export function ShopPage() {
                     className="h-40 relative overflow-hidden"
                     style={{ background: bg.fallbackGradient }}
                   >
-                    {bg.imagePath && !failedBg[bg.id] && (
+                    {bg.imagePath && !failedBg[bg.id] ? (
                       <img
                         src={bg.imagePath}
                         alt={bg.name}
-                        referrerPolicy="no-referrer"
                         onError={() => setFailedBg((prev) => ({ ...prev, [bg.id]: true }))}
                         className={`w-full h-full object-cover ${backdropClass}`}
                       />
-                    )}
+                    ) : bg.id !== 'clean-surface' ? (
+                      <ScenicArtwork bgId={bg.id} />
+                    ) : null}
                     <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-slate-950/75 text-white text-[11px] font-semibold">
                       {bg.category}
                       {bg.imagePath && visualResolutionTier !== 'HD' ? ` · ${visualResolutionTier}` : ''}

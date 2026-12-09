@@ -26,9 +26,9 @@ function AppShell() {
 
   if (user.accountStopped) {
     return (
-      <div className="min-h-screen flex flex-col relative overflow-x-clip">
+      <div className="min-h-screen flex flex-col relative isolate overflow-x-clip">
         <BackgroundLayer />
-        <main className="flex-1 flex items-center justify-center px-3 sm:px-4 py-10 sm:py-12">
+        <main className="relative z-10 flex-1 flex items-center justify-center px-3 sm:px-4 py-10 sm:py-12">
           <div className="bm-card-solid w-full max-w-md rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-2xl">
             <div className="w-14 h-14 mx-auto rounded-2xl bm-well flex items-center justify-center">
               <ShieldAlert className="w-7 h-7" style={{ color: 'var(--bm-danger-color)' }} />
@@ -55,11 +55,11 @@ function AppShell() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col relative overflow-x-clip">
+    <div className="min-h-screen flex flex-col relative isolate overflow-x-clip">
       <BackgroundLayer />
       <TopHeader />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 sm:pt-6 pb-24 md:pb-10 overflow-x-clip">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 sm:pt-6 pb-24 md:pb-10 overflow-x-clip">
         {adminDailyClaimNotice && (
           <div
             role="status"
@@ -92,7 +92,7 @@ function AppShell() {
         {activeTab === 'admin' && <AdminDashboard />}
       </main>
 
-      <footer className="border-t bm-border-hairline py-5 px-4 sm:px-6 pb-24 md:pb-6 text-xs opacity-80">
+      <footer className="relative z-10 border-t bm-border-hairline py-5 px-4 sm:px-6 pb-24 md:pb-6 text-xs opacity-80">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
             <span>BrightMind</span>
