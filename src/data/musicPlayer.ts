@@ -54,9 +54,36 @@ function midiToFreq(midi: number): number {
 // Note steps [midi, beats]
 type MelodyStep = [number, number];
 
-const MELODIES: Record<Exclude<MusicTrackId, 'stuck-in-loop' | 'saltwater-sleigh'>, { bpm: number; notes: MelodyStep[] }> = {
+const MELODIES: Record<MusicTrackId, { bpm: number; wave: OscillatorType; notes: MelodyStep[] }> = {
+  'stuck-in-loop': {
+    bpm: 124,
+    wave: 'sawtooth',
+    notes: [
+      [69, 0.5], [72, 0.5], [76, 0.5], [79, 0.5],
+      [76, 0.5], [72, 0.5], [74, 1],
+      [67, 0.5], [71, 0.5], [74, 0.5], [77, 0.5],
+      [74, 0.5], [71, 0.5], [72, 1],
+      [65, 0.5], [69, 0.5], [72, 0.5], [76, 0.5],
+      [72, 0.5], [69, 0.5], [71, 1],
+      [64, 0.5], [67, 0.5], [71, 0.5], [74, 0.5],
+      [76, 1], [72, 1],
+    ],
+  },
+  'saltwater-sleigh': {
+    bpm: 112,
+    wave: 'triangle',
+    notes: [
+      [72, 1], [76, 0.5], [79, 0.5], [84, 1.5], [83, 0.5],
+      [81, 1], [79, 1], [76, 2],
+      [74, 1], [77, 0.5], [81, 0.5], [79, 1.5], [76, 0.5],
+      [74, 1], [71, 1], [72, 2],
+      [79, 0.75], [81, 0.25], [83, 1], [84, 1], [79, 1],
+      [77, 1], [76, 1], [74, 2],
+    ],
+  },
   'jingle-bells': {
     bpm: 132,
+    wave: 'triangle',
     notes: [
       [76, 1], [76, 1], [76, 2],
       [76, 1], [76, 1], [76, 2],
@@ -68,6 +95,7 @@ const MELODIES: Record<Exclude<MusicTrackId, 'stuck-in-loop' | 'saltwater-sleigh
   },
   'merry-christmas': {
     bpm: 126,
+    wave: 'triangle',
     notes: [
       [67, 1],
       [72, 1], [72, 0.5], [74, 0.5], [72, 0.5], [71, 0.5],
@@ -81,6 +109,7 @@ const MELODIES: Record<Exclude<MusicTrackId, 'stuck-in-loop' | 'saltwater-sleigh
   },
   'joy-to-the-world': {
     bpm: 118,
+    wave: 'triangle',
     notes: [
       [84, 1.5], [83, 0.75], [81, 0.25], [79, 1.5], [77, 0.5],
       [76, 1], [74, 1], [72, 1.5], [79, 0.5],
@@ -99,6 +128,7 @@ class MusicEngine {
   private playing = false;
   private volume = 0.45;
   private stepIdx = 0;
+  private synthFallbackActive = false;
   private listeners = new Set<() => void>();
 
   subscribe(fn: () => void): () => void {
@@ -134,11 +164,11 @@ class MusicEngine {
       clearTimeout(this.timer);
       this.timer = null;
     }
+    this.synthFallbackActive = false;
   }
 
   private scheduleSynthStep() {
     if (!this.playing) return;
-    if (this.currentTrack === 'stuck-in-loop' || this.currentTrack === 'saltwater-sleigh') return;
     const song = MELODIES[this.currentTrack];
     if (!song) return;
 
@@ -174,13 +204,22 @@ class MusicEngine {
       osc.stop(now + decay + 0.03);
     };
 
-    // Lead celesta + soft warm harmony third/bass
-    playVoice(midiToFreq(midi), 'triangle', 0.16, durSec * 0.95);
+    const leadGain = song.wave === 'sawtooth' ? 0.085 : 0.16;
+    playVoice(midiToFreq(midi), song.wave, leadGain, durSec * 0.92);
     playVoice(midiToFreq(midi - 12), 'sine', 0.08, durSec * 0.85);
 
     this.timer = setTimeout(() => {
       this.scheduleSynthStep();
     }, durSec * 1000);
+  }
+
+  private startSynthFallback(trackId: MusicTrackId) {
+    if (!this.playing || this.currentTrack !== trackId || this.synthFallbackActive) return;
+    this.synthFallbackActive = true;
+    if (this.audioEl) {
+      this.audioEl.pause();
+    }
+    this.scheduleSynthStep();
   }
 
   play(trackId?: MusicTrackId) {
@@ -191,7 +230,8 @@ class MusicEngine {
     this.stopAllPlayback();
     this.playing = true;
 
-    const meta = MUSIC_TRACKS.find((t) => t.id === this.currentTrack) || MUSIC_TRACKS[0];
+    const activeId = this.currentTrack;
+    const meta = MUSIC_TRACKS.find((t) => t.id === activeId) || MUSIC_TRACKS[0];
     if (meta.src && typeof Audio !== 'undefined') {
       if (!this.audioEl) {
         this.audioEl = new Audio();
@@ -200,9 +240,18 @@ class MusicEngine {
       if (!this.audioEl.src.endsWith(meta.src)) {
         this.audioEl.src = meta.src;
       }
+      this.audioEl.onerror = () => {
+        this.startSynthFallback(activeId);
+      };
       this.audioEl.volume = this.volume;
-      this.audioEl.play().catch(() => {});
+      const playPromise = this.audioEl.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          this.startSynthFallback(activeId);
+        });
+      }
     } else {
+      this.synthFallbackActive = true;
       this.scheduleSynthStep();
     }
     this.emit();

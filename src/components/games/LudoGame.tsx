@@ -144,8 +144,8 @@ export function LudoGame({
         'ludo',
         wonByPlayer ? 950 : 320,
         wonByPlayer,
-        wonByPlayer ? tier.coinReward + 45 : 15,
-        wonByPlayer ? tier.gemReward + 2 : 1,
+        wonByPlayer ? tier.coinReward + 85 : 25,
+        wonByPlayer ? 1 : 0,
         wonByPlayer ? tier.xpReward + 60 : 30,
         `${LUDO_META[next.winner].name} won the 4-Color Ludo match!`,
       );

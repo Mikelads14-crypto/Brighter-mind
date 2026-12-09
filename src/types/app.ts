@@ -123,6 +123,7 @@ export type NavTab =
   | 'games'
   | 'daily'
   | 'arena'
+  | 'friends'
   | 'shop'
   | 'profile'
   | 'login'
@@ -200,6 +201,8 @@ export interface UserProfile {
   lastAdminBonusDate?: string;
   lastDailyTierDate?: string;
   lastMonthlyFrostDate?: string;
+  lastChristmasGiftDate?: string;
+  lastClaimedGiftId?: string;
   authProvider: 'google' | 'backend' | 'guest';
 }
 
@@ -262,7 +265,15 @@ export interface AdminAccountSummary {
   updatedAt?: string;
 }
 
-export type NotificationType = 'reward' | 'tier' | 'milestone' | 'arena_invite' | 'system';
+export type NotificationType =
+  | 'reward'
+  | 'tier'
+  | 'milestone'
+  | 'arena_invite'
+  | 'friend_request'
+  | 'friend_message'
+  | 'frost_gift'
+  | 'system';
 
 export interface UserNotification {
   id: string;
@@ -275,6 +286,43 @@ export interface UserNotification {
   senderName?: string;
   roomCode?: string;
   timestamp: number;
+}
+
+export interface FriendshipRecord {
+  pairId: string;
+  memberUids: [string, string];
+  requesterUid: string;
+  recipientUid: string;
+  requesterName: string;
+  recipientName: string;
+  requesterPicture?: string;
+  recipientPicture?: string;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface FriendMessage {
+  id: string;
+  pairId: string;
+  senderUid: string;
+  senderName: string;
+  senderPicture?: string;
+  text: string;
+  timestamp: number;
+}
+
+export interface FrostTransferRecord {
+  transferId: string;
+  fromUid: string;
+  fromName: string;
+  toUid: string;
+  toName: string;
+  amount: number;
+  note?: string;
+  status: 'pending' | 'claimed';
+  createdAt: number;
+  claimedAt?: number;
 }
 
 export interface OnlinePlayerPresence {
@@ -327,4 +375,5 @@ export interface FirestoreArenaMessage {
   text: string;
   timestamp: number;
 }
+
 

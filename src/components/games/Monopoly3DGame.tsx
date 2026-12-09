@@ -399,8 +399,8 @@ export function Monopoly3DGame({
           'monopoly',
           won ? 1400 : 450,
           won,
-          won ? tier.coinReward + 90 : 30,
-          won ? tier.gemReward + 5 : 2,
+          won ? tier.coinReward + 150 : 45,
+          won ? 2 : 0,
           won ? tier.xpReward + 110 : 50,
           next.log,
         );

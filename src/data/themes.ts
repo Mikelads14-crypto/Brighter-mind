@@ -250,10 +250,10 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     backdropLabel: '1K',
     dailyCoins: 500,
     dailyGems: 50,
-    dailyFrostCoins: 0,
+    dailyFrostCoins: 10,
     monthlyFrostCoins: 2,
     themesIncluded: 8,
-    summary: '8 Themes · 1K Backgrounds · Half Chess/Scrabble styles · +500 Coins & +50 Gems daily · +2 Frost monthly',
+    summary: '8 Themes · 1K Backgrounds · Half Chess/Scrabble styles · +500 Coins, +50 Gems & +4–10 Frost daily',
   },
   pro: {
     id: 'pro',
@@ -272,10 +272,10 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     backdropLabel: '5K',
     dailyCoins: 0,
     dailyGems: 0,
-    dailyFrostCoins: 50,
+    dailyFrostCoins: 100,
     monthlyFrostCoins: 0,
     themesIncluded: 41,
-    summary: '5K Ultra Backgrounds · Water Sort, Ludo, Monopoly & ALL Styles FREE · +10,000 Coins · +50 Frost daily',
+    summary: '5K Ultra Backgrounds · Water Sort, Ludo, Monopoly & ALL Styles FREE · +10,000 Coins · +100 Frost daily',
   },
 };
 

@@ -57,6 +57,9 @@ export function BackgroundLayer() {
 
   const bgOption =
     BACKGROUND_OPTIONS.find((b) => b.id === effectiveBgId) || BACKGROUND_OPTIONS[0];
+  useEffect(() => {
+    setFailedPath(null);
+  }, [bgOption.imagePath]);
   const showImage = Boolean(bgOption.imagePath && failedPath !== bgOption.imagePath);
   const isLight = user.colorMode === 'light';
 
@@ -84,7 +87,7 @@ export function BackgroundLayer() {
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-0 -z-10 overflow-hidden pointer-events-none transition-all duration-700"
+      className="fixed inset-0 -z-10 overflow-hidden pointer-events-none transition-all duration-500"
       style={{
         background:
           bgOption.id === 'clean-surface' || useThemeGradientWash
@@ -102,22 +105,32 @@ export function BackgroundLayer() {
           className={`w-full h-full object-cover transition-all duration-700 ${backdropClass}`}
           style={
             useThemeGradientWash
-              ? { opacity: isLight ? 0.08 : 0.18 }
+              ? { opacity: isLight ? 0.08 : 0.16 }
               : undefined
           }
         />
       )}
 
-      {/* Active Theme Gradient Layer — transforms default canvas and harmonizes scenic backdrops */}
+      {/* Active Theme Gradient Layer — visibly shifts palette across all 41 themes & scenic backdrops */}
       {bgOption.id !== 'clean-surface' && (
         <div
           className="absolute inset-0 transition-all duration-500"
           style={{
             background: 'var(--bm-gradient)',
-            opacity: useThemeGradientWash ? 0.82 : isLight ? 0.14 : 0.22,
+            opacity: useThemeGradientWash ? 0.86 : isLight ? 0.30 : 0.38,
           }}
         />
       )}
+
+      {/* Dynamic Theme Ambient Glow Orbs (accent + secondary) */}
+      <div
+        className="absolute inset-0 transition-all duration-500"
+        style={{
+          background:
+            'radial-gradient(circle at 14% 16%, color-mix(in srgb, var(--bm-accent) 26%, transparent) 0%, transparent 44%), radial-gradient(circle at 86% 78%, color-mix(in srgb, var(--bm-secondary) 24%, transparent) 0%, transparent 46%)',
+          opacity: isLight ? 0.72 : 0.9,
+        }}
+      />
 
       {/* Adaptive Scrim — crystal clarity for 1K Plus, 4K Pro & 5K Ultra accounts */}
       <div

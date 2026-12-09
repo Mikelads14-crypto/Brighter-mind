@@ -43,7 +43,7 @@
         "gamesWon": { "type": "integer" },
         "gameLevels": {
           "type": "object",
-          "description": "Highest unlocked level (1-1000) across all 15 game modes."
+          "description": "Highest unlocked level (1-1000, up to 1200 for Word Swipe) across all 15 game modes."
         },
         "activeTheme": {
           "type": "string",
@@ -110,6 +110,8 @@
         "lastAdminBonusDate": { "type": "string", "maxLength": 20 },
         "lastDailyTierDate": { "type": "string", "maxLength": 20 },
         "lastMonthlyFrostDate": { "type": "string", "maxLength": 20 },
+        "lastChristmasGiftDate": { "type": "string", "maxLength": 20 },
+        "lastClaimedGiftId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -215,7 +217,7 @@
         },
         "type": {
           "type": "string",
-          "enum": ["reward", "tier", "milestone", "arena_invite", "system"]
+          "enum": ["reward", "tier", "milestone", "arena_invite", "friend_request", "friend_message", "frost_gift", "system"]
         },
         "title": { "type": "string", "minLength": 1, "maxLength": 80 },
         "body": { "type": "string", "minLength": 1, "maxLength": 240 },
@@ -321,6 +323,57 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["roomCode", "senderUid", "senderName", "text", "createdAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Bidirectional friend request and accepted friendship record.",
+      "type": "object",
+      "properties": {
+        "pairId": { "type": "string", "minLength": 3, "maxLength": 256, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array" },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "requesterPicture": { "type": "string", "maxLength": 600 },
+        "recipientPicture": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pairId", "memberUids", "requesterUid", "recipientUid", "requesterName", "recipientName", "status", "createdAt", "updatedAt"]
+    },
+    "FriendMessage": {
+      "title": "FriendMessage",
+      "description": "Text-only moderated direct message between accepted friends.",
+      "type": "object",
+      "properties": {
+        "pairId": { "type": "string", "minLength": 3, "maxLength": 256, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "senderPicture": { "type": "string", "maxLength": 600 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 280 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pairId", "senderUid", "senderName", "text", "createdAt"]
+    },
+    "FrostTransfer": {
+      "title": "FrostTransfer",
+      "description": "Friend-to-friend Frost Coin transfer escrow record.",
+      "type": "object",
+      "properties": {
+        "transferId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "amount": { "type": "integer" },
+        "note": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "claimed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transferId", "fromUid", "fromName", "toUid", "toName", "amount", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -334,7 +387,7 @@
     },
     "/users/{userId}/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/UserNotification" },
-      "description": "User-specific notifications including tier changes, rewards, milestones, and multiplayer room invites."
+      "description": "User-specific notifications including tier changes, rewards, friend requests, Frost gifts, and multiplayer room invites."
     },
     "/leaderboard/{entryId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
@@ -359,6 +412,18 @@
     "/arenaMessages/{messageId}": {
       "schema": { "$ref": "#/entities/ArenaMessage" },
       "description": "Global Arena lobby text-only chat messages visible to signed-in players."
+    },
+    "/friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Friend requests and accepted friendships between signed-in players."
+    },
+    "/friendships/{pairId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/FriendMessage" },
+      "description": "Private text-only moderated chat messages between accepted friends."
+    },
+    "/frostTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/FrostTransfer" },
+      "description": "Friend-to-friend Frost Coin gifts awaiting claim or claimed."
     }
   }
 }

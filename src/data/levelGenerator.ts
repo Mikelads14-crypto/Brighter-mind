@@ -14,35 +14,43 @@ export interface LevelTierInfo {
 }
 
 export function getLevelTier(level: number): LevelTierInfo {
+  if (level >= 1200) {
+    return {
+      name: 'Tetraficult',
+      coinReward: 360,
+      gemReward: 5,
+      xpReward: 780,
+    };
+  }
   if (level <= 100) {
     return {
       name: 'Novice',
-      coinReward: 40 + Math.floor(level * 0.2),
-      gemReward: 3,
-      xpReward: 90 + level,
+      coinReward: 60 + Math.floor(level * 0.28),
+      gemReward: level % 3 === 0 ? 2 : 1,
+      xpReward: 95 + level,
     };
   }
   if (level <= 300) {
     return {
       name: 'Explorer',
-      coinReward: 60 + Math.floor((level - 100) * 0.15),
-      gemReward: 4,
-      xpReward: 160 + Math.floor(level * 0.5),
+      coinReward: 90 + Math.floor((level - 100) * 0.22),
+      gemReward: level % 2 === 0 ? 2 : 1,
+      xpReward: 165 + Math.floor(level * 0.5),
     };
   }
   if (level <= 600) {
     return {
       name: 'Master',
-      coinReward: 85 + Math.floor((level - 300) * 0.1),
-      gemReward: 6,
-      xpReward: 240 + Math.floor(level * 0.4),
+      coinReward: 135 + Math.floor((level - 300) * 0.16),
+      gemReward: 2,
+      xpReward: 250 + Math.floor(level * 0.4),
     };
   }
   return {
     name: 'Grandmaster',
-    coinReward: 120 + Math.floor((level - 600) * 0.1),
-    gemReward: 8,
-    xpReward: 350 + Math.floor(level * 0.35),
+    coinReward: 190 + Math.floor((level - 600) * 0.14),
+    gemReward: 3,
+    xpReward: 360 + Math.floor(level * 0.35),
   };
 }
 
@@ -76,7 +84,7 @@ function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
 }
 
 // ============================================================================
-// 1. WORD SWIPE 1000-LEVEL GENERATOR (Lv 1-50: 5x5, 51-100: 6x6, ..., max 14x14)
+// 1. WORD SWIPE 1200-LEVEL GENERATOR (Lv 1-50: 5x5, 51-100: 6x6, ..., 14x14, Lv 1200 Tetraficult: 15x15)
 // ============================================================================
 
 
@@ -91,7 +99,8 @@ export interface GeneratedWordSwipeLevel {
 }
 
 export function getWordSwipeGridSize(level: number): number {
-  const clamped = Math.min(1000, Math.max(1, Math.floor(level) || 1));
+  const clamped = Math.min(1200, Math.max(1, Math.floor(level) || 1));
+  if (clamped >= 1200) return 15;
   return Math.min(14, 5 + Math.floor((clamped - 1) / 50));
 }
 
@@ -111,7 +120,7 @@ const BACKWARD_DIRECTIONS: ReadonlyArray<[number, number]> = STRAIGHT_DIRECTIONS
 );
 
 export function generateWordSwipeLevel(level: number): GeneratedWordSwipeLevel {
-  const clamped = Math.min(1000, Math.max(1, level));
+  const clamped = Math.min(1200, Math.max(1, level));
   const tier = getLevelTier(clamped);
   const gridSize = getWordSwipeGridSize(clamped);
 
@@ -127,7 +136,7 @@ export function generateWordSwipeLevel(level: number): GeneratedWordSwipeLevel {
     ...primaryBank.words.slice(0, cycleShift),
   ];
 
-  const targetCount = Math.min(12, gridSize);
+  const targetCount = clamped >= 1200 ? 15 : Math.min(12, gridSize);
   const pool = Array.from(new Set([...rotatedPrimary, ...secondaryBank.words]));
 
   let bestGrid: Array<string | null> = Array(gridSize * gridSize).fill(null);
@@ -757,6 +766,8 @@ export interface ColorStroopRound {
   inkColor: ColorSwatchDef;
   options: ColorSwatchDef[];
   answerId: string;
+  timeLimitSec: number;
+  dynamicMotion: boolean;
 }
 
 export interface ColorShadeRound {
@@ -766,6 +777,8 @@ export interface ColorShadeRound {
   oddColor: string;
   oddIndex: number;
   baseLabel: string;
+  timeLimitSec: number;
+  dynamicMotion: boolean;
 }
 
 export type ColorCheckRound = ColorStroopRound | ColorShadeRound;
@@ -774,12 +787,18 @@ export function generateColorCheckLevel(level: number): {
   level: number;
   rounds: ColorCheckRound[];
   passTarget: number;
+  roundTimeSec: number;
+  difficultyLabel: string;
   tier: LevelTierInfo;
 } {
   const clamped = Math.min(1000, Math.max(1, level));
   const rng = createRng('color-check', clamped);
   const tier = getLevelTier(clamped);
-  const count = clamped <= 100 ? 5 : clamped <= 400 ? 6 : 7;
+  const count = clamped <= 100 ? 5 : clamped <= 400 ? 6 : 8;
+  const roundTimeSec = Math.max(4.5, Number((11.5 - Math.min(7, clamped * 0.011)).toFixed(1)));
+  const dynamicMotion = clamped >= 15;
+  const difficultyLabel =
+    clamped <= 60 ? 'Warmup' : clamped <= 220 ? 'Dynamic Pulse' : clamped <= 550 ? 'Chromatic Precision' : 'Hyper Focus';
 
   const rounds: ColorCheckRound[] = [];
   for (let i = 0; i < count; i++) {
@@ -788,14 +807,15 @@ export function generateColorCheckLevel(level: number): {
       const shuffled = shuffleWithRng(COLOR_PALETTE, rng);
       const wordColor = shuffled[0];
       const inkColor = shuffled[1];
-      const askFor: 'ink' | 'word' = rng() > 0.45 ? 'ink' : 'word';
+      const askFor: 'ink' | 'word' = rng() > 0.42 ? 'ink' : 'word';
       const answerColor = askFor === 'ink' ? inkColor : wordColor;
+      const optionCount = clamped >= 350 ? 6 : 4;
       const optionPool = shuffleWithRng(
         [
           wordColor,
           inkColor,
           ...shuffled.slice(2).filter((c) => c.id !== wordColor.id && c.id !== inkColor.id),
-        ].slice(0, 4),
+        ].slice(0, optionCount),
         rng,
       );
       rounds.push({
@@ -805,14 +825,16 @@ export function generateColorCheckLevel(level: number): {
         inkColor,
         options: optionPool,
         answerId: answerColor.id,
+        timeLimitSec: roundTimeSec,
+        dynamicMotion,
       });
     } else {
-      const gridSize = clamped <= 180 ? 3 : 4;
+      const gridSize = clamped <= 100 ? 3 : clamped <= 400 ? 4 : 5;
       const hue = Math.floor(rng() * 360);
       const sat = 65 + Math.floor(rng() * 20);
       const baseLight = 44 + Math.floor(rng() * 14);
-      // Higher levels narrow the shade difference while keeping clear perceptual distinction (>= 9%)
-      const delta = Math.max(9, 24 - Math.floor(clamped / 65));
+      // Higher levels narrow the shade difference from 24% down to 4% lightness delta
+      const delta = Math.max(4, Math.round(24 - Math.min(20, clamped / 35)));
       const oddLight = baseLight + (rng() > 0.5 ? delta : -delta);
       const oddIndex = Math.floor(rng() * (gridSize * gridSize));
       rounds.push({
@@ -821,13 +843,15 @@ export function generateColorCheckLevel(level: number): {
         baseColor: `hsl(${hue}, ${sat}%, ${baseLight}%)`,
         oddColor: `hsl(${hue}, ${sat}%, ${oddLight}%)`,
         oddIndex,
-        baseLabel: `Hue ${hue}°`,
+        baseLabel: `Hue ${hue}° (±${delta}%)`,
+        timeLimitSec: roundTimeSec,
+        dynamicMotion,
       });
     }
   }
 
   const passTarget = Math.ceil(rounds.length * (clamped > 300 ? 0.72 : 0.6));
-  return { level: clamped, rounds, passTarget, tier };
+  return { level: clamped, rounds, passTarget, roundTimeSec, difficultyLabel, tier };
 }
 
 // ============================================================================
@@ -880,17 +904,17 @@ export function getLevelModeSummary(mode: GameModeId, level: number): string {
   const tier = getLevelTier(level);
   if (mode === 'word-swipe') {
     const gs = getWordSwipeGridSize(level);
-    return `${tier.name} · ${gs}×${gs} Topics`;
+    return level >= 1200 ? `Tetraficult · ${gs}×${gs} Legend` : `${tier.name} · ${gs}×${gs} Topics`;
   }
   if (mode === 'puzzles') {
     const size = level <= 40 ? '3×3' : level <= 350 ? '4×4' : '5×5';
     return `${tier.name} · ${size} Tiles`;
   }
   if (mode === 'color-check') {
-    return `${tier.name} · Stroop & Shade`;
+    return `${tier.name} · Dynamic Precision`;
   }
   if (mode === 'runner') {
-    return 'Endless 3D Dash';
+    return 'Endless Christmas 3D';
   }
   if (mode === 'water-sort') {
     const bracket =

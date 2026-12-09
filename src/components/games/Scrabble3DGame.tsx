@@ -371,8 +371,8 @@ export function Scrabble3DGame({
           'scrabble',
           Math.max(250, next.scores[0] * 12),
           humanWon,
-          humanWon ? tier.coinReward + 55 : 22,
-          humanWon ? tier.gemReward + 3 : 1,
+          humanWon ? tier.coinReward + 100 : 32,
+          humanWon ? 2 : 0,
           humanWon ? tier.xpReward + 75 : 40,
           `Scrabble 3D Winner: Player ${next.winnerIdx + 1} (${next.scores[next.winnerIdx]} pts)!`,
         );

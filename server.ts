@@ -229,6 +229,7 @@ interface ServerUserRecord {
   lastAdminBonusDate?: string;
   lastDailyTierDate?: string;
   lastMonthlyFrostDate?: string;
+  lastChristmasGiftDate?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -643,10 +644,29 @@ function getMonthKey(): string {
   return new Date().toISOString().slice(0, 7);
 }
 
+function getPlusDailyFrostServer(uid: string, dayKey: string): number {
+  let h = 2166136261;
+  const seed = `${uid}:${dayKey}`;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return 4 + (Math.abs(h) % 7);
+}
+
 function applyTierAndAdminRewards(u: ServerUserRecord): string | null {
   const today = getTodayKey();
   const month = getMonthKey();
+  const now = new Date();
+  const isChristmasDay =
+    (now.getUTCMonth() === 11 && now.getUTCDate() === 25) ||
+    (now.getMonth() === 11 && now.getDate() === 25) ||
+    today.endsWith('-12-25');
+  const christmasYear = now.getUTCMonth() === 11 && now.getUTCDate() === 25 ? now.getUTCFullYear() : now.getFullYear();
+  const christmasGiftKey = `${christmasYear}-12-25`;
+
   const lower = (u.email || '').toLowerCase();
+  const isAdminAccount = lower === SUPER_ADMIN_EMAIL || EXECUTIVE_ADMIN_EMAILS.has(lower);
   const tier = resolveTier(u);
   let changed = false;
 
@@ -692,17 +712,18 @@ function applyTierAndAdminRewards(u: ServerUserRecord): string | null {
     let dailyFrost = 0;
     if (lower === SUPER_ADMIN_EMAIL) {
       dailyCoins = 5000;
-      dailyFrost = 50;
+      dailyFrost = 100;
     } else if (EXECUTIVE_ADMIN_EMAILS.has(lower)) {
       dailyCoins = 1000;
       dailyFrost = 25;
     } else if (tier === 'ultra') {
-      dailyFrost = 50;
+      dailyFrost = 100;
     } else if (tier === 'pro') {
       dailyFrost = 25;
     } else if (tier === 'plus') {
       dailyCoins = 500;
       dailyGems = 50;
+      dailyFrost = getPlusDailyFrostServer(u.uid, today);
     }
     if (dailyCoins > 0) {
       u.coins = Math.min(10000000, u.coins + dailyCoins);
@@ -725,6 +746,13 @@ function applyTierAndAdminRewards(u: ServerUserRecord): string | null {
     u.frostCoins = Math.min(1000000, (u.frostCoins ?? 0) + 2);
     u.lastMonthlyFrostDate = month;
     parts.push('+2 Monthly Frost Coins');
+    changed = true;
+  }
+
+  if (isChristmasDay && !isAdminAccount && u.lastChristmasGiftDate !== christmasGiftKey) {
+    u.frostCoins = Math.min(1000000, (u.frostCoins ?? 0) + 100);
+    u.lastChristmasGiftDate = christmasGiftKey;
+    parts.push('+100 Dec 25 Christmas Gift Frost Coins');
     changed = true;
   }
 
@@ -787,6 +815,7 @@ function sanitizeUser(u: ServerUserRecord) {
     lastAdminBonusDate: u.lastAdminBonusDate || '',
     lastDailyTierDate: u.lastDailyTierDate || '',
     lastMonthlyFrostDate: u.lastMonthlyFrostDate || '',
+    lastChristmasGiftDate: u.lastChristmasGiftDate || '',
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
     authProvider: 'backend' as const,
@@ -1522,11 +1551,12 @@ app.post('/api/profile/complete', requireAuth, (req, res) => {
     user.gameLevels = { ...DEFAULT_GAME_LEVELS };
   }
   const modeKey = gameType as GameModeId;
+  const maxLv = modeKey === 'word-swipe' ? 1200 : 1000;
   if (won === true && modeKey in DEFAULT_GAME_LEVELS) {
     const cur = user.gameLevels[modeKey] ?? 1;
-    const playedLv = Math.min(1000, Math.max(1, Math.floor(Number(completedLevel) || cur)));
-    if (playedLv >= cur && cur < 1000) {
-      user.gameLevels[modeKey] = Math.min(1000, playedLv + 1);
+    const playedLv = Math.min(maxLv, Math.max(1, Math.floor(Number(completedLevel) || cur)));
+    if (playedLv >= cur && cur < maxLv) {
+      user.gameLevels[modeKey] = Math.min(maxLv, playedLv + 1);
     }
   }
 

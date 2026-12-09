@@ -6,6 +6,7 @@ import {
   ShoppingBag,
   Swords,
   User,
+  Users,
 } from 'lucide-react';
 import { NotificationCenter } from './NotificationCenter';
 import { PlayerAvatar } from './PlayerAvatar';
@@ -16,12 +17,17 @@ const BASE_DESKTOP_LINKS: Array<{ id: NavTab; labelKey: string }> = [
   { id: 'home', labelKey: 'navHome' },
   { id: 'games', labelKey: 'navGames' },
   { id: 'daily', labelKey: 'navDaily' },
+  { id: 'friends', labelKey: 'navFriends' },
   { id: 'arena', labelKey: 'navArena' },
   { id: 'shop', labelKey: 'navShop' },
 ];
 
 export function TopHeader() {
-  const { activeTab, setActiveTab, user, isAdmin, t } = useApp();
+  const { activeTab, setActiveTab, user, isAdmin, friendships, incomingFrostGifts, t } = useApp();
+
+  const pendingFriendsBadge =
+    friendships.filter((f) => f.status === 'pending' && f.recipientUid === user.uid).length +
+    incomingFrostGifts.filter((g) => g.status === 'pending').length;
 
   const links = isAdmin
     ? [...BASE_DESKTOP_LINKS, { id: 'admin' as NavTab, labelKey: 'navAdmin' }]
@@ -41,15 +47,16 @@ export function TopHeader() {
         </button>
 
         {/* Zone 2: Concise single-line text nav links */}
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
+        <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
           {links.map((item) => {
             const active = activeTab === item.id;
+            const showFriendsCount = item.id === 'friends' && pendingFriendsBadge > 0;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`whitespace-nowrap shrink-0 py-1 transition cursor-pointer ${
+                className={`whitespace-nowrap shrink-0 py-1 transition cursor-pointer inline-flex items-center gap-1.5 ${
                   active
                     ? 'underline decoration-2 underline-offset-8 font-bold'
                     : 'opacity-75 hover:opacity-100'
@@ -59,7 +66,15 @@ export function TopHeader() {
                   ...(active ? { textDecorationColor: 'var(--bm-accent)' } : {}),
                 }}
               >
-                {t(item.labelKey)}
+                <span>{t(item.labelKey)}</span>
+                {showFriendsCount && (
+                  <span
+                    className="min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-mono-num font-extrabold inline-flex items-center justify-center"
+                    style={{ backgroundColor: 'var(--bm-accent)', color: 'var(--bm-accent-fg)' }}
+                  >
+                    {pendingFriendsBadge > 9 ? '9+' : pendingFriendsBadge}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -97,11 +112,16 @@ export function TopHeader() {
 }
 
 export function MobileBottomNav() {
-  const { activeTab, setActiveTab, isAdmin, t } = useApp();
+  const { activeTab, setActiveTab, isAdmin, user, friendships, incomingFrostGifts, t } = useApp();
+  const pendingFriendsBadge =
+    friendships.filter((f) => f.status === 'pending' && f.recipientUid === user.uid).length +
+    incomingFrostGifts.filter((g) => g.status === 'pending').length;
+
   const tabs: Array<{ id: NavTab; labelKey: string; icon: typeof Home }> = isAdmin
     ? [
         { id: 'home', labelKey: 'navHome', icon: Home },
         { id: 'games', labelKey: 'navGames', icon: Gamepad2 },
+        { id: 'friends', labelKey: 'navFriends', icon: Users },
         { id: 'arena', labelKey: 'navArena', icon: Swords },
         { id: 'shop', labelKey: 'navShop', icon: ShoppingBag },
         { id: 'profile', labelKey: 'navProfile', icon: User },
@@ -111,6 +131,7 @@ export function MobileBottomNav() {
         { id: 'home', labelKey: 'navHome', icon: Home },
         { id: 'games', labelKey: 'navGames', icon: Gamepad2 },
         { id: 'daily', labelKey: 'navDaily', icon: CalendarCheck2 },
+        { id: 'friends', labelKey: 'navFriends', icon: Users },
         { id: 'arena', labelKey: 'navArena', icon: Swords },
         { id: 'shop', labelKey: 'navShop', icon: ShoppingBag },
         { id: 'profile', labelKey: 'navProfile', icon: User },
@@ -119,21 +140,34 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="bm-bottom-nav md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 border-t backdrop-blur-md grid grid-cols-6 items-center"
+      className="bm-bottom-nav md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 border-t backdrop-blur-md grid grid-cols-7 items-center"
     >
       {tabs.map((tab) => {
         const Icon = tab.icon;
         const active = activeTab === tab.id;
+        const showFriendsCount = tab.id === 'friends' && pendingFriendsBadge > 0;
         return (
           <button
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className="h-full flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+            className="h-full relative flex flex-col items-center justify-center gap-0.5 cursor-pointer px-0.5"
             style={active ? { color: 'var(--bm-accent)' } : { color: 'var(--bm-muted)' }}
           >
-            <Icon className="w-5 h-5" />
-            <span className="text-[10px] font-medium tracking-tight">{t(tab.labelKey)}</span>
+            <span className="relative">
+              <Icon className="w-[18px] h-[18px]" />
+              {showFriendsCount && (
+                <span
+                  className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full text-[9px] font-mono-num font-extrabold flex items-center justify-center"
+                  style={{ backgroundColor: 'var(--bm-accent)', color: 'var(--bm-accent-fg)' }}
+                >
+                  {pendingFriendsBadge > 9 ? '9+' : pendingFriendsBadge}
+                </span>
+              )}
+            </span>
+            <span className="text-[9.5px] font-medium tracking-tight truncate max-w-full">
+              {t(tab.labelKey)}
+            </span>
           </button>
         );
       })}

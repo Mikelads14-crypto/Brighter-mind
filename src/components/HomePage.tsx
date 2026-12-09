@@ -59,21 +59,21 @@ const GAME_CARDS: Array<{
   {
     id: 'word-swipe',
     title: 'Word Swipe',
-    subtitle: 'Boxless letter sheets scaling 5×5 up to 14×14 with World Topics & Bonus Word Basket.',
-    meta: '24 World Topics · Word Basket · +40 Coins',
+    subtitle: 'Letter grids scaling 5×5 (Lv.1–50) up to 15×15 Tetraficult (Lv.1200) with Flip Board & Bonus Word Basket.',
+    meta: '1,200 Levels · Flip Board · +Coins & XP',
     icon: Grid2x2,
   },
   {
     id: 'runner',
     title: 'BrightRun Dash 3D',
-    subtitle: 'True endless 3D sprint across shifting biomes with 10 powered runners & Frost Orbs.',
-    meta: '3D Endless Runner · 10 Powers · +Coins & Frost',
+    subtitle: 'Endless Christmas 3D run past festive holiday houses with Magnets, Shields, 2 Hearts & Mid-Run Auto-Save.',
+    meta: 'Endless 3D · Magnet & Shield · Resume Run',
     icon: Footprints,
   },
   {
     id: 'water-sort',
     title: 'Water Sort 1000',
-    subtitle: 'Pour multi-colored liquids across 100 Easy, 200 Medium, 300 Hard & 400 Trifficult levels.',
+    subtitle: 'Realistic glass flasks with flowing water across 100 Easy, 200 Medium, 300 Hard & 400 Trifficult levels.',
     meta: '1,000 Levels · Free on Pro & Ultra',
     icon: Droplets,
   },
@@ -87,8 +87,8 @@ const GAME_CARDS: Array<{
   {
     id: 'chess',
     title: 'Chess 3D',
-    subtitle: 'Interactive Three.js chess board with bot AI, local pass-and-play & 2P online Arena.',
-    meta: '3D Board · Tier Board Styles',
+    subtitle: 'Interactive Three.js chess board with bot AI, offline move replay, pass-and-play & 2P online Arena.',
+    meta: '3D Board · Offline Replay · Tier Styles',
     icon: Crown,
   },
   {
@@ -108,8 +108,8 @@ const GAME_CARDS: Array<{
   {
     id: 'color-check',
     title: 'Color Check',
-    subtitle: 'Spot true ink colors under Stroop traps and pick the odd color tile.',
-    meta: 'Perception · 1,000 Levels · +45 Coins',
+    subtitle: 'Dynamic timed Stroop & shade-hue puzzles scaling from 3×3 to 5×5 as levels get tougher.',
+    meta: 'Dynamic Timer · 1,000 Levels · +Coins',
     icon: Eye,
   },
   {
@@ -314,6 +314,14 @@ export function HomePage() {
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab('friends')}
+              className="bm-control min-h-[48px] px-5 py-3 rounded-xl font-semibold text-sm inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap"
+            >
+              <Users className="w-4 h-4" />
+              <span>{t('navFriends')}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('arena')}
               className="bm-control min-h-[48px] px-5 py-3 rounded-xl font-semibold text-sm inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap"
             >
@@ -372,6 +380,60 @@ export function HomePage() {
 
       {/* Gameplay Audio & Music Bar */}
       <MusicBar />
+
+      {/* Dynamic Quick Theme Bar */}
+      <section className="bm-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Palette className="w-4 h-4 shrink-0" style={{ color: 'var(--bm-accent)' }} />
+          <span className="text-xs sm:text-sm font-bold truncate">
+            Live Theme: {activeThemeName}
+          </span>
+          {themeFeedback && (
+            <span className="text-xs font-semibold" style={{ color: 'var(--bm-accent)' }}>
+              · {themeFeedback}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+          {unlockedThemes.slice(0, 10).map((themeOpt) => {
+            const active = user.activeTheme === themeOpt.id;
+            return (
+              <button
+                key={`top-${themeOpt.id}`}
+                type="button"
+                title={themeOpt.name}
+                aria-label={`Switch theme to ${themeOpt.name}`}
+                onClick={async () => {
+                  const res = await selectOrUnlockTheme(themeOpt.id);
+                  if (res.ok) {
+                    setThemeFeedback(themeOpt.name);
+                    setTimeout(() => setThemeFeedback(null), 2200);
+                  } else {
+                    setThemeFeedback(res.error || 'Could not switch theme.');
+                    setTimeout(() => setThemeFeedback(null), 2600);
+                  }
+                }}
+                className={`w-8 h-8 rounded-lg border-2 shrink-0 transition cursor-pointer inline-flex items-center justify-center ${
+                  active ? 'scale-105 shadow-md' : 'opacity-80 hover:opacity-100'
+                }`}
+                style={{
+                  borderColor: active ? 'var(--bm-text)' : 'var(--bm-hairline)',
+                  background: `linear-gradient(135deg, ${themeOpt.swatches[0]}, ${themeOpt.swatches[1]}, ${themeOpt.swatches[2]})`,
+                }}
+              >
+                {active && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setActiveTab('profile')}
+            className="bm-control min-h-[34px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            All {THEME_OPTIONS.length}
+          </button>
+        </div>
+      </section>
 
       {/* 4-Column Stat Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -484,9 +546,13 @@ export function HomePage() {
                         <Lock className="w-3.5 h-3.5" />
                         {purchaseRule.priceCoins.toLocaleString()}c
                       </span>
+                    ) : card.id === 'runner' ? (
+                      <span className="font-mono-num text-xs opacity-75">
+                        Endless · 2 Hearts
+                      </span>
                     ) : (
                       <span className="font-mono-num text-xs opacity-75">
-                        Lv.{currentLv} / 1,000
+                        Lv.{currentLv} / {card.id === 'word-swipe' ? '1,200' : '1,000'}
                       </span>
                     )}
                   </div>

@@ -5,18 +5,18 @@ import { getLevelTier } from '../../data/levelGenerator';
 import { MusicBar } from '../MusicBar';
 
 const WATER_COLORS = [
-  { id: 'ruby', name: 'Ruby', hex: '#ef4444' },
-  { id: 'cobalt', name: 'Cobalt', hex: '#3b82f6' },
-  { id: 'emerald', name: 'Emerald', hex: '#22c55e' },
-  { id: 'amber', name: 'Amber', hex: '#facc15' },
-  { id: 'violet', name: 'Violet', hex: '#a855f7' },
-  { id: 'cyan', name: 'Cyan', hex: '#06b6d4' },
-  { id: 'coral', name: 'Coral', hex: '#fb7185' },
-  { id: 'orange', name: 'Tangerine', hex: '#f97316' },
-  { id: 'lime', name: 'Lime', hex: '#84cc16' },
-  { id: 'indigo', name: 'Indigo', hex: '#6366f1' },
-  { id: 'teal', name: 'Teal', hex: '#14b8a6' },
-  { id: 'magenta', name: 'Magenta', hex: '#ec4899' },
+  { id: 'ruby', name: 'Ruby', hex: '#ef4444', deepHex: '#991b1b' },
+  { id: 'cobalt', name: 'Cobalt', hex: '#3b82f6', deepHex: '#1e3a8a' },
+  { id: 'emerald', name: 'Emerald', hex: '#22c55e', deepHex: '#166534' },
+  { id: 'amber', name: 'Amber', hex: '#facc15', deepHex: '#a16207' },
+  { id: 'violet', name: 'Violet', hex: '#a855f7', deepHex: '#581c87' },
+  { id: 'cyan', name: 'Cyan', hex: '#06b6d4', deepHex: '#155e75' },
+  { id: 'coral', name: 'Coral', hex: '#fb7185', deepHex: '#9f1239' },
+  { id: 'orange', name: 'Tangerine', hex: '#f97316', deepHex: '#9a3412' },
+  { id: 'lime', name: 'Lime', hex: '#84cc16', deepHex: '#3f6212' },
+  { id: 'indigo', name: 'Indigo', hex: '#6366f1', deepHex: '#312e81' },
+  { id: 'teal', name: 'Teal', hex: '#14b8a6', deepHex: '#115e59' },
+  { id: 'magenta', name: 'Magenta', hex: '#ec4899', deepHex: '#831843' },
 ];
 
 const TUBE_CAP = 4;
@@ -118,6 +118,7 @@ export function WaterSortGame({
   const [tubes, setTubes] = useState<number[][]>(initialTubes);
   const [history, setHistory] = useState<number[][][]>([]);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [pourSplash, setPourSplash] = useState<{ targetIdx: number; hex: string } | null>(null);
   const [moves, setMoves] = useState(0);
   const [extraTubeUsed, setExtraTubeUsed] = useState(false);
 
@@ -125,9 +126,16 @@ export function WaterSortGame({
     setTubes(initialTubes.map((t) => [...t]));
     setHistory([]);
     setSelectedIdx(null);
+    setPourSplash(null);
     setMoves(0);
     setExtraTubeUsed(false);
   }, [initialTubes, level]);
+
+  useEffect(() => {
+    if (!pourSplash) return;
+    const t = window.setTimeout(() => setPourSplash(null), 320);
+    return () => window.clearTimeout(t);
+  }, [pourSplash]);
 
   const handleTubeClick = (idx: number) => {
     if (selectedIdx === null) {
@@ -170,8 +178,10 @@ export function WaterSortGame({
       if (popped !== undefined) nextTubes[idx].push(popped);
     }
 
+    const splashColor = WATER_COLORS[topColor % WATER_COLORS.length].hex;
     setHistory((prev) => [...prev, snapshot]);
     setTubes(nextTubes);
+    setPourSplash({ targetIdx: idx, hex: splashColor });
     setSelectedIdx(null);
     setMoves((m) => m + 1);
     playSound('tap');
@@ -186,7 +196,7 @@ export function WaterSortGame({
         score,
         true,
         tier.coinReward + bonus,
-        tier.gemReward + (difficulty.label === 'Trifficult' ? 4 : 1),
+        tier.gemReward + (difficulty.label === 'Trifficult' ? 2 : 0),
         tier.xpReward + bonus * 2,
         `Water Sort Lv.${level} (${difficulty.label}) sorted in ${moves + 1} pours!`,
       );
@@ -265,38 +275,84 @@ export function WaterSortGame({
       </div>
 
       <div className="bm-card rounded-2xl border border-white/15 p-3.5 sm:p-7">
-        <div className="flex flex-wrap items-end justify-center gap-2.5 sm:gap-5 min-h-[220px] sm:min-h-[250px]">
+        <div className="flex flex-wrap items-end justify-center gap-3 sm:gap-5 min-h-[225px] sm:min-h-[260px]">
           {tubes.map((tube, idx) => {
             const isSel = selectedIdx === idx;
             const complete = isTubeComplete(tube);
+            const isReceivingPour = pourSplash?.targetIdx === idx;
             return (
               <button
                 key={idx}
                 type="button"
                 onClick={() => handleTubeClick(idx)}
-                aria-label={`Bottle ${idx + 1} with ${tube.length} layers`}
-                className={`relative flex flex-col-reverse justify-start w-12 sm:w-16 h-36 sm:h-48 rounded-b-3xl rounded-t-lg border-2 p-1 transition-all cursor-pointer ${
+                aria-label={`Flask ${idx + 1} with ${tube.length} layers`}
+                className={`relative flex flex-col-reverse justify-start w-13 sm:w-[68px] h-38 sm:h-52 rounded-b-[26px] rounded-t-xl border-2 p-1 pt-2 transition-all duration-200 cursor-pointer overflow-visible ${
                   isSel
-                    ? '-translate-y-4 border-amber-400 shadow-[0_0_20px_rgba(250,204,21,0.45)]'
+                    ? '-translate-y-4 rotate-[-6deg] border-amber-300 shadow-[0_12px_24px_rgba(250,204,21,0.4)]'
                     : complete
-                      ? 'border-emerald-400 bg-emerald-500/10'
-                      : 'border-white/35 bg-white/5 hover:border-white/60'
+                      ? 'border-emerald-300 bg-emerald-400/10 shadow-[0_0_18px_rgba(52,211,153,0.28)]'
+                      : 'border-white/40 bg-white/5 hover:border-white/70 shadow-[inset_0_2px_10px_rgba(255,255,255,0.12)]'
                 }`}
               >
-                {/* Glass rim */}
-                <div className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 w-[112%] h-2 rounded-full border border-white/35 bg-white/10" />
+                {/* Flared Glass Lip */}
+                <div className="pointer-events-none absolute -top-1.5 left-1/2 -translate-x-1/2 w-[116%] h-2.5 rounded-full border-2 border-white/45 bg-white/15 shadow-sm z-30" />
+
+                {/* Active Pour Stream */}
+                {isReceivingPour && pourSplash && (
+                  <div
+                    className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 w-2 h-14 rounded-full z-20 opacity-90"
+                    style={{
+                      background: `linear-gradient(180deg, rgba(255,255,255,0.65), ${pourSplash.hex})`,
+                    }}
+                  />
+                )}
+
+                {/* Glass Refraction Sheen Overlay */}
+                <div
+                  className="pointer-events-none absolute inset-0 rounded-b-[24px] rounded-t-lg z-20"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.06) 24%, transparent 55%, rgba(255,255,255,0.16) 92%)',
+                  }}
+                />
+
                 {tube.map((colorIdx, layerIdx) => {
                   const col = WATER_COLORS[colorIdx % WATER_COLORS.length];
+                  const isTopLayer = layerIdx === tube.length - 1;
+                  const isBottomLayer = layerIdx === 0;
                   return (
                     <div
                       key={layerIdx}
-                      className="w-full h-[23%] rounded-sm transition-all duration-200 border-t border-white/25"
+                      className="relative w-full h-[22.5%] overflow-hidden transition-all duration-200"
                       style={{
-                        backgroundColor: col.hex,
-                        borderBottomLeftRadius: layerIdx === 0 ? '18px' : '4px',
-                        borderBottomRightRadius: layerIdx === 0 ? '18px' : '4px',
+                        background: `linear-gradient(180deg, rgba(255,255,255,0.28) 0%, ${col.hex} 28%, ${col.deepHex} 100%)`,
+                        borderBottomLeftRadius: isBottomLayer ? '20px' : '2px',
+                        borderBottomRightRadius: isBottomLayer ? '20px' : '2px',
+                        borderTopLeftRadius: isTopLayer ? '6px' : '0px',
+                        borderTopRightRadius: isTopLayer ? '6px' : '0px',
                       }}
-                    />
+                    >
+                      {/* Realistic Top Meniscus Wave */}
+                      {isTopLayer && (
+                        <div
+                          className="bm-water-wave pointer-events-none absolute -top-1 left-0 w-[135%] h-2.5 rounded-full opacity-75"
+                          style={{
+                            background:
+                              'radial-gradient(ellipse at center, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0.2) 70%, transparent 100%)',
+                          }}
+                        />
+                      )}
+
+                      {/* Subtle Rising Micro-Bubbles */}
+                      <span
+                        className="bm-water-bubble pointer-events-none absolute bottom-1 left-2 w-1.5 h-1.5 rounded-full bg-white/55"
+                        style={{ animationDelay: `${(idx * 0.25 + layerIdx * 0.4) % 2}s` }}
+                      />
+                      <span
+                        className="bm-water-bubble pointer-events-none absolute bottom-0.5 right-2.5 w-1 h-1 rounded-full bg-white/45"
+                        style={{ animationDelay: `${(idx * 0.4 + layerIdx * 0.65) % 2}s` }}
+                      />
+                    </div>
                   );
                 })}
               </button>

@@ -444,7 +444,7 @@ export function ProfilePage() {
                 />
                 <span>
                   {isSuperAdmin
-                    ? `Super Admin (Ultra 5K) active — all ${THEME_OPTIONS.length} themes, ${BACKGROUND_OPTIONS.length} backgrounds, ${RUNNER_CHARACTERS.length} 3D runners, +5,000 Coins & +50 Frost Coins daily, plus Free/Plus/Pro/Ultra tier grants.`
+                    ? `Super Admin (Ultra 5K) active — all ${THEME_OPTIONS.length} themes, ${BACKGROUND_OPTIONS.length} backgrounds, ${RUNNER_CHARACTERS.length} 3D runners, +5,000 Coins & +100 Frost Coins daily, plus Free/Plus/Pro/Ultra tier grants.`
                     : isExecutiveAdmin
                       ? 'Executive Admin (Pro 4K) active — all user oversight, Stop Account control, +1,000 Coins & +25 Frost Coins daily & 4K Pro visuals.'
                       : 'Admin privileges active.'}

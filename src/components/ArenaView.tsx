@@ -26,6 +26,7 @@ import { Scrabble3DGame, type ScrabbleSyncedState } from './games/Scrabble3DGame
 import { useApp } from '../context/AppContext';
 import { playSound } from '../data/gamesContent';
 import { generateWordSwipeLevel } from '../data/levelGenerator';
+import { checkMessageModeration } from '../data/moderation';
 import {
   MATH_BANK_SIZE,
   SCIENCE_BANK_SIZE,
@@ -142,9 +143,6 @@ const MODE_NAMES: Record<ArenaMode, string> = {
 };
 
 const LUDO_SEAT_COLORS: LudoColor[] = ['red', 'green', 'yellow', 'blue'];
-const EMOJI_PATTERN = /\p{Extended_Pictographic}|\uFE0F|\u200D/u;
-const EXPLICIT_WORDS_PATTERN =
-  /\b(fuck|fucking|fucker|shit|shitty|bitch|asshole|bastard|dickhead|pussy|cunt|slut|whore|nigger|nigga|faggot|motherfucker|cock|porn|sexting|rape|kill\s*yourself|kys)\b/i;
 
 function shuffleLetters(word: string): string {
   const letters = word.split('');
@@ -712,8 +710,8 @@ export function ArenaView() {
       gameType: `arena-${activeRoom.mode}`,
       score: me?.score ?? 0,
       won,
-      coinsEarned: won ? 80 : 35,
-      gemsEarned: won ? 6 : 2,
+      coinsEarned: won ? 130 : 45,
+      gemsEarned: won ? 2 : 0,
       xpEarned: won ? 160 : 70,
     });
   }, [activeRoom, myRoomClientId, recordGameCompletion]);
@@ -977,16 +975,17 @@ export function ArenaView() {
     e.preventDefault();
     const text = chatDraft.trim();
     if (!text) return;
-    if (EMOJI_PATTERN.test(text)) {
+    const mod = checkMessageModeration(text);
+    if (!mod.ok) {
       playSound('error');
-      setChatNotice('Emojis are not allowed in Brighter Mind 2026 chat. Text only please.');
-      return;
-    }
-    if (EXPLICIT_WORDS_PATTERN.test(text)) {
-      const reason = 'Automatic moderation freeze: explicit chat language';
-      setFrozenBanner(reason);
-      setChatDraft('');
-      await freezeForModeration(reason);
+      if (mod.reason === 'explicit') {
+        const reason = 'Automatic moderation freeze: explicit chat language';
+        setFrozenBanner(reason);
+        setChatDraft('');
+        await freezeForModeration(reason);
+      } else {
+        setChatNotice('Emojis are not allowed in chat. Please use text only.');
+      }
       return;
     }
     setChatNotice(null);
@@ -1006,17 +1005,18 @@ export function ArenaView() {
     if (!activeRoom) return;
     const text = roomChatDraft.trim();
     if (!text) return;
-    if (EMOJI_PATTERN.test(text)) {
+    const mod = checkMessageModeration(text);
+    if (!mod.ok) {
       playSound('error');
-      setRoomChatNotice('Emojis are not allowed in chat. Text only please.');
-      return;
-    }
-    if (EXPLICIT_WORDS_PATTERN.test(text)) {
-      const reason = 'Automatic moderation freeze: explicit room chat language';
-      setFrozenBanner(reason);
-      setRoomChatDraft('');
-      await handleLeaveRoom();
-      await freezeForModeration(reason);
+      if (mod.reason === 'explicit') {
+        const reason = 'Automatic moderation freeze: explicit room chat language';
+        setFrozenBanner(reason);
+        setRoomChatDraft('');
+        await handleLeaveRoom();
+        await freezeForModeration(reason);
+      } else {
+        setRoomChatNotice('Emojis are not allowed in room chat. Please use text only.');
+      }
       return;
     }
     setRoomChatNotice(null);
@@ -1039,8 +1039,8 @@ export function ArenaView() {
             gameType: 'arena-practice',
             score,
             won,
-            coinsEarned: won ? 45 : 20,
-            gemsEarned: won ? 3 : 1,
+            coinsEarned: won ? 75 : 28,
+            gemsEarned: won ? 1 : 0,
             xpEarned: won ? 95 : 45,
           })
         }

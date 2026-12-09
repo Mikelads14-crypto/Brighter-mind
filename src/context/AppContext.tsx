@@ -6,6 +6,7 @@ import {
   ALL_RUNNER_IDS,
   ALL_THEME_IDS,
   auth,
+  claimFrostCoinGift,
   claimTierAndAdminRewardsFirestore,
   createUserNotification,
   deleteGoogleUserAccount,
@@ -23,11 +24,18 @@ import {
   markNotificationRead,
   recordGoogleProgress,
   removeArenaPresence,
+  removeFriendship,
+  respondToFriendRequest,
   sanitizeProfilePicture,
+  sendFriendMessage,
+  sendFriendRequest,
+  sendFrostCoinsToFriend,
   setGoogleUserStoppedStatus,
   setGoogleUserTierStatus,
   signInWithRedirect,
   subscribeToArenaPresence,
+  subscribeToFriendships,
+  subscribeToFrostTransfers,
   subscribeToNotifications,
   subscribeToUserProfile,
   syncPublicLeaderboard,
@@ -36,6 +44,7 @@ import {
   upsertArenaPresence,
 } from '../firebase';
 import { translate } from '../data/i18n';
+import { checkMessageModeration } from '../data/moderation';
 import {
   BACKGROUND_OPTIONS,
   BOARD_STYLE_OPTIONS,
@@ -53,6 +62,8 @@ import type {
   BoardStyleId,
   ColorMode,
   DailyChallengeItem,
+  FriendshipRecord,
+  FrostTransferRecord,
   GameModeId,
   LanguageCode,
   LeaderboardEntry,
@@ -133,6 +144,8 @@ const DEFAULT_GUEST: UserProfile = {
   lastAdminBonusDate: '',
   lastDailyTierDate: '',
   lastMonthlyFrostDate: '',
+  lastChristmasGiftDate: '',
+  lastClaimedGiftId: '',
   authProvider: 'guest',
 };
 
@@ -254,6 +267,32 @@ interface AppContextValue {
     roomCode?: string;
   }) => Promise<void>;
   onlinePlayers: OnlinePlayerPresence[];
+  friendships: FriendshipRecord[];
+  incomingFrostGifts: FrostTransferRecord[];
+  sentFrostGifts: FrostTransferRecord[];
+  sendFriendRequestAction: (target: {
+    uid: string;
+    displayName: string;
+    profilePicture?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  respondFriendRequestAction: (
+    pairId: string,
+    accept: boolean,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  removeFriendshipAction: (pairId: string) => Promise<{ ok: boolean; error?: string }>;
+  sendFriendMessageAction: (
+    pairId: string,
+    recipientUid: string,
+    text: string,
+  ) => Promise<{ ok: boolean; error?: string; frozeAccount?: boolean }>;
+  sendFrostGiftAction: (
+    target: { uid: string; displayName: string },
+    amount: number,
+    note?: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  claimFrostGiftAction: (
+    transferId: string,
+  ) => Promise<{ ok: boolean; error?: string; amount?: number; fromName?: string }>;
   sendArenaInvite: (targetUid: string, roomCode: string, modeLabel?: string) => Promise<boolean>;
   signUpWithBackend: (displayName: string, email: string, password: string) => Promise<boolean>;
   logInWithBackend: (email: string, password: string) => Promise<boolean>;
@@ -396,6 +435,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayerPresence[]>([]);
+  const [friendships, setFriendships] = useState<FriendshipRecord[]>([]);
+  const [incomingFrostGifts, setIncomingFrostGifts] = useState<FrostTransferRecord[]>([]);
+  const [sentFrostGifts, setSentFrostGifts] = useState<FrostTransferRecord[]>([]);
   const [adminDailyClaimNotice, setAdminDailyClaimNotice] = useState<string | null>(null);
   const loggedSessionUidRef = useRef<string | null>(null);
   const resolvedRewardKeysRef = useRef<Set<string>>(new Set());
@@ -587,14 +629,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             unlockedRunners: res.unlockedRunners,
             lastDailyTierDate: res.lastDailyTierDate,
             lastMonthlyFrostDate: res.lastMonthlyFrostDate,
+            lastChristmasGiftDate: res.lastChristmasGiftDate,
           };
+          if (res.christmasGiftAdded > 0) {
+            createUserNotification(profile.uid, {
+              type: 'frost_gift',
+              title: 'Christmas Day Gift (Dec 25)!',
+              body: `Happy Christmas! You received +${res.christmasGiftAdded} Frost Coins for being online on Dec 25.`,
+            }).catch(() => {});
+          }
           if (res.notice) {
             setAdminDailyClaimNotice(res.notice);
-            createUserNotification(profile.uid, {
-              type: 'reward',
-              title: 'Tier Reward Claimed',
-              body: res.notice,
-            }).catch(() => {});
+            if (res.christmasGiftAdded === 0 || res.coinsAdded > 0 || res.frostAdded > res.christmasGiftAdded) {
+              createUserNotification(profile.uid, {
+                type: 'reward',
+                title: 'Tier Reward Claimed',
+                body: res.notice,
+              }).catch(() => {});
+            }
             logFirestoreActivity(updated, {
               actionType: getVerifiedAdminRole(profile.email, auth.currentUser?.emailVerified)
                 ? 'admin'
@@ -622,6 +674,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser && isOnline) {
+        if (explicitAuthInFlightRef.current) {
+          setAuthReady(true);
+          return;
+        }
         try {
           await fbUser.getIdToken().catch(() => {});
           const isGoogleProvider = fbUser.providerData.some((p) => p.providerId === 'google.com');
@@ -646,7 +702,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const firstMsg = (firstErr instanceof Error ? firstErr.message : String(firstErr)).toLowerCase();
             if (firstMsg.includes('permission-denied') || firstMsg.includes('missing or insufficient permissions')) {
               await fbUser.getIdToken(true).catch(() => {});
-              await new Promise((r) => setTimeout(r, 180));
+              await new Promise((r) => setTimeout(r, 220));
               loaded = await loadOrCreateGoogleProfile(
                 fbUser.uid,
                 fallbackName,
@@ -685,12 +741,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return unsub;
   }, [commitUser, isOnline, maybeClaimTierAndAdminRewards]);
 
-  // Real-time Firestore profile sync, notifications, and live online presence listeners
+  // Real-time Firestore profile sync, notifications, friendships, Frost gifts, and live online presence listeners
   const activeFbUid = authReady && isOnline && auth.currentUser?.uid === user.uid && !backendToken ? user.uid : null;
   const activeFbProvider: 'google' | 'backend' = user.authProvider === 'google' ? 'google' : 'backend';
 
   useEffect(() => {
-    if (!activeFbUid) return;
+    if (!activeFbUid) {
+      setFriendships([]);
+      setIncomingFrostGifts([]);
+      setSentFrostGifts([]);
+      return;
+    }
     const unsubProfile = subscribeToUserProfile(activeFbUid, activeFbProvider, (fresh) => {
       const prevTier = userRef.current.tier;
       commitUser(fresh);
@@ -705,9 +766,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const unsubNotifs = subscribeToNotifications(activeFbUid, (items) => {
       setNotifications(items);
     });
+    const unsubFriends = subscribeToFriendships(activeFbUid, (items) => {
+      setFriendships(items);
+    });
+    const unsubGifts = subscribeToFrostTransfers(activeFbUid, (incoming, sent) => {
+      setIncomingFrostGifts(incoming);
+      setSentFrostGifts(sent);
+    });
     return () => {
       unsubProfile();
       unsubNotifs();
+      unsubFriends();
+      unsubGifts();
     };
   }, [activeFbProvider, activeFbUid, commitUser]);
 
@@ -1035,6 +1105,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     lastPresenceKeyRef.current = '';
     setBackendToken(null);
     setNotifications([]);
+    setFriendships([]);
+    setIncomingFrostGifts([]);
+    setSentFrostGifts([]);
     commitUser(DEFAULT_GUEST);
     setActiveTab('home');
   }, [commitUser, isOnline]);
@@ -1655,47 +1728,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const unlockGame = useCallback(
     async (gameId: PurchasableGameId): Promise<{ ok: boolean; error?: string }> => {
-      if (user.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
       const rule = PURCHASABLE_GAMES.find((g) => g.id === gameId);
       if (!rule) return { ok: false, error: 'Game not found.' };
-      if (isSuperAdmin || rule.freeOnTiers.includes(effectiveTier) || user.unlockedGames?.includes(gameId)) {
+      if (isSuperAdmin || rule.freeOnTiers.includes(effectiveTier) || curUser.unlockedGames?.includes(gameId)) {
         return { ok: true };
       }
-      if (user.coins < rule.priceCoins) {
+      if (curUser.coins < rule.priceCoins) {
         return { ok: false, error: `Need ${rule.priceCoins.toLocaleString()} Coins to unlock ${rule.title}.` };
       }
 
-      const nextCoins = user.coins - rule.priceCoins;
-      const nextGames = Array.from(new Set<PurchasableGameId>([...(user.unlockedGames || []), gameId]));
-      setUser((prev) => ({
+      const nextCoins = curUser.coins - rule.priceCoins;
+      const nextGames = Array.from(new Set<PurchasableGameId>([...(curUser.unlockedGames || []), gameId]));
+      commitUser((prev) => ({
         ...prev,
         coins: nextCoins,
         unlockedGames: nextGames,
       }));
 
       if (!isOnline) return { ok: true };
-      if (isFirebaseBackedUser) {
-        await updateGoogleUnlock(user.uid, {
-          coins: nextCoins,
-          gems: user.gems,
-          frostCoins: user.frostCoins,
-          unlockedThemes: user.unlockedThemes,
-          unlockedBackgrounds: user.unlockedBackgrounds,
-          unlockedRunners: user.unlockedRunners,
-          unlockedGames: nextGames,
-          unlockedBoardStyles: user.unlockedBoardStyles,
-          activeTheme: user.activeTheme,
-          activeBackground: user.activeBackground,
-          activeRunner: user.activeRunner,
-          activeBoardStyle: user.activeBoardStyle,
-        });
-        logFirestoreActivity(user, {
-          actionType: 'unlock',
-          detail: `Unlocked game "${rule.title}"`,
-          coinsDelta: -rule.priceCoins,
-          gemsDelta: 0,
-        });
-      } else if (user.authProvider === 'backend' && backendToken) {
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
+        try {
+          await updateGoogleUnlock(curUser.uid, {
+            coins: nextCoins,
+            gems: curUser.gems,
+            frostCoins: curUser.frostCoins,
+            unlockedThemes: curUser.unlockedThemes,
+            unlockedBackgrounds: curUser.unlockedBackgrounds,
+            unlockedRunners: curUser.unlockedRunners,
+            unlockedGames: nextGames,
+            unlockedBoardStyles: curUser.unlockedBoardStyles,
+            activeTheme: curUser.activeTheme,
+            activeBackground: curUser.activeBackground,
+            activeRunner: curUser.activeRunner,
+            activeBoardStyle: curUser.activeBoardStyle,
+          });
+          logFirestoreActivity(curUser, {
+            actionType: 'unlock',
+            detail: `Unlocked game "${rule.title}"`,
+            coinsDelta: -rule.priceCoins,
+            gemsDelta: 0,
+          });
+        } catch (err) {
+          return { ok: false, error: formatFirebaseAuthError(err) };
+        }
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         const res = await fetch('/api/profile/unlock', {
           method: 'POST',
           headers: {
@@ -1706,12 +1785,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => null);
         if (res && res.ok) {
           const data = await res.json();
-          setUser(data.user);
+          commitUser(data.user);
         }
       }
       return { ok: true };
     },
-    [backendToken, effectiveTier, isFirebaseBackedUser, isOnline, isSuperAdmin, user],
+    [backendToken, commitUser, effectiveTier, isOnline, isSuperAdmin],
   );
 
   const canUseBoardStyle = useCallback(
@@ -1730,28 +1809,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       styleId: BoardStyleId,
       currency: PurchaseCurrency = 'coins',
     ): Promise<{ ok: boolean; error?: string }> => {
-      if (user.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
       const styleObj = BOARD_STYLE_OPTIONS.find((s) => s.id === styleId);
       if (!styleObj) return { ok: false, error: 'Board style not found.' };
 
-      const owned = user.unlockedBoardStyles || ['classic-wood'];
+      const owned = curUser.unlockedBoardStyles || ['classic-wood'];
       const alreadyAvailable = isSuperAdmin || styleObj.freeOnTiers.includes(effectiveTier) || owned.includes(styleId);
       if (alreadyAvailable) {
-        setUser((prev) => ({
+        commitUser((prev) => ({
           ...prev,
           activeBoardStyle: styleId,
           unlockedBoardStyles: isSuperAdmin ? ALL_BOARD_STYLE_IDS : owned,
         }));
         if (!isOnline) return { ok: true };
-        if (isFirebaseBackedUser) {
-          await updateGoogleCustomization(user.uid, {
-            activeTheme: user.activeTheme,
-            colorMode: user.colorMode,
-            activeBackground: user.activeBackground,
-            activeRunner: user.activeRunner,
-            activeBoardStyle: styleId,
-          });
-        } else if (user.authProvider === 'backend' && backendToken) {
+        const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+        if (fbBacked) {
+          try {
+            await updateGoogleCustomization(curUser.uid, {
+              activeTheme: curUser.activeTheme,
+              colorMode: curUser.colorMode,
+              activeBackground: curUser.activeBackground,
+              activeRunner: curUser.activeRunner,
+              activeBoardStyle: styleId,
+            });
+          } catch (err) {
+            return { ok: false, error: formatFirebaseAuthError(err) };
+          }
+        } else if (curUser.authProvider === 'backend' && backendToken) {
           await fetch('/api/profile', {
             method: 'PATCH',
             headers: {
@@ -1764,23 +1849,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       }
 
-      if (currency === 'frostCoins' && user.frostCoins < styleObj.priceFrostCoins) {
+      if (currency === 'frostCoins' && curUser.frostCoins < styleObj.priceFrostCoins) {
         return { ok: false, error: `Need ${styleObj.priceFrostCoins} Frost Coins to unlock.` };
       }
-      if (currency === 'gems' && user.gems < styleObj.priceGems) {
+      if (currency === 'gems' && curUser.gems < styleObj.priceGems) {
         return { ok: false, error: `Need ${styleObj.priceGems} gems to unlock.` };
       }
-      if (currency === 'coins' && user.coins < styleObj.priceCoins) {
+      if (currency === 'coins' && curUser.coins < styleObj.priceCoins) {
         return { ok: false, error: `Need ${styleObj.priceCoins} coins to unlock.` };
       }
 
-      const nextCoins = currency === 'coins' ? user.coins - styleObj.priceCoins : user.coins;
-      const nextGems = currency === 'gems' ? user.gems - styleObj.priceGems : user.gems;
+      const nextCoins = currency === 'coins' ? curUser.coins - styleObj.priceCoins : curUser.coins;
+      const nextGems = currency === 'gems' ? curUser.gems - styleObj.priceGems : curUser.gems;
       const nextFrost =
-        currency === 'frostCoins' ? user.frostCoins - styleObj.priceFrostCoins : user.frostCoins;
+        currency === 'frostCoins' ? curUser.frostCoins - styleObj.priceFrostCoins : curUser.frostCoins;
       const nextStyles = Array.from(new Set<BoardStyleId>([...owned, styleId]));
 
-      setUser((prev) => ({
+      commitUser((prev) => ({
         ...prev,
         coins: nextCoins,
         gems: nextGems,
@@ -1790,28 +1875,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
 
       if (!isOnline) return { ok: true };
-      if (isFirebaseBackedUser) {
-        await updateGoogleUnlock(user.uid, {
-          coins: nextCoins,
-          gems: nextGems,
-          frostCoins: nextFrost,
-          unlockedThemes: user.unlockedThemes,
-          unlockedBackgrounds: user.unlockedBackgrounds,
-          unlockedRunners: user.unlockedRunners,
-          unlockedGames: user.unlockedGames,
-          unlockedBoardStyles: nextStyles,
-          activeTheme: user.activeTheme,
-          activeBackground: user.activeBackground,
-          activeRunner: user.activeRunner,
-          activeBoardStyle: styleId,
-        });
-        logFirestoreActivity(user, {
-          actionType: 'unlock',
-          detail: `Unlocked 3D board style "${styleObj.name}"`,
-          coinsDelta: currency === 'coins' ? -styleObj.priceCoins : 0,
-          gemsDelta: currency === 'gems' ? -styleObj.priceGems : 0,
-        });
-      } else if (user.authProvider === 'backend' && backendToken) {
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
+        try {
+          await updateGoogleUnlock(curUser.uid, {
+            coins: nextCoins,
+            gems: nextGems,
+            frostCoins: nextFrost,
+            unlockedThemes: curUser.unlockedThemes,
+            unlockedBackgrounds: curUser.unlockedBackgrounds,
+            unlockedRunners: curUser.unlockedRunners,
+            unlockedGames: curUser.unlockedGames,
+            unlockedBoardStyles: nextStyles,
+            activeTheme: curUser.activeTheme,
+            activeBackground: curUser.activeBackground,
+            activeRunner: curUser.activeRunner,
+            activeBoardStyle: styleId,
+          });
+          logFirestoreActivity(curUser, {
+            actionType: 'unlock',
+            detail: `Unlocked 3D board style "${styleObj.name}"`,
+            coinsDelta: currency === 'coins' ? -styleObj.priceCoins : 0,
+            gemsDelta: currency === 'gems' ? -styleObj.priceGems : 0,
+          });
+        } catch (err) {
+          return { ok: false, error: formatFirebaseAuthError(err) };
+        }
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         const res = await fetch('/api/profile/unlock', {
           method: 'POST',
           headers: {
@@ -1822,12 +1912,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => null);
         if (res && res.ok) {
           const data = await res.json();
-          setUser(data.user);
+          commitUser(data.user);
         }
       }
       return { ok: true };
     },
-    [backendToken, effectiveTier, isFirebaseBackedUser, isOnline, isSuperAdmin, user],
+    [backendToken, commitUser, effectiveTier, isOnline, isSuperAdmin],
   );
 
   const claimWeeklyXpAward = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
@@ -2040,6 +2130,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       stopped: boolean,
       reason?: string,
     ): Promise<{ ok: boolean; error?: string }> => {
+      const curUser = userRef.current;
       if (!isOnline) {
         return { ok: false, error: 'You are offline. Reconnect to manage accounts.' };
       }
@@ -2049,7 +2140,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         if (provider === 'google') {
           await setGoogleUserStoppedStatus(uid, stopped, reason);
-          await logFirestoreActivity(user, {
+          await logFirestoreActivity(curUser, {
             actionType: 'admin',
             detail: `${stopped ? 'Froze' : 'Reactivated'} Google account ${uid.slice(0, 8)}`,
             coinsDelta: 0,
@@ -2079,7 +2170,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    [isAdmin, isOnline, refreshLeaderboard, user],
+    [isAdmin, isOnline, refreshLeaderboard],
   );
 
   const adminDeleteUser = useCallback(
@@ -2087,19 +2178,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       provider: 'google' | 'backend',
       uid: string,
     ): Promise<{ ok: boolean; error?: string }> => {
+      const curUser = userRef.current;
       if (!isOnline) {
         return { ok: false, error: 'You are offline. Reconnect to manage accounts.' };
       }
       if (!isSuperAdmin || !auth.currentUser) {
         return { ok: false, error: 'Only the Super Admin can delete accounts.' };
       }
-      if (uid === user.uid) {
+      if (uid === curUser.uid) {
         return { ok: false, error: 'You cannot delete your active Super Admin account.' };
       }
       try {
         if (provider === 'google') {
           await deleteGoogleUserAccount(uid);
-          await logFirestoreActivity(user, {
+          await logFirestoreActivity(curUser, {
             actionType: 'admin',
             detail: `Deleted Google account ${uid.slice(0, 8)}`,
             coinsDelta: 0,
@@ -2128,28 +2220,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    [isOnline, isSuperAdmin, refreshLeaderboard, user],
+    [isOnline, isSuperAdmin, refreshLeaderboard],
   );
 
   const freezeForModeration = useCallback(
     async (reason: string) => {
+      const curUser = userRef.current;
       if (isAdmin) return;
       const cleanReason = reason.slice(0, 200);
-      setUser((prev) => ({
+      commitUser((prev) => ({
         ...prev,
         accountStopped: true,
         freezeReason: cleanReason,
       }));
       if (!isOnline) return;
-      if (isFirebaseBackedUser) {
-        await freezeUserForModeration(user.uid, cleanReason).catch(() => {});
-        logFirestoreActivity(user, {
+      const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
+      if (fbBacked) {
+        await freezeUserForModeration(curUser.uid, cleanReason).catch(() => {});
+        logFirestoreActivity(curUser, {
           actionType: 'admin',
           detail: `Auto-froze account (${cleanReason})`,
           coinsDelta: 0,
           gemsDelta: 0,
         });
-      } else if (user.authProvider === 'backend' && backendToken) {
+      } else if (curUser.authProvider === 'backend' && backendToken) {
         await fetch('/api/moderation/freeze', {
           method: 'POST',
           headers: {
@@ -2160,16 +2254,172 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => {});
       }
     },
-    [backendToken, isAdmin, isFirebaseBackedUser, isOnline, user],
+    [backendToken, commitUser, isAdmin, isOnline],
+  );
+
+  const sendFriendRequestAction = useCallback(
+    async (target: {
+      uid: string;
+      displayName: string;
+      profilePicture?: string;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
+      if (!isOnline || !auth.currentUser || auth.currentUser.uid !== curUser.uid) {
+        return { ok: false, error: 'Sign in with a cloud account while online to add friends.' };
+      }
+      try {
+        await sendFriendRequest(curUser, target);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: formatFirebaseAuthError(err) };
+      }
+    },
+    [isOnline],
+  );
+
+  const respondFriendRequestAction = useCallback(
+    async (pairId: string, accept: boolean): Promise<{ ok: boolean; error?: string }> => {
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
+      if (!isOnline || !auth.currentUser || auth.currentUser.uid !== curUser.uid) {
+        return { ok: false, error: 'Online cloud account required.' };
+      }
+      try {
+        await respondToFriendRequest(pairId, accept, curUser);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: formatFirebaseAuthError(err) };
+      }
+    },
+    [isOnline],
+  );
+
+  const removeFriendshipAction = useCallback(
+    async (pairId: string): Promise<{ ok: boolean; error?: string }> => {
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
+      if (!isOnline || !auth.currentUser || auth.currentUser.uid !== curUser.uid) {
+        return { ok: false, error: 'Online cloud account required.' };
+      }
+      try {
+        await removeFriendship(pairId);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: formatFirebaseAuthError(err) };
+      }
+    },
+    [isOnline],
+  );
+
+  const sendFriendMessageAction = useCallback(
+    async (
+      pairId: string,
+      recipientUid: string,
+      text: string,
+    ): Promise<{ ok: boolean; error?: string; frozeAccount?: boolean }> => {
+      const curUser = userRef.current;
+      if (curUser.accountStopped) {
+        return { ok: false, error: curUser.freezeReason || 'Account is currently frozen.' };
+      }
+      const mod = checkMessageModeration(text);
+      if (!mod.ok) {
+        if (mod.reason === 'explicit') {
+          const reason = 'Automatic moderation freeze: explicit chat language';
+          if (!isAdmin) {
+            await freezeForModeration(reason);
+            return { ok: false, error: reason, frozeAccount: true };
+          }
+          return { ok: false, error: 'Explicit language is not allowed in chat.' };
+        }
+        return { ok: false, error: 'Emojis are not allowed in chat. Use text only.' };
+      }
+      if (!isOnline || !auth.currentUser || auth.currentUser.uid !== curUser.uid) {
+        return { ok: false, error: 'Online cloud account required.' };
+      }
+      try {
+        await sendFriendMessage(pairId, curUser, recipientUid, text);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: formatFirebaseAuthError(err) };
+      }
+    },
+    [freezeForModeration, isAdmin, isOnline],
+  );
+
+  const sendFrostGiftAction = useCallback(
+    async (
+      target: { uid: string; displayName: string },
+      amount: number,
+      note?: string,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
+      if (!isOnline || !auth.currentUser || auth.currentUser.uid !== curUser.uid) {
+        return { ok: false, error: 'Sign in online with a cloud account to send Frost Coins.' };
+      }
+      if (note) {
+        const mod = checkMessageModeration(note);
+        if (!mod.ok) {
+          if (mod.reason === 'explicit') {
+            const reason = 'Automatic moderation freeze: explicit gift note language';
+            if (!isAdmin) {
+              await freezeForModeration(reason);
+              return { ok: false, error: reason };
+            }
+            return { ok: false, error: 'Explicit language is not allowed in gift notes.' };
+          }
+          return { ok: false, error: 'Emojis are not allowed in gift notes. Use text only.' };
+        }
+      }
+      try {
+        const res = await sendFrostCoinsToFriend(curUser, target, amount, note);
+        commitUser((prev) => ({ ...prev, frostCoins: res.newFrostCoins }));
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: formatFirebaseAuthError(err) };
+      }
+    },
+    [commitUser, freezeForModeration, isAdmin, isOnline],
+  );
+
+  const claimFrostGiftAction = useCallback(
+    async (
+      transferId: string,
+    ): Promise<{ ok: boolean; error?: string; amount?: number; fromName?: string }> => {
+      const curUser = userRef.current;
+      if (curUser.accountStopped) return { ok: false, error: 'Account is currently frozen.' };
+      if (!isOnline || !auth.currentUser || auth.currentUser.uid !== curUser.uid) {
+        return { ok: false, error: 'Online cloud account required.' };
+      }
+      try {
+        const res = await claimFrostCoinGift(curUser.uid, transferId);
+        commitUser((prev) => ({
+          ...prev,
+          frostCoins: res.newFrostCoins,
+          lastClaimedGiftId: transferId,
+        }));
+        pushNotification({
+          type: 'frost_gift',
+          title: `Claimed +${res.amount} Frost Coins!`,
+          body: `You claimed ${res.amount} Frost Coins gifted by ${res.fromName}.`,
+        }).catch(() => {});
+        return { ok: true, amount: res.amount, fromName: res.fromName };
+      } catch (err) {
+        return { ok: false, error: formatFirebaseAuthError(err) };
+      }
+    },
+    [commitUser, isOnline, pushNotification],
   );
 
   const spendCoinsForHint = useCallback(
     (cost: number): boolean => {
-      if (user.coins < cost || user.accountStopped) return false;
-      setUser((prev) => ({ ...prev, coins: Math.max(0, prev.coins - cost) }));
+      const curUser = userRef.current;
+      if (curUser.coins < cost || curUser.accountStopped) return false;
+      commitUser((prev) => ({ ...prev, coins: Math.max(0, prev.coins - cost) }));
       return true;
     },
-    [user.accountStopped, user.coins],
+    [commitUser],
   );
 
   const recordGameCompletion = useCallback(
@@ -2203,11 +2453,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const nextLevels = { ...curUser.gameLevels };
       const modeKey = params.gameType as GameModeId;
+      const maxLevelForMode = modeKey === 'word-swipe' ? 1200 : 1000;
       if (params.won && modeKey in nextLevels) {
         const cur = nextLevels[modeKey] ?? 1;
-        const playedLv = Math.min(1000, Math.max(1, params.completedLevel ?? cur));
-        if (playedLv >= cur && cur < 1000) {
-          nextLevels[modeKey] = Math.min(1000, playedLv + 1);
+        const playedLv = Math.min(maxLevelForMode, Math.max(1, params.completedLevel ?? cur));
+        if (playedLv >= cur && cur < maxLevelForMode) {
+          nextLevels[modeKey] = Math.min(maxLevelForMode, playedLv + 1);
         }
       }
 
@@ -2324,6 +2575,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         dismissNotification,
         pushNotification,
         onlinePlayers,
+        friendships,
+        incomingFrostGifts,
+        sentFrostGifts,
+        sendFriendRequestAction,
+        respondFriendRequestAction,
+        removeFriendshipAction,
+        sendFriendMessageAction,
+        sendFrostGiftAction,
+        claimFrostGiftAction,
         sendArenaInvite,
         signUpWithBackend,
         logInWithBackend,

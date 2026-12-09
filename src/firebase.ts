@@ -52,6 +52,9 @@ import type {
   FirestoreArenaMessage,
   FirestoreArenaPlayer,
   FirestoreArenaRoom,
+  FriendMessage,
+  FriendshipRecord,
+  FrostTransferRecord,
   GameLevels,
   LanguageCode,
   LeaderboardEntry,
@@ -238,7 +241,7 @@ function normalizeGameLevels(raw: unknown): GameLevels {
     riddles: clampInt(src.riddles ?? 1, 1, 1000) || 1,
     math: clampInt(src.math ?? 1, 1, 1000) || 1,
     science: clampInt(src.science ?? 1, 1, 1000) || 1,
-    'word-swipe': clampInt(src['word-swipe'] ?? 1, 1, 1000) || 1,
+    'word-swipe': clampInt(src['word-swipe'] ?? 1, 1, 1200) || 1,
     vocabulary: clampInt(src.vocabulary ?? 1, 1, 1000) || 1,
     quizzes: clampInt(src.quizzes ?? 1, 1, 1000) || 1,
     unscramble: clampInt(src.unscramble ?? 1, 1, 1000) || 1,
@@ -292,6 +295,8 @@ const ALLOWED_USER_DOC_KEYS = new Set([
   'lastAdminBonusDate',
   'lastDailyTierDate',
   'lastMonthlyFrostDate',
+  'lastChristmasGiftDate',
+  'lastClaimedGiftId',
   'createdAt',
   'updatedAt',
 ]);
@@ -384,7 +389,8 @@ function isGameLevelsValidForRules(raw: unknown): boolean {
   for (const k of keys) {
     if (!ALL_LEVEL_KEYS.has(k)) return false;
     const v = obj[k];
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 1000) return false;
+    const maxLv = k === 'word-swipe' ? 1200 : 1000;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > maxLv) return false;
   }
   return true;
 }
@@ -460,6 +466,12 @@ function isExistingDocValidForRules(
     return false;
   }
   if ('lastMonthlyFrostDate' in data && (typeof data.lastMonthlyFrostDate !== 'string' || data.lastMonthlyFrostDate.length > 20)) {
+    return false;
+  }
+  if ('lastChristmasGiftDate' in data && (typeof data.lastChristmasGiftDate !== 'string' || data.lastChristmasGiftDate.length > 20)) {
+    return false;
+  }
+  if ('lastClaimedGiftId' in data && (typeof data.lastClaimedGiftId !== 'string' || data.lastClaimedGiftId.length > 128)) {
     return false;
   }
   if ('freezeReason' in data && (typeof data.freezeReason !== 'string' || data.freezeReason.length > 200)) {
@@ -807,6 +819,12 @@ async function loadOrCreateGoogleProfileInternal(
         if (typeof data.lastMonthlyFrostDate === 'string' && data.lastMonthlyFrostDate) {
           cleanDoc.lastMonthlyFrostDate = data.lastMonthlyFrostDate.slice(0, 20);
         }
+        if (typeof data.lastChristmasGiftDate === 'string' && data.lastChristmasGiftDate) {
+          cleanDoc.lastChristmasGiftDate = data.lastChristmasGiftDate.slice(0, 20);
+        }
+        if (typeof data.lastClaimedGiftId === 'string' && data.lastClaimedGiftId) {
+          cleanDoc.lastClaimedGiftId = data.lastClaimedGiftId.slice(0, 128);
+        }
         if (adminRole !== null || !cleanDoc.accountStopped) {
           try {
             await setDoc(userRef, cleanDoc);
@@ -883,6 +901,10 @@ async function loadOrCreateGoogleProfileInternal(
           typeof data.lastDailyTierDate === 'string' ? data.lastDailyTierDate : '',
         lastMonthlyFrostDate:
           typeof data.lastMonthlyFrostDate === 'string' ? data.lastMonthlyFrostDate : '',
+        lastChristmasGiftDate:
+          typeof data.lastChristmasGiftDate === 'string' ? data.lastChristmasGiftDate : '',
+        lastClaimedGiftId:
+          typeof data.lastClaimedGiftId === 'string' ? data.lastClaimedGiftId : '',
         authProvider: providerLabel,
       };
     }
@@ -1152,6 +1174,16 @@ async function loadOrCreateGoogleProfileInternal(
   }
 }
 
+export function getPlusDailyFrostAmount(uid: string, dayKey: string): number {
+  let h = 2166136261;
+  const seed = `${uid}:${dayKey}`;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return 4 + (Math.abs(h) % 7);
+}
+
 export async function claimTierAndAdminRewardsFirestore(
   uid: string,
   todayKey: string,
@@ -1167,32 +1199,44 @@ export async function claimTierAndAdminRewardsFirestore(
   unlockedRunners: RunnerId[];
   lastDailyTierDate: string;
   lastMonthlyFrostDate: string;
+  lastChristmasGiftDate: string;
   coinsAdded: number;
   gemsAdded: number;
   frostAdded: number;
+  christmasGiftAdded: number;
   notice: string | null;
 }> {
   const path = `users/${uid}`;
   const cleanDay = todayKey.slice(0, 10);
   const cleanMonth = todayKey.slice(0, 7);
+  const now = new Date();
+  const isDec25Local = now.getMonth() === 11 && now.getDate() === 25;
+  const isDec25Utc = now.getUTCMonth() === 11 && now.getUTCDate() === 25;
+  const isChristmasDay = isDec25Local || isDec25Utc || cleanDay.endsWith('-12-25');
+  const christmasYear = isDec25Utc ? now.getUTCFullYear() : now.getFullYear();
+  const christmasGiftKey = `${christmasYear}-12-25`;
+
+  const emptyResult = {
+    coins: profile.coins,
+    gems: profile.gems,
+    frostCoins: profile.frostCoins,
+    tier: profile.tier,
+    isPro: Boolean(profile.isPro),
+    unlockedThemes: profile.unlockedThemes,
+    unlockedBackgrounds: profile.unlockedBackgrounds,
+    unlockedRunners: profile.unlockedRunners,
+    lastDailyTierDate: profile.lastDailyTierDate || '',
+    lastMonthlyFrostDate: profile.lastMonthlyFrostDate || '',
+    lastChristmasGiftDate: profile.lastChristmasGiftDate || '',
+    coinsAdded: 0,
+    gemsAdded: 0,
+    frostAdded: 0,
+    christmasGiftAdded: 0,
+    notice: null,
+  };
 
   if (!auth.currentUser || auth.currentUser.uid !== uid) {
-    return {
-      coins: profile.coins,
-      gems: profile.gems,
-      frostCoins: profile.frostCoins,
-      tier: profile.tier,
-      isPro: Boolean(profile.isPro),
-      unlockedThemes: profile.unlockedThemes,
-      unlockedBackgrounds: profile.unlockedBackgrounds,
-      unlockedRunners: profile.unlockedRunners,
-      lastDailyTierDate: profile.lastDailyTierDate || '',
-      lastMonthlyFrostDate: profile.lastMonthlyFrostDate || '',
-      coinsAdded: 0,
-      gemsAdded: 0,
-      frostAdded: 0,
-      notice: null,
-    };
+    return emptyResult;
   }
 
   const email = auth.currentUser.email;
@@ -1205,25 +1249,14 @@ export async function claimTierAndAdminRewardsFirestore(
       const userRef = doc(db, 'users', uid);
       const snap = await tx.get(userRef);
       if (!snap.exists()) {
-        return {
-          coins: profile.coins,
-          gems: profile.gems,
-          frostCoins: profile.frostCoins,
-          tier: profile.tier,
-          isPro: Boolean(profile.isPro),
-          unlockedThemes: profile.unlockedThemes,
-          unlockedBackgrounds: profile.unlockedBackgrounds,
-          unlockedRunners: profile.unlockedRunners,
-          lastDailyTierDate: profile.lastDailyTierDate || '',
-          lastMonthlyFrostDate: profile.lastMonthlyFrostDate || '',
-          coinsAdded: 0,
-          gemsAdded: 0,
-          frostAdded: 0,
-          notice: null,
-        };
+        return emptyResult;
       }
 
       const data = snap.data();
+      if (adminRole === null && data.accountStopped === true) {
+        return emptyResult;
+      }
+
       const liveCoins = clampInt(data.coins, 0, 10000000);
       const liveGems = clampInt(data.gems, 0, 1000000);
       const liveFrost = clampInt(data.frostCoins ?? 0, 0, 1000000);
@@ -1269,26 +1302,30 @@ export async function claimTierAndAdminRewardsFirestore(
       const lastDaily = typeof data.lastDailyTierDate === 'string' ? data.lastDailyTierDate : '';
       const lastMonthly =
         typeof data.lastMonthlyFrostDate === 'string' ? data.lastMonthlyFrostDate : '';
+      const lastChristmas =
+        typeof data.lastChristmasGiftDate === 'string' ? data.lastChristmasGiftDate : '';
 
       let coinsAdded = 0;
       let gemsAdded = 0;
       let frostAdded = 0;
+      let christmasGiftAdded = 0;
 
       const dailyDue = lastDaily !== cleanDay;
       if (dailyDue) {
         if (adminRole === 'super-admin') {
           coinsAdded += 5000;
-          frostAdded += 50;
+          frostAdded += 100;
         } else if (adminRole === 'executive-admin') {
           coinsAdded += 1000;
           frostAdded += 25;
         } else if (nextTier === 'ultra') {
-          frostAdded += 50;
+          frostAdded += 100;
         } else if (nextTier === 'pro') {
           frostAdded += 25;
         } else if (nextTier === 'plus') {
           coinsAdded += 500;
           gemsAdded += 50;
+          frostAdded += getPlusDailyFrostAmount(uid, cleanDay);
         }
       }
 
@@ -1297,21 +1334,29 @@ export async function claimTierAndAdminRewardsFirestore(
         frostAdded += 2;
       }
 
+      const christmasGiftDue = isChristmasDay && adminRole === null && lastChristmas !== christmasGiftKey;
+      if (christmasGiftDue) {
+        christmasGiftAdded = 100;
+        frostAdded += 100;
+      }
+
       const nextCoins = Math.min(10000000, liveCoins + coinsAdded);
       const nextGems = Math.min(1000000, liveGems + gemsAdded);
       const nextFrost = Math.min(1000000, liveFrost + frostAdded);
 
-      const needsRoleSync =
-        nextTier !== data.tier ||
-        nextIsPro !== Boolean(data.isPro) ||
-        nextThemes.length !== liveThemes.length ||
-        nextBgs.length !== liveBgs.length ||
-        nextRunners.length !== liveRunners.length;
+      const hasPrivilegedRoleSync =
+        (adminRole !== null &&
+          (nextTier !== data.tier ||
+            nextIsPro !== Boolean(data.isPro) ||
+            nextThemes.length !== liveThemes.length ||
+            nextBgs.length !== liveBgs.length ||
+            nextRunners.length !== liveRunners.length)) ||
+        (isAutoPlus && (existingTier === 'free' || nextThemes.length !== liveThemes.length));
 
-      const shouldClaimDaily = dailyDue && (coinsAdded > 0 || gemsAdded > 0 || frostAdded > 0);
+      const shouldClaimDaily = dailyDue && (coinsAdded > 0 || gemsAdded > 0 || (frostAdded - christmasGiftAdded) > 0);
       const shouldClaimMonthly = monthlyDue;
 
-      if (!needsRoleSync && !shouldClaimDaily && !shouldClaimMonthly) {
+      if (!hasPrivilegedRoleSync && !shouldClaimDaily && !shouldClaimMonthly && !christmasGiftDue) {
         return {
           coins: liveCoins,
           gems: liveGems,
@@ -1323,9 +1368,11 @@ export async function claimTierAndAdminRewardsFirestore(
           unlockedRunners: nextRunners,
           lastDailyTierDate: lastDaily,
           lastMonthlyFrostDate: lastMonthly,
+          lastChristmasGiftDate: lastChristmas,
           coinsAdded: 0,
           gemsAdded: 0,
           frostAdded: 0,
+          christmasGiftAdded: 0,
           notice: null,
         };
       }
@@ -1336,11 +1383,13 @@ export async function claimTierAndAdminRewardsFirestore(
         frostCoins: nextFrost,
         tier: nextTier,
         isPro: nextIsPro,
-        unlockedThemes: nextThemes.slice(0, 50),
-        unlockedBackgrounds: nextBgs.slice(0, 45),
-        unlockedRunners: nextRunners.slice(0, 15),
         updatedAt: serverTimestamp(),
       };
+      if (adminRole !== null || (isAutoPlus && nextTier === 'plus')) {
+        updatePayload.unlockedThemes = nextThemes.slice(0, 50);
+        updatePayload.unlockedBackgrounds = nextBgs.slice(0, 45);
+        updatePayload.unlockedRunners = nextRunners.slice(0, 15);
+      }
       if (shouldClaimDaily) {
         updatePayload.lastDailyTierDate = cleanDay;
         if (adminRole) {
@@ -1350,6 +1399,9 @@ export async function claimTierAndAdminRewardsFirestore(
       if (shouldClaimMonthly) {
         updatePayload.lastMonthlyFrostDate = cleanMonth;
       }
+      if (christmasGiftDue) {
+        updatePayload.lastChristmasGiftDate = christmasGiftKey;
+      }
 
       tx.update(userRef, updatePayload);
 
@@ -1358,20 +1410,19 @@ export async function claimTierAndAdminRewardsFirestore(
       if (nextGems - liveGems > 0) parts.push(`+${nextGems - liveGems} Gems`);
       if (nextFrost - liveFrost > 0) parts.push(`+${nextFrost - liveFrost} Frost Coins`);
 
-      const notice =
-        parts.length > 0
-          ? `${
-              adminRole === 'super-admin'
-                ? 'Ultra Super Admin Daily Reward'
-                : adminRole === 'executive-admin'
-                  ? 'Executive Admin Daily Reward'
-                  : nextTier === 'ultra'
-                    ? 'Ultra 5K Daily Reward'
-                    : nextTier === 'pro'
-                      ? 'Pro 4K Daily Reward'
-                      : 'Plus 1K Reward'
-            }: ${parts.join(' · ')} added!`
-          : null;
+      const noticeTitle = christmasGiftDue
+        ? 'Christmas Day Gift (Dec 25)'
+        : adminRole === 'super-admin'
+          ? 'Ultra Super Admin Daily Reward'
+          : adminRole === 'executive-admin'
+            ? 'Executive Admin Daily Reward'
+            : nextTier === 'ultra'
+              ? 'Ultra 5K Daily Reward'
+              : nextTier === 'pro'
+                ? 'Pro 4K Daily Reward'
+                : 'Plus 1K Daily Reward';
+
+      const notice = parts.length > 0 ? `${noticeTitle}: ${parts.join(' · ')} added!` : null;
 
       return {
         coins: nextCoins,
@@ -1384,14 +1435,17 @@ export async function claimTierAndAdminRewardsFirestore(
         unlockedRunners: nextRunners,
         lastDailyTierDate: shouldClaimDaily ? cleanDay : lastDaily,
         lastMonthlyFrostDate: shouldClaimMonthly ? cleanMonth : lastMonthly,
+        lastChristmasGiftDate: christmasGiftDue ? christmasGiftKey : lastChristmas,
         coinsAdded: nextCoins - liveCoins,
         gemsAdded: nextGems - liveGems,
         frostAdded: nextFrost - liveFrost,
+        christmasGiftAdded,
         notice,
       };
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+    console.warn('Tier/Christmas daily claim skipped:', path, error);
+    return emptyResult;
   }
 }
 
@@ -2007,6 +2061,8 @@ export function subscribeToUserProfile(
         lastAdminBonusDate: typeof data.lastAdminBonusDate === 'string' ? data.lastAdminBonusDate : '',
         lastDailyTierDate: typeof data.lastDailyTierDate === 'string' ? data.lastDailyTierDate : '',
         lastMonthlyFrostDate: typeof data.lastMonthlyFrostDate === 'string' ? data.lastMonthlyFrostDate : '',
+        lastChristmasGiftDate: typeof data.lastChristmasGiftDate === 'string' ? data.lastChristmasGiftDate : '',
+        lastClaimedGiftId: typeof data.lastClaimedGiftId === 'string' ? data.lastClaimedGiftId : '',
         authProvider: providerLabel,
       });
     },
@@ -2545,4 +2601,434 @@ export async function sendRoomMessage(
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
+
+export async function fetchDiscoverablePlayers(): Promise<LeaderboardEntry[]> {
+  if (!auth.currentUser) return [];
+  try {
+    const q = query(
+      collection(db, 'leaderboard'),
+      where('isPublic', '==', true),
+      orderBy('xp', 'desc'),
+      limit(50),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        uid: String(data.uid || d.id),
+        displayName: String(data.displayName || 'Player'),
+        profilePicture: sanitizeProfilePicture(
+          typeof data.profilePicture === 'string' ? data.profilePicture : undefined,
+        ),
+        xp: clampInt(data.xp, 0, 10000000),
+        coins: clampInt(data.coins, 0, 10000000),
+        gems: clampInt(data.gems, 0, 1000000),
+        frostCoins: clampInt(data.frostCoins ?? 0, 0, 1000000),
+        gamesWon: clampInt(data.gamesWon, 0, 1000000),
+        tier: normalizeTier(data.tier, data.isPro),
+        isPro: Boolean(data.isPro),
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function getFriendshipPairId(uidA: string, uidB: string): string {
+  return uidA < uidB ? `${uidA}_${uidB}` : `${uidB}_${uidA}`;
+}
+
+export function subscribeToFriendships(
+  uid: string,
+  onData: (items: FriendshipRecord[]) => void,
+): Unsubscribe {
+  const q = query(
+    collection(db, 'friendships'),
+    where('memberUids', 'array-contains', uid),
+    limit(80),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: FriendshipRecord[] = snap.docs.map((d) => {
+        const data = d.data();
+        const members = Array.isArray(data.memberUids) ? data.memberUids.map(String) : [];
+        return {
+          pairId: String(data.pairId || d.id),
+          memberUids: [members[0] || '', members[1] || ''] as [string, string],
+          requesterUid: String(data.requesterUid || ''),
+          recipientUid: String(data.recipientUid || ''),
+          requesterName: String(data.requesterName || 'Player'),
+          recipientName: String(data.recipientName || 'Player'),
+          requesterPicture: sanitizeProfilePicture(
+            typeof data.requesterPicture === 'string' ? data.requesterPicture : undefined,
+          ),
+          recipientPicture: sanitizeProfilePicture(
+            typeof data.recipientPicture === 'string' ? data.recipientPicture : undefined,
+          ),
+          status:
+            data.status === 'accepted' || data.status === 'declined' ? data.status : 'pending',
+          createdAt:
+            typeof data.createdAt?.toMillis === 'function' ? data.createdAt.toMillis() : Date.now(),
+          updatedAt:
+            typeof data.updatedAt?.toMillis === 'function' ? data.updatedAt.toMillis() : Date.now(),
+        };
+      });
+      onData(list.sort((a, b) => b.updatedAt - a.updatedAt));
+    },
+    (error) => {
+      console.warn('Friendships listener warning:', error);
+    },
+  );
+}
+
+export async function sendFriendRequest(
+  me: UserProfile,
+  target: { uid: string; displayName: string; profilePicture?: string },
+): Promise<FriendshipRecord> {
+  if (!auth.currentUser || auth.currentUser.uid !== me.uid) {
+    throw new Error('Sign in with a cloud account to add friends.');
+  }
+  if (!target.uid || target.uid === me.uid) {
+    throw new Error('Cannot send a friend request to yourself.');
+  }
+  const pairId = getFriendshipPairId(me.uid, target.uid);
+  const friendRef = doc(db, 'friendships', pairId);
+  const memberUids: [string, string] =
+    me.uid < target.uid ? [me.uid, target.uid] : [target.uid, me.uid];
+
+  const existing = await getDoc(friendRef).catch(() => null);
+  if (existing && existing.exists()) {
+    const data = existing.data();
+    if (data.status === 'accepted') {
+      throw new Error('You are already friends with this player.');
+    }
+    if (data.status === 'pending') {
+      throw new Error('A friend request is already pending.');
+    }
+    // Clear declined record so a fresh request can be sent by either side
+    await deleteDoc(friendRef);
+  }
+
+  const reqPic = sanitizeProfilePicture(me.profilePicture);
+  const recPic = sanitizeProfilePicture(target.profilePicture);
+  const payload: Record<string, unknown> = {
+    pairId,
+    memberUids,
+    requesterUid: me.uid,
+    recipientUid: target.uid,
+    requesterName: me.displayName.trim().slice(0, 40) || 'Player',
+    recipientName: target.displayName.trim().slice(0, 40) || 'Player',
+    status: 'pending',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (reqPic) payload.requesterPicture = reqPic;
+  if (recPic) payload.recipientPicture = recPic;
+
+  await setDoc(friendRef, payload);
+
+  await createUserNotification(target.uid, {
+    type: 'friend_request',
+    title: `Friend Request from ${me.displayName}`,
+    body: `${me.displayName} wants to add you as a friend in BrightMind.`,
+    senderUid: me.uid,
+    senderName: me.displayName,
+  }).catch(() => {});
+
+  return {
+    pairId,
+    memberUids,
+    requesterUid: me.uid,
+    recipientUid: target.uid,
+    requesterName: String(payload.requesterName),
+    recipientName: String(payload.recipientName),
+    requesterPicture: reqPic,
+    recipientPicture: recPic,
+    status: 'pending',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
+export async function respondToFriendRequest(
+  pairId: string,
+  accept: boolean,
+  me: UserProfile,
+): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== me.uid) return;
+  const friendRef = doc(db, 'friendships', pairId);
+  const snap = await getDoc(friendRef);
+  if (!snap.exists()) return;
+  const data = snap.data();
+  const myPic = sanitizeProfilePicture(me.profilePicture);
+  const patch: Record<string, unknown> = {
+    status: accept ? 'accepted' : 'declined',
+    recipientName: me.displayName.trim().slice(0, 40) || data.recipientName || 'Player',
+    updatedAt: serverTimestamp(),
+  };
+  if (myPic) patch.recipientPicture = myPic;
+  await updateDoc(friendRef, patch);
+
+  if (accept && typeof data.requesterUid === 'string') {
+    await createUserNotification(data.requesterUid, {
+      type: 'friend_request',
+      title: `${me.displayName} accepted your friend request`,
+      body: `You can now chat and gift Frost Coins with ${me.displayName}.`,
+      senderUid: me.uid,
+      senderName: me.displayName,
+    }).catch(() => {});
+  }
+}
+
+export async function removeFriendship(pairId: string): Promise<void> {
+  if (!auth.currentUser) return;
+  await deleteDoc(doc(db, 'friendships', pairId));
+}
+
+export function subscribeToFriendMessages(
+  pairId: string,
+  onData: (messages: FriendMessage[]) => void,
+): Unsubscribe {
+  const q = query(
+    collection(db, `friendships/${pairId}/messages`),
+    where('pairId', '==', pairId),
+    orderBy('createdAt', 'desc'),
+    limit(50),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: FriendMessage[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            pairId: String(data.pairId || pairId),
+            senderUid: String(data.senderUid || ''),
+            senderName: String(data.senderName || 'Player'),
+            senderPicture: sanitizeProfilePicture(
+              typeof data.senderPicture === 'string' ? data.senderPicture : undefined,
+            ),
+            text: String(data.text || ''),
+            timestamp:
+              typeof data.createdAt?.toMillis === 'function' ? data.createdAt.toMillis() : Date.now(),
+          };
+        })
+        .reverse();
+      onData(list);
+    },
+    (error) => {
+      console.warn('Friend chat listener warning:', error);
+    },
+  );
+}
+
+export async function sendFriendMessage(
+  pairId: string,
+  me: UserProfile,
+  recipientUid: string,
+  text: string,
+): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== me.uid) {
+    throw new Error('Sign in with a cloud account to chat with friends.');
+  }
+  const cleanText = text.trim().slice(0, 280);
+  if (!cleanText) return;
+  const payload: Record<string, unknown> = {
+    pairId,
+    senderUid: me.uid,
+    senderName: me.displayName.trim().slice(0, 40) || 'Player',
+    text: cleanText,
+    createdAt: serverTimestamp(),
+  };
+  const safePic = sanitizeProfilePicture(me.profilePicture);
+  if (safePic) payload.senderPicture = safePic;
+
+  await addDoc(collection(db, `friendships/${pairId}/messages`), payload);
+
+  await createUserNotification(recipientUid, {
+    type: 'friend_message',
+    title: `Message from ${me.displayName}`,
+    body: cleanText.slice(0, 140),
+    senderUid: me.uid,
+    senderName: me.displayName,
+  }).catch(() => {});
+}
+
+export function subscribeToFrostTransfers(
+  uid: string,
+  onData: (incoming: FrostTransferRecord[], sent: FrostTransferRecord[]) => void,
+): Unsubscribe {
+  let incomingList: FrostTransferRecord[] = [];
+  let sentList: FrostTransferRecord[] = [];
+
+  const mapDoc = (id: string, data: Record<string, unknown>): FrostTransferRecord => ({
+    transferId: String(data.transferId || id),
+    fromUid: String(data.fromUid || ''),
+    fromName: String(data.fromName || 'Friend'),
+    toUid: String(data.toUid || ''),
+    toName: String(data.toName || 'Friend'),
+    amount: clampInt(data.amount ?? 1, 1, 100),
+    note: typeof data.note === 'string' ? data.note : undefined,
+    status: data.status === 'claimed' ? 'claimed' : 'pending',
+    createdAt:
+      typeof (data.createdAt as { toMillis?: () => number } | undefined)?.toMillis === 'function'
+        ? (data.createdAt as { toMillis: () => number }).toMillis()
+        : Date.now(),
+    claimedAt:
+      typeof (data.claimedAt as { toMillis?: () => number } | undefined)?.toMillis === 'function'
+        ? (data.claimedAt as { toMillis: () => number }).toMillis()
+        : undefined,
+  });
+
+  const emit = () => {
+    onData(
+      [...incomingList].sort((a, b) => b.createdAt - a.createdAt),
+      [...sentList].sort((a, b) => b.createdAt - a.createdAt),
+    );
+  };
+
+  const qIn = query(collection(db, 'frostTransfers'), where('toUid', '==', uid), limit(30));
+  const qOut = query(collection(db, 'frostTransfers'), where('fromUid', '==', uid), limit(30));
+
+  const unsubIn = onSnapshot(
+    qIn,
+    (snap) => {
+      incomingList = snap.docs.map((d) => mapDoc(d.id, d.data()));
+      emit();
+    },
+    (error) => console.warn('Incoming frost transfers listener warning:', error),
+  );
+  const unsubOut = onSnapshot(
+    qOut,
+    (snap) => {
+      sentList = snap.docs.map((d) => mapDoc(d.id, d.data()));
+      emit();
+    },
+    (error) => console.warn('Outgoing frost transfers listener warning:', error),
+  );
+
+  return () => {
+    unsubIn();
+    unsubOut();
+  };
+}
+
+export async function sendFrostCoinsToFriend(
+  me: UserProfile,
+  target: { uid: string; displayName: string },
+  amount: number,
+  note?: string,
+): Promise<{ newFrostCoins: number; transfer: FrostTransferRecord }> {
+  if (!auth.currentUser || auth.currentUser.uid !== me.uid) {
+    throw new Error('Sign in with a cloud account to send Frost Coins.');
+  }
+  const safeAmount = Math.min(100, Math.max(1, Math.floor(amount)));
+  if (me.frostCoins < safeAmount) {
+    throw new Error(`Need at least ${safeAmount} Frost Coins.`);
+  }
+  const transferRef = doc(collection(db, 'frostTransfers'));
+  const transferId = transferRef.id;
+  const userRef = doc(db, 'users', me.uid);
+  const cleanNote = (note || '').trim().slice(0, 120);
+
+  const newFrostCoins = await runTransaction(db, async (tx) => {
+    const uSnap = await tx.get(userRef);
+    if (!uSnap.exists()) throw new Error('Account profile not found.');
+    const uData = uSnap.data();
+    const liveFrost = clampInt(uData.frostCoins ?? 0, 0, 1000000);
+    if (liveFrost < safeAmount) {
+      throw new Error(`Not enough Frost Coins (${liveFrost} available).`);
+    }
+    const remainingFrost = liveFrost - safeAmount;
+    const payload: Record<string, unknown> = {
+      transferId,
+      fromUid: me.uid,
+      fromName: me.displayName.trim().slice(0, 40) || 'Player',
+      toUid: target.uid,
+      toName: target.displayName.trim().slice(0, 40) || 'Friend',
+      amount: safeAmount,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+    };
+    if (cleanNote) payload.note = cleanNote;
+
+    tx.update(userRef, {
+      frostCoins: remainingFrost,
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(transferRef, payload);
+    return remainingFrost;
+  });
+
+  await createUserNotification(target.uid, {
+    type: 'frost_gift',
+    title: `${me.displayName} sent +${safeAmount} Frost Coins!`,
+    body: cleanNote
+      ? `Open Friends to claim +${safeAmount} Frost Coins: "${cleanNote}"`
+      : `Open Friends to claim your +${safeAmount} Frost Coin gift from ${me.displayName}!`,
+    senderUid: me.uid,
+    senderName: me.displayName,
+  }).catch(() => {});
+
+  return {
+    newFrostCoins,
+    transfer: {
+      transferId,
+      fromUid: me.uid,
+      fromName: me.displayName,
+      toUid: target.uid,
+      toName: target.displayName,
+      amount: safeAmount,
+      note: cleanNote || undefined,
+      status: 'pending',
+      createdAt: Date.now(),
+    },
+  };
+}
+
+export async function claimFrostCoinGift(
+  uid: string,
+  transferId: string,
+): Promise<{ newFrostCoins: number; amount: number; fromName: string }> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    throw new Error('Sign in with your cloud account to claim gifts.');
+  }
+  const transferRef = doc(db, 'frostTransfers', transferId);
+  const userRef = doc(db, 'users', uid);
+
+  return await runTransaction(db, async (tx) => {
+    const tSnap = await tx.get(transferRef);
+    const uSnap = await tx.get(userRef);
+    if (!tSnap.exists()) throw new Error('Gift transfer not found.');
+    if (!uSnap.exists()) throw new Error('User profile not found.');
+
+    const tData = tSnap.data();
+    const uData = uSnap.data();
+    if (tData.toUid !== uid) throw new Error('This gift belongs to another account.');
+    if (tData.status !== 'pending') throw new Error('This gift has already been claimed.');
+
+    const amount = clampInt(tData.amount ?? 0, 1, 100);
+    const liveFrost = clampInt(uData.frostCoins ?? 0, 0, 1000000);
+    const nextFrost = Math.min(1000000, liveFrost + amount);
+
+    tx.update(transferRef, {
+      status: 'claimed',
+      claimedAt: serverTimestamp(),
+    });
+    tx.update(userRef, {
+      frostCoins: nextFrost,
+      lastClaimedGiftId: transferId,
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      newFrostCoins: nextFrost,
+      amount,
+      fromName: String(tData.fromName || 'Friend'),
+    };
+  });
+}
+
 

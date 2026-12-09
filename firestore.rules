@@ -10,6 +10,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidPairId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 256 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -217,7 +221,7 @@ service cloud.firestore {
         && levels.riddles is int && levels.riddles >= 1 && levels.riddles <= 1000
         && levels.math is int && levels.math >= 1 && levels.math <= 1000
         && levels.science is int && levels.science >= 1 && levels.science <= 1000
-        && levels['word-swipe'] is int && levels['word-swipe'] >= 1 && levels['word-swipe'] <= 1000
+        && levels['word-swipe'] is int && levels['word-swipe'] >= 1 && levels['word-swipe'] <= 1200
         && levels.vocabulary is int && levels.vocabulary >= 1 && levels.vocabulary <= 1000
         && levels.quizzes is int && levels.quizzes >= 1 && levels.quizzes <= 1000
         && levels.unscramble is int && levels.unscramble >= 1 && levels.unscramble <= 1000
@@ -247,6 +251,7 @@ service cloud.firestore {
         'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners', 'unlockedGames', 'unlockedBoardStyles',
         'tier', 'isPro', 'proCoinsClaimed', 'accountStopped', 'freezeReason',
         'lastAdminBonusDate', 'lastDailyTierDate', 'lastMonthlyFrostDate',
+        'lastChristmasGiftDate', 'lastClaimedGiftId',
         'createdAt', 'updatedAt'
       ])
       && data.uid is string && data.uid == userId
@@ -258,6 +263,8 @@ service cloud.firestore {
       && (!('lastAdminBonusDate' in data) || (data.lastAdminBonusDate is string && data.lastAdminBonusDate.size() <= 20))
       && (!('lastDailyTierDate' in data) || (data.lastDailyTierDate is string && data.lastDailyTierDate.size() <= 20))
       && (!('lastMonthlyFrostDate' in data) || (data.lastMonthlyFrostDate is string && data.lastMonthlyFrostDate.size() <= 20))
+      && (!('lastChristmasGiftDate' in data) || (data.lastChristmasGiftDate is string && data.lastChristmasGiftDate.size() <= 20))
+      && (!('lastClaimedGiftId' in data) || (data.lastClaimedGiftId is string && data.lastClaimedGiftId.size() <= 128))
       && (!('freezeReason' in data) || (data.freezeReason is string && data.freezeReason.size() <= 200))
       && (!('gameLevels' in data) || isValidGameLevels(data.gameLevels))
       && (!('colorMode' in data) || (data.colorMode is string && data.colorMode in ['dark', 'light']))
@@ -420,6 +427,17 @@ service cloud.firestore {
         && (!('lastMonthlyFrostDate' in existing()) || incoming().lastMonthlyFrostDate != existing().lastMonthlyFrostDate);
     }
 
+    function isChristmasGiftDateChanged() {
+      return ('lastChristmasGiftDate' in incoming())
+        && incoming().lastChristmasGiftDate is string
+        && incoming().lastChristmasGiftDate.size() == 10
+        && incoming().lastChristmasGiftDate.matches('^[0-9]{4}-12-25$')
+        && request.time.month() == 12
+        && request.time.day() >= 24
+        && request.time.day() <= 26
+        && (!('lastChristmasGiftDate' in existing()) || incoming().lastChristmasGiftDate != existing().lastChristmasGiftDate);
+    }
+
     function maxDailyCoins(curTier) {
       return isSuperAdmin() ? 5000
         : (isExecutiveAdmin() ? 1000
@@ -431,8 +449,9 @@ service cloud.firestore {
     }
 
     function maxDailyFrost(curTier) {
-      return (isSuperAdmin() || curTier == 'ultra') ? 50
-        : ((isExecutiveAdmin() || curTier == 'pro') ? 25 : 0);
+      return (isSuperAdmin() || curTier == 'ultra') ? 100
+        : ((isExecutiveAdmin() || curTier == 'pro') ? 25
+        : ((curTier == 'plus' || isAutoPlusUser()) ? 10 : 0));
     }
 
     function maxMonthlyFrost(curTier) {
@@ -452,15 +471,18 @@ service cloud.firestore {
         && (isAdmin() || isNotStopped(existing()))
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'coins', 'gems', 'frostCoins', 'tier', 'isPro', 'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners',
-          'lastAdminBonusDate', 'lastDailyTierDate', 'lastMonthlyFrostDate', 'updatedAt'
+          'lastAdminBonusDate', 'lastDailyTierDate', 'lastMonthlyFrostDate', 'lastChristmasGiftDate', 'updatedAt'
         ])
-        && (isDailyTierDateChanged() || isMonthlyFrostDateChanged() || isAdmin() || isAutoPlusUser())
+        && (isDailyTierDateChanged() || isMonthlyFrostDateChanged() || (!isAdmin() && isChristmasGiftDateChanged()) || isAdmin() || isAutoPlusUser())
         && incoming().coins >= safeCoins(existing(), 0)
         && incoming().coins <= safeCoins(existing(), 0) + (isDailyTierDateChanged() ? maxDailyCoins(existingTier(existing())) : 0)
         && incoming().gems >= safeGems(existing(), 0)
         && incoming().gems <= safeGems(existing(), 0) + (isDailyTierDateChanged() ? maxDailyGems(existingTier(existing())) : 0)
         && incoming().frostCoins >= safeFrost(existing(), 0)
-        && incoming().frostCoins <= safeFrost(existing(), 0) + (isDailyTierDateChanged() ? maxDailyFrost(existingTier(existing())) : 0) + (isMonthlyFrostDateChanged() ? maxMonthlyFrost(existingTier(existing())) : 0)
+        && incoming().frostCoins <= safeFrost(existing(), 0)
+          + (isDailyTierDateChanged() ? maxDailyFrost(existingTier(existing())) : 0)
+          + (isMonthlyFrostDateChanged() ? maxMonthlyFrost(existingTier(existing())) : 0)
+          + ((!isAdmin() && isChristmasGiftDateChanged()) ? 100 : 0)
         && isTierValidForOwner(existingTier(existing()))
         && (
           isSuperAdmin() || isExecutiveAdmin() || isAutoPlusUser()
@@ -487,7 +509,10 @@ service cloud.firestore {
       return data.keys().hasAll(['uid', 'type', 'title', 'body', 'read', 'createdAt'])
       && data.keys().hasOnly(['uid', 'type', 'title', 'body', 'read', 'senderUid', 'senderName', 'roomCode', 'createdAt'])
       && data.uid is string && data.uid == userId && isValidId(data.uid)
-      && data.type is string && data.type in ['reward', 'tier', 'milestone', 'arena_invite', 'system']
+      && data.type is string && data.type in [
+        'reward', 'tier', 'milestone', 'arena_invite',
+        'friend_request', 'friend_message', 'frost_gift', 'system'
+      ]
       && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
       && data.body is string && data.body.size() >= 1 && data.body.size() <= 240
       && data.read is bool
@@ -572,6 +597,68 @@ service cloud.firestore {
       && data.createdAt is timestamp;
     }
 
+    function isValidFriendship(data, pairId) {
+      return data.keys().hasAll([
+        'pairId', 'memberUids', 'requesterUid', 'recipientUid',
+        'requesterName', 'recipientName', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'pairId', 'memberUids', 'requesterUid', 'recipientUid',
+        'requesterName', 'recipientName', 'requesterPicture', 'recipientPicture',
+        'status', 'createdAt', 'updatedAt'
+      ])
+      && isValidPairId(pairId)
+      && data.pairId is string && data.pairId == pairId
+      && data.memberUids is list && data.memberUids.size() == 2
+      && data.memberUids[0] is string && data.memberUids[1] is string
+      && data.memberUids[0] != data.memberUids[1]
+      && isValidId(data.requesterUid) && isValidId(data.recipientUid)
+      && data.requesterUid != data.recipientUid
+      && data.requesterUid in data.memberUids
+      && data.recipientUid in data.memberUids
+      && data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 40
+      && data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 40
+      && (!('requesterPicture' in data) || isValidProfilePicture(data.requesterPicture))
+      && (!('recipientPicture' in data) || isValidProfilePicture(data.recipientPicture))
+      && data.status is string && data.status in ['pending', 'accepted', 'declined']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendMessage(data, pairId) {
+      return data.keys().hasAll(['pairId', 'senderUid', 'senderName', 'text', 'createdAt'])
+      && data.keys().hasOnly(['pairId', 'senderUid', 'senderName', 'senderPicture', 'text', 'createdAt'])
+      && isValidPairId(pairId)
+      && data.pairId is string && data.pairId == pairId
+      && data.senderUid is string && data.senderUid == request.auth.uid && isValidId(data.senderUid)
+      && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40
+      && (!('senderPicture' in data) || isValidProfilePicture(data.senderPicture))
+      && data.text is string && data.text.size() >= 1 && data.text.size() <= 280
+      && data.createdAt is timestamp;
+    }
+
+    function isValidFrostTransfer(data, transferId) {
+      return data.keys().hasAll([
+        'transferId', 'fromUid', 'fromName', 'toUid', 'toName',
+        'amount', 'status', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'transferId', 'fromUid', 'fromName', 'toUid', 'toName',
+        'amount', 'note', 'status', 'createdAt', 'claimedAt'
+      ])
+      && isValidId(transferId)
+      && data.transferId is string && data.transferId == transferId
+      && isValidId(data.fromUid) && isValidId(data.toUid)
+      && data.fromUid != data.toUid
+      && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 40
+      && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 40
+      && data.amount is int && data.amount >= 1 && data.amount <= 100
+      && (!('note' in data) || (data.note is string && data.note.size() <= 120))
+      && data.status is string && data.status in ['pending', 'claimed']
+      && data.createdAt is timestamp
+      && (!('claimedAt' in data) || data.claimedAt is timestamp);
+    }
+
     function isLegacyProfileNeedsRepair(data, userId) {
       return !isValidUserProfile(data, userId)
       || !('gameLevels' in data)
@@ -603,6 +690,8 @@ service cloud.firestore {
         && !('lastAdminBonusDate' in incoming())
         && !('lastDailyTierDate' in incoming())
         && !('lastMonthlyFrostDate' in incoming())
+        && !('lastChristmasGiftDate' in incoming())
+        && !('lastClaimedGiftId' in incoming())
         && incoming().coins <= 200
         && incoming().gems <= 20
         && incoming().createdAt == request.time
@@ -658,6 +747,27 @@ service cloud.firestore {
                 !isAdmin()
                 && incoming().diff(existing()).affectedKeys().hasOnly(['accountStopped', 'freezeReason', 'updatedAt'])
                 && incoming().accountStopped == true
+              )
+              ||
+              // Action: Spend Frost Coins to escrow a friend Frost transfer
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['frostCoins', 'updatedAt'])
+                && incoming().frostCoins >= 0
+                && incoming().frostCoins < safeFrost(existing(), 0)
+                && safeFrost(existing(), 0) - incoming().frostCoins <= 100
+              )
+              ||
+              // Action: Claim a pending Frost Coin gift from a friend
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['frostCoins', 'lastClaimedGiftId', 'updatedAt'])
+                && 'lastClaimedGiftId' in incoming()
+                && incoming().lastClaimedGiftId is string
+                && isValidId(incoming().lastClaimedGiftId)
+                && (!('lastClaimedGiftId' in existing()) || incoming().lastClaimedGiftId != existing().lastClaimedGiftId)
+                && exists(/databases/$(database)/documents/frostTransfers/$(incoming().lastClaimedGiftId))
+                && get(/databases/$(database)/documents/frostTransfers/$(incoming().lastClaimedGiftId)).data.toUid == userId
+                && get(/databases/$(database)/documents/frostTransfers/$(incoming().lastClaimedGiftId)).data.status == 'pending'
+                && incoming().frostCoins == safeFrost(existing(), 0) + get(/databases/$(database)/documents/frostTransfers/$(incoming().lastClaimedGiftId)).data.amount
               )
               ||
               // Action: Repair legacy profile missing required fields, extra keys, or invalid nested structures
@@ -729,6 +839,11 @@ service cloud.firestore {
               && incoming().senderUid == request.auth.uid
               && 'roomCode' in incoming()
               && incoming().roomCode.size() >= 4
+            )
+            || (
+              incoming().type in ['friend_request', 'friend_message', 'frost_gift']
+              && 'senderUid' in incoming()
+              && incoming().senderUid == request.auth.uid
             )
           );
         allow update: if isSignedIn() && isValidId(userId) && isValidId(notificationId)
@@ -869,6 +984,99 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow delete: if isSignedIn() && isValidId(messageId)
         && (resource.data.senderUid == request.auth.uid || isAdmin());
+    }
+
+    match /friendships/{pairId} {
+      allow get: if isSignedIn() && isValidPairId(pairId)
+        && (resource == null || request.auth.uid in resource.data.memberUids || isAdmin());
+      allow list: if isSignedIn()
+        && (request.auth.uid in resource.data.memberUids || isAdmin());
+      allow create: if isSignedIn() && isValidPairId(pairId)
+        && isValidFriendship(incoming(), pairId)
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isNotStopped(get(/databases/$(database)/documents/users/$(request.auth.uid)).data);
+      allow update: if isSignedIn() && isValidPairId(pairId)
+        && isValidFriendship(incoming(), pairId)
+        && request.auth.uid in existing().memberUids
+        && incoming().pairId == existing().pairId
+        && incoming().memberUids == existing().memberUids
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'requesterName', 'recipientName', 'requesterPicture', 'recipientPicture', 'updatedAt'
+        ])
+        && (
+          (
+            existing().status == 'pending'
+            && request.auth.uid == existing().recipientUid
+            && incoming().status in ['accepted', 'declined']
+          )
+          || (
+            existing().status == 'declined'
+            && request.auth.uid == existing().requesterUid
+            && incoming().status == 'pending'
+          )
+        );
+      allow delete: if isSignedIn() && isValidPairId(pairId)
+        && (request.auth.uid in resource.data.memberUids || isAdmin());
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidPairId(pairId) && isValidId(messageId)
+          && (
+            isAdmin()
+            || (
+              exists(/databases/$(database)/documents/friendships/$(pairId))
+              && request.auth.uid in get(/databases/$(database)/documents/friendships/$(pairId)).data.memberUids
+            )
+          );
+        allow list: if isSignedIn() && resource.data.pairId == pairId
+          && (
+            isAdmin()
+            || (
+              exists(/databases/$(database)/documents/friendships/$(pairId))
+              && request.auth.uid in get(/databases/$(database)/documents/friendships/$(pairId)).data.memberUids
+            )
+          );
+        allow create: if isSignedIn() && isValidPairId(pairId) && isValidId(messageId)
+          && isValidFriendMessage(incoming(), pairId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/friendships/$(pairId))
+          && get(/databases/$(database)/documents/friendships/$(pairId)).data.status == 'accepted'
+          && request.auth.uid in get(/databases/$(database)/documents/friendships/$(pairId)).data.memberUids
+          && (isAdmin() || isNotStopped(get(/databases/$(database)/documents/users/$(request.auth.uid)).data));
+        allow delete: if isSignedIn() && isValidPairId(pairId) && isValidId(messageId)
+          && (resource.data.senderUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    match /frostTransfers/{transferId} {
+      allow get: if isSignedIn() && isValidId(transferId)
+        && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(transferId)
+        && isValidFrostTransfer(incoming(), transferId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && !('claimedAt' in incoming())
+        && (isAdmin() || isNotStopped(get(/databases/$(database)/documents/users/$(request.auth.uid)).data))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.frostCoins
+          == safeFrost(get(/databases/$(database)/documents/users/$(request.auth.uid)).data, 0) - incoming().amount;
+      allow update: if isSignedIn() && isValidId(transferId)
+        && isValidFrostTransfer(incoming(), transferId)
+        && request.auth.uid == existing().toUid
+        && existing().status == 'pending'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'claimedAt'])
+        && incoming().status == 'claimed'
+        && incoming().claimedAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastClaimedGiftId == transferId;
+      allow delete: if isAdmin() && isValidId(transferId);
     }
   }
 }

@@ -11,9 +11,11 @@ import {
   HelpCircle,
   Lock,
   RotateCcw,
+  RotateCw,
   Shuffle,
   Snowflake,
   Sparkles,
+  Timer,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -44,17 +46,17 @@ const MODE_LABELS: Record<GameModeId, { title: string; short: string; subtitle: 
   'word-swipe': {
     title: 'Word Swipe',
     short: 'Word Swipe',
-    subtitle: 'Boxless progressive 5×5 (Lv 1–50) up to 14×14 grids across 24 world topics — real extra words go into your Bonus Word Basket!',
+    subtitle: 'Boxless progressive 5×5 (Lv 1–50) to 14×14, plus Lv.1200 Tetraficult 15×15 across 24 world topics — flip the board anytime!',
   },
   'color-check': {
     title: 'Color Check',
     short: 'Color Check',
-    subtitle: 'Sharpen perception across 1,000 levels of Stroop ink vs. word checks and odd-shade grids.',
+    subtitle: 'Sharpen perception across 1,000 timed, dynamic levels of Stroop ink vs. word checks and shrinking odd-shade grids.',
   },
   runner: {
     title: 'BrightRun Dash 3D',
     short: '3D Runner',
-    subtitle: 'Endless 3D 3-lane dash — switch lanes, dodge hurdles, collect Coins, Gems & Frost Coins, and unleash runner powers.',
+    subtitle: 'Endless Christmas 3D dash — 2 hearts, decorated holiday village, Magnet & Shield pickups, and automatic unfinished-run resume.',
   },
   'water-sort': {
     title: 'Water Sort 1000',
@@ -134,14 +136,15 @@ export function SoloGamesView() {
   } = useApp();
 
   const [mode, setMode] = useState<GameModeId>(activeGameMode || 'word-swipe');
+  const maxModeLevel = mode === 'word-swipe' ? 1200 : 1000;
   const unlockedLevel = user.gameLevels?.[mode] ?? 1;
   const allLevelsUnlocked = isSuperAdmin;
-  const effectiveMaxLevel = allLevelsUnlocked ? 1000 : unlockedLevel;
+  const effectiveMaxLevel = allLevelsUnlocked ? maxModeLevel : Math.min(maxModeLevel, unlockedLevel);
   const [selectedLevel, setSelectedLevel] = useState<number>(
-    allLevelsUnlocked ? 1 : Math.min(1000, Math.max(1, unlockedLevel)),
+    allLevelsUnlocked ? 1 : Math.min(maxModeLevel, Math.max(1, unlockedLevel)),
   );
   const [levelInput, setLevelInput] = useState<string>(
-    String(allLevelsUnlocked ? 1 : Math.min(1000, Math.max(1, unlockedLevel))),
+    String(allLevelsUnlocked ? 1 : Math.min(maxModeLevel, Math.max(1, unlockedLevel))),
   );
   const [lockNotice, setLockNotice] = useState<string | null>(null);
   const [unlockNotice, setUnlockNotice] = useState<string | null>(null);
@@ -161,8 +164,9 @@ export function SoloGamesView() {
 
   useEffect(() => {
     if (activeGameMode) {
+      const nextMax = activeGameMode === 'word-swipe' ? 1200 : 1000;
       setMode(activeGameMode);
-      const lv = allLevelsUnlocked ? 1 : user.gameLevels?.[activeGameMode] ?? 1;
+      const lv = allLevelsUnlocked ? 1 : Math.min(nextMax, Math.max(1, user.gameLevels?.[activeGameMode] ?? 1));
       setSelectedLevel(lv);
       setLevelInput(String(lv));
       setLockNotice(null);
@@ -174,8 +178,9 @@ export function SoloGamesView() {
   }, [activeGameMode]);
 
   const switchMode = (nextMode: GameModeId) => {
+    const nextMax = nextMode === 'word-swipe' ? 1200 : 1000;
     setMode(nextMode);
-    const lv = allLevelsUnlocked ? 1 : user.gameLevels?.[nextMode] ?? 1;
+    const lv = allLevelsUnlocked ? 1 : Math.min(nextMax, Math.max(1, user.gameLevels?.[nextMode] ?? 1));
     setSelectedLevel(lv);
     setLevelInput(String(lv));
     setLockNotice(null);
@@ -186,7 +191,7 @@ export function SoloGamesView() {
   };
 
   const applyLevel = (lv: number, bypassLock = false) => {
-    const requested = Math.min(1000, Math.max(1, Math.floor(lv) || 1));
+    const requested = Math.min(maxModeLevel, Math.max(1, Math.floor(lv) || 1));
     if (!allLevelsUnlocked && !bypassLock && requested > unlockedLevel) {
       setLockNotice(
         `Level ${requested} is locked. Complete Level ${unlockedLevel} first to unlock Level ${unlockedLevel + 1}.`,
@@ -253,6 +258,8 @@ export function SoloGamesView() {
 
   const tier = getLevelTier(selectedLevel);
   const isWordSwipe = mode === 'word-swipe';
+  const isRunner = mode === 'runner';
+  const presetLevels = isWordSwipe ? [1, 100, 300, 600, 1000, 1200] : [1, 100, 300, 600, 1000];
   const lockedGameRule = !canUseGame(mode)
     ? PURCHASABLE_GAMES.find((g) => g.id === mode) || null
     : null;
@@ -305,126 +312,157 @@ export function SoloGamesView() {
         </div>
       </div>
 
-      {/* 1,000-Level Progression Strip */}
-      <div className="bm-card rounded-2xl p-4 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
+      {/* Level Progression Strip (Hidden for Endless 3D Runner) */}
+      {isRunner ? (
+        <div className="bm-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
             <div className="flex flex-wrap items-center gap-2 text-xs opacity-80">
-              <span>{getLevelModeSummary(mode, selectedLevel)}</span>
+              <span>Endless Christmas 3D</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono-num">
-                {allLevelsUnlocked
-                  ? 'Admin All-Access · Lv.1–1,000 Unlocked'
-                  : isAdmin
-                    ? `Executive Admin · Unlocked up to Lv.${unlockedLevel} / 1,000`
-                    : `Unlocked up to Lv.${unlockedLevel} / 1,000`}
-              </span>
+              <span>No Level Limits · Continuous Track</span>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="font-display text-lg sm:text-xl font-bold">
-                Level {selectedLevel} <span className="opacity-65 font-normal text-sm">/ 1,000</span>
-              </h2>
-              <span className="text-xs font-mono-num opacity-80">
-                Reward: +{tier.coinReward} Coins · +{tier.gemReward} Gems
-              </span>
-            </div>
+            <h2 className="font-display text-lg sm:text-xl font-bold">
+              Endless Holiday Village Dash · 2 Hearts
+            </h2>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={selectedLevel <= 1}
-              onClick={() => applyLevel(selectedLevel - 1)}
-              aria-label="Previous level"
-              className="min-h-[42px] min-w-[42px] rounded-xl bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                applyLevel(Number(levelInput));
-              }}
-              className="flex items-center gap-1.5"
-            >
-              <input
-                type="number"
-                min={1}
-                max={effectiveMaxLevel}
-                value={levelInput}
-                onChange={(e) => setLevelInput(e.target.value)}
-                aria-label={`Jump to unlocked level 1 to ${effectiveMaxLevel}`}
-                className="w-20 min-h-[42px] px-2.5 rounded-xl bm-input font-mono-num text-xs text-center focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="min-h-[42px] px-3.5 rounded-xl bm-control text-xs font-semibold cursor-pointer"
-              >
-                Go
-              </button>
-            </form>
-
-            <button
-              type="button"
-              disabled={selectedLevel >= effectiveMaxLevel}
-              onClick={() => applyLevel(selectedLevel + 1)}
-              aria-label={
-                selectedLevel >= effectiveMaxLevel && !allLevelsUnlocked
-                  ? 'Complete current level to unlock next level'
-                  : 'Next level'
-              }
-              title={
-                selectedLevel >= effectiveMaxLevel && !allLevelsUnlocked
-                  ? 'Complete current level first to unlock'
-                  : 'Next level'
-              }
-              className="min-h-[42px] min-w-[42px] rounded-xl bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
-            >
-              {!allLevelsUnlocked && selectedLevel >= unlockedLevel && selectedLevel < 1000 ? (
-                <Lock className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronRight className="w-4 h-4" />
-              )}
-            </button>
-
-            <div className="hidden sm:flex items-center gap-1 pl-2 border-l bm-border-hairline">
-              {[1, 100, 300, 600, 1000].map((lv) => {
-                const locked = !allLevelsUnlocked && lv > unlockedLevel;
-                return (
-                  <button
-                    key={lv}
-                    type="button"
-                    disabled={locked}
-                    onClick={() => applyLevel(lv)}
-                    title={locked ? `Complete up to Level ${lv - 1} to unlock` : `Play Level ${lv}`}
-                    className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono-num inline-flex items-center gap-1 transition ${
-                      selectedLevel === lv
-                        ? 'bm-btn-accent font-bold cursor-pointer'
-                        : locked
-                          ? 'bm-well opacity-45 cursor-not-allowed'
-                          : 'bm-control cursor-pointer'
-                    }`}
-                  >
-                    {locked && <Lock className="w-3 h-3" />}
-                    <span>{lv}</span>
-                  </button>
-                );
-              })}
-            </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <span className="bm-well px-3 py-1.5 rounded-lg">Magnet &amp; Shield Pickups</span>
+            <span className="bm-well px-3 py-1.5 rounded-lg">Auto-Resumes Unfinished Runs</span>
           </div>
         </div>
+      ) : (
+        <div className="bm-card rounded-2xl p-4 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs opacity-80">
+                <span>{getLevelModeSummary(mode, selectedLevel)}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-num">
+                  {allLevelsUnlocked
+                    ? `Admin All-Access · Lv.1–${maxModeLevel.toLocaleString()} Unlocked`
+                    : isAdmin
+                      ? `Executive Admin · Unlocked up to Lv.${unlockedLevel} / ${maxModeLevel.toLocaleString()}`
+                      : `Unlocked up to Lv.${unlockedLevel} / ${maxModeLevel.toLocaleString()}`}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="font-display text-lg sm:text-xl font-bold">
+                  Level {selectedLevel}{' '}
+                  <span className="opacity-65 font-normal text-sm">/ {maxModeLevel.toLocaleString()}</span>
+                </h2>
+                {isWordSwipe && selectedLevel >= 1200 && (
+                  <span className="px-2.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-xs font-extrabold">
+                    Tetraficult · 15×15
+                  </span>
+                )}
+                <span className="text-xs font-mono-num opacity-80">
+                  Reward: +{tier.coinReward} Coins · +{tier.gemReward} Gems
+                </span>
+              </div>
+            </div>
 
-        {lockNotice && (
-          <p className="text-xs font-semibold" style={{ color: 'var(--bm-accent)' }}>
-            {lockNotice}
-          </p>
-        )}
-      </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={selectedLevel <= 1}
+                onClick={() => applyLevel(selectedLevel - 1)}
+                aria-label="Previous level"
+                className="min-h-[42px] min-w-[42px] rounded-xl bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  applyLevel(Number(levelInput));
+                }}
+                className="flex items-center gap-1.5"
+              >
+                <input
+                  type="number"
+                  min={1}
+                  max={effectiveMaxLevel}
+                  value={levelInput}
+                  onChange={(e) => setLevelInput(e.target.value)}
+                  aria-label={`Jump to unlocked level 1 to ${effectiveMaxLevel}`}
+                  className="w-20 min-h-[42px] px-2.5 rounded-xl bm-input font-mono-num text-xs text-center focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="min-h-[42px] px-3.5 rounded-xl bm-control text-xs font-semibold cursor-pointer"
+                >
+                  Go
+                </button>
+              </form>
+
+              <button
+                type="button"
+                disabled={selectedLevel >= effectiveMaxLevel}
+                onClick={() => applyLevel(selectedLevel + 1)}
+                aria-label={
+                  selectedLevel >= effectiveMaxLevel && !allLevelsUnlocked
+                    ? 'Complete current level to unlock next level'
+                    : 'Next level'
+                }
+                title={
+                  selectedLevel >= effectiveMaxLevel && !allLevelsUnlocked
+                    ? 'Complete current level first to unlock'
+                    : 'Next level'
+                }
+                className="min-h-[42px] min-w-[42px] rounded-xl bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
+              >
+                {!allLevelsUnlocked && selectedLevel >= unlockedLevel && selectedLevel < maxModeLevel ? (
+                  <Lock className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronRight className="w-4 h-4" />
+                )}
+              </button>
+
+              <div className="hidden sm:flex items-center gap-1 pl-2 border-l bm-border-hairline">
+                {presetLevels.map((lv) => {
+                  const locked = !allLevelsUnlocked && lv > unlockedLevel;
+                  return (
+                    <button
+                      key={lv}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => applyLevel(lv)}
+                      title={
+                        locked
+                          ? `Complete up to Level ${lv - 1} to unlock`
+                          : lv === 1200
+                            ? 'Play Level 1200 Tetraficult (15×15)'
+                            : `Play Level ${lv}`
+                      }
+                      className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono-num inline-flex items-center gap-1 transition ${
+                        selectedLevel === lv
+                          ? 'bm-btn-accent font-bold cursor-pointer'
+                          : locked
+                            ? 'bm-well opacity-45 cursor-not-allowed'
+                            : 'bm-control cursor-pointer'
+                      }`}
+                    >
+                      {locked && <Lock className="w-3 h-3" />}
+                      <span>{lv === 1200 ? '1200★' : lv}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {lockNotice && (
+            <p className="text-xs font-semibold" style={{ color: 'var(--bm-accent)' }}>
+              {lockNotice}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Main Game Container (Word Swipe always keeps crisp alabaster/white light canvas) */}
       <div
-        className={`rounded-3xl p-3.5 sm:p-8 max-w-5xl mx-auto transition-colors ${
+        className={`rounded-3xl p-3 sm:p-8 max-w-5xl mx-auto transition-colors ${
           isWordSwipe
             ? 'bg-slate-50 text-slate-900 border border-slate-200 shadow-2xl'
             : 'bm-card'
@@ -437,7 +475,10 @@ export function SoloGamesView() {
         >
           <div>
             <p className={`text-xs font-medium ${isWordSwipe ? 'text-slate-500' : 'opacity-75'}`}>
-              {activeDailyId ? 'Daily Quest Active · ' : ''}Level {selectedLevel} of 1,000 · {tier.name} Tier
+              {activeDailyId ? 'Daily Quest Active · ' : ''}
+              {isRunner
+                ? 'Endless Christmas 3D Mode · 2 Hearts'
+                : `Level ${selectedLevel} of ${maxModeLevel.toLocaleString()} · ${tier.name} Tier`}
             </p>
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">
               {MODE_LABELS[mode].title}
@@ -458,7 +499,7 @@ export function SoloGamesView() {
               }`}
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Replay Lv.{summary.playedLevel}</span>
+              <span>{isRunner ? 'Run Again' : `Replay Lv.${summary.playedLevel}`}</span>
             </button>
           )}
         </div>
@@ -490,7 +531,7 @@ export function SoloGamesView() {
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              {summary.won && summary.playedLevel < 1000 && (
+              {!isRunner && summary.won && summary.playedLevel < maxModeLevel && (
                 <button
                   type="button"
                   onClick={() => applyLevel(summary.playedLevel + 1, true)}
@@ -513,7 +554,7 @@ export function SoloGamesView() {
                     : 'bm-control'
                 }`}
               >
-                Retry Level {summary.playedLevel}
+                {isRunner ? 'Start New Endless Run' : `Retry Level ${summary.playedLevel}`}
               </button>
             </div>
           </div>
@@ -745,6 +786,7 @@ function WordSwipeGame({
   const [foundPaths, setFoundPaths] = useState<FoundWordPath[]>([]);
   const [basketWords, setBasketWords] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [flipped, setFlipped] = useState(false);
   const [hintCell, setHintCell] = useState<number | null>(null);
   const [lastFoundWord, setLastFoundWord] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState(
@@ -761,8 +803,13 @@ function WordSwipeGame({
     setBasketWords([]);
     setHintCell(null);
     setLastFoundWord(null);
+    setFlipped(false);
     completedRef.current = false;
   }, [levelData]);
+
+  const totalCells = levelData.grid.length;
+  const toVisualCells = (logicalCells: number[]) =>
+    flipped ? logicalCells.map((i) => totalCells - 1 - i) : logicalCells;
 
   const foundWords = useMemo(() => foundPaths.map((fp) => fp.word), [foundPaths]);
 
@@ -893,8 +940,12 @@ function WordSwipeGame({
   };
 
   const svgPoints = useMemo(
-    () => cellsToSvgPoints(path, levelData.gridSize),
-    [levelData.gridSize, path],
+    () =>
+      cellsToSvgPoints(
+        flipped ? path.map((i) => totalCells - 1 - i) : path,
+        levelData.gridSize,
+      ),
+    [flipped, levelData.gridSize, path, totalCells],
   );
 
   const currentWord = path.map((i) => levelData.grid[i]).join('');
@@ -907,18 +958,19 @@ function WordSwipeGame({
           ? 'text-base sm:text-lg'
           : levelData.gridSize <= 10
             ? 'text-xs sm:text-base'
-            : levelData.gridSize <= 12
-              ? 'text-[11px] sm:text-sm'
-              : 'text-[10px] sm:text-xs';
+            : levelData.gridSize <= 13
+              ? 'text-[10px] sm:text-sm'
+              : 'text-[9px] sm:text-xs leading-none';
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
-      {/* Left: Boxless Open Letter Canvas (Progressive 5x5..14x14, No Timer) */}
+      {/* Left: Boxless Open Letter Canvas (Progressive 5x5..15x15, No Timer) */}
       <div className="lg:col-span-7 flex flex-col items-center space-y-4">
         <div className="w-full max-w-lg flex flex-wrap items-center justify-between gap-2 text-sm">
           <span className="font-semibold text-slate-700">
             {levelData.gridSize}×{levelData.gridSize} Grid · Topic:{' '}
             <strong className="text-violet-700">{levelData.topicName}</strong>
+            {flipped ? ' · Flipped' : ''}
           </span>
           <span className="font-mono-num text-xs font-semibold text-slate-500">
             {foundPaths.length}/{levelData.targetWords.length} Found · No Timer
@@ -975,7 +1027,11 @@ function WordSwipeGame({
             }
           }}
           className={`relative w-full max-w-lg ${
-            levelData.gridSize >= 10 ? 'p-2 sm:p-3.5' : 'p-3 sm:p-4'
+            levelData.gridSize >= 14
+              ? 'p-1.5 sm:p-3'
+              : levelData.gridSize >= 10
+                ? 'p-2 sm:p-3.5'
+                : 'p-3 sm:p-4'
           } rounded-3xl bg-white shadow-sm touch-none select-none overflow-hidden`}
         >
           {/* SVG Layer for Continuous Colored Strokes Through Found & Active Words */}
@@ -983,9 +1039,11 @@ function WordSwipeGame({
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
             className={`absolute pointer-events-none z-10 ${
-              levelData.gridSize >= 10
-                ? 'inset-2 sm:inset-3.5 w-[calc(100%-1rem)] sm:w-[calc(100%-1.75rem)] h-[calc(100%-1rem)] sm:h-[calc(100%-1.75rem)]'
-                : 'inset-3 sm:inset-4 w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] h-[calc(100%-1.5rem)] sm:h-[calc(100%-2rem)]'
+              levelData.gridSize >= 14
+                ? 'inset-1.5 sm:inset-3 w-[calc(100%-0.75rem)] sm:w-[calc(100%-1.5rem)] h-[calc(100%-0.75rem)] sm:h-[calc(100%-1.5rem)]'
+                : levelData.gridSize >= 10
+                  ? 'inset-2 sm:inset-3.5 w-[calc(100%-1rem)] sm:w-[calc(100%-1.75rem)] h-[calc(100%-1rem)] sm:h-[calc(100%-1.75rem)]'
+                  : 'inset-3 sm:inset-4 w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] h-[calc(100%-1.5rem)] sm:h-[calc(100%-2rem)]'
             }`}
           >
             {foundPaths.map((entry) => (
@@ -994,10 +1052,10 @@ function WordSwipeGame({
                 fill="none"
                 stroke={FOUND_PALETTES[entry.paletteIdx].stroke}
                 strokeOpacity="0.32"
-                strokeWidth={Math.max(3.2, 40 / levelData.gridSize)}
+                strokeWidth={Math.max(2.6, 40 / levelData.gridSize)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                points={cellsToSvgPoints(entry.cells, levelData.gridSize)}
+                points={cellsToSvgPoints(toVisualCells(entry.cells), levelData.gridSize)}
               />
             ))}
             {path.length >= 2 && (
@@ -1005,7 +1063,7 @@ function WordSwipeGame({
                 fill="none"
                 stroke="#7c3aed"
                 strokeOpacity="0.45"
-                strokeWidth={Math.max(2.8, 34 / levelData.gridSize)}
+                strokeWidth={Math.max(2.4, 34 / levelData.gridSize)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 points={svgPoints}
@@ -1014,12 +1072,20 @@ function WordSwipeGame({
           </svg>
 
           <div
-            className={`grid relative z-20 ${levelData.gridSize >= 10 ? 'gap-0.5 sm:gap-1' : 'gap-1'}`}
+            className={`grid relative z-20 ${
+              levelData.gridSize >= 14
+                ? 'gap-[1px] sm:gap-0.5'
+                : levelData.gridSize >= 10
+                  ? 'gap-0.5 sm:gap-1'
+                  : 'gap-1'
+            }`}
             style={{
               gridTemplateColumns: `repeat(${levelData.gridSize}, minmax(0, 1fr))`,
             }}
           >
-            {levelData.grid.map((letter, idx) => {
+            {Array.from({ length: totalCells }, (_, visIdx) => {
+              const idx = flipped ? totalCells - 1 - visIdx : visIdx;
+              const letter = levelData.grid[idx];
               const isSelected = path.includes(idx);
               const foundPaletteIdx = cellPaletteMap.get(idx);
               const isFoundCell = foundPaletteIdx !== undefined;
@@ -1036,7 +1102,7 @@ function WordSwipeGame({
 
               return (
                 <button
-                  key={idx}
+                  key={`${visIdx}-${idx}`}
                   type="button"
                   data-tile-index={idx}
                   onPointerDown={(e) => {
@@ -1076,8 +1142,24 @@ function WordSwipeGame({
           </button>
           <button
             type="button"
+            onClick={() => {
+              setFlipped((f) => !f);
+              setPath([]);
+              playSound('tap');
+            }}
+            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+              flipped
+                ? 'bg-violet-100 text-violet-900 border border-violet-300'
+                : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
+            }`}
+          >
+            <RotateCw className="w-3.5 h-3.5" />
+            <span>{flipped ? 'Unflip Board' : 'Flip Board'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setPath([])}
-            className="min-h-[44px] px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold cursor-pointer"
+            className="min-h-[44px] px-3.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold cursor-pointer"
           >
             Clear
           </button>
@@ -1186,10 +1268,11 @@ function ColorCheckGame({
   const [correctCount, setCorrectCount] = useState(0);
   const [feedback, setFeedback] = useState<'right' | 'wrong' | null>(null);
   const [pickedOption, setPickedOption] = useState<string | number | null>(null);
-
   const round = levelData.rounds[roundIdx];
+  const [timeLeft, setTimeLeft] = useState<number>(round.timeLimitSec);
 
   const advance = (isCorrect: boolean) => {
+    if (feedback !== null) return;
     const nextScore = score + (isCorrect ? 130 : 0);
     const nextCorrect = correctCount + (isCorrect ? 1 : 0);
     setScore(nextScore);
@@ -1205,7 +1288,7 @@ function ColorCheckGame({
           nextScore,
           won,
           won ? levelData.tier.coinReward : 15,
-          won ? levelData.tier.gemReward : 1,
+          won ? levelData.tier.gemReward : 0,
           won ? levelData.tier.xpReward : 35,
           won
             ? `Level ${level} Color Check Passed (${nextCorrect}/${levelData.rounds.length})!`
@@ -1219,13 +1302,60 @@ function ColorCheckGame({
     }, 520);
   };
 
+  const advanceRef = useRef(advance);
+  advanceRef.current = advance;
+
+  useEffect(() => {
+    setTimeLeft(round.timeLimitSec);
+  }, [roundIdx, round.timeLimitSec]);
+
+  useEffect(() => {
+    if (feedback !== null) return;
+    const id = window.setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 0.1) {
+          window.clearInterval(id);
+          advanceRef.current(false);
+          return 0;
+        }
+        return Number((prev - 0.1).toFixed(1));
+      });
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [feedback, roundIdx]);
+
+  const timePct = Math.max(0, Math.min(100, (timeLeft / round.timeLimitSec) * 100));
+
   return (
-    <div className="space-y-6 max-w-lg mx-auto text-center">
-      <div className="flex items-center justify-between text-xs opacity-80">
+    <div className="space-y-5 max-w-lg mx-auto text-center">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs opacity-85">
         <span>
           Check {roundIdx + 1} of {levelData.rounds.length} (Pass: {levelData.passTarget})
         </span>
+        <span className="px-2 py-0.5 rounded-md bm-well font-semibold">
+          {levelData.difficultyLabel}
+        </span>
         <span className="font-mono-num font-bold">{score} pts</span>
+      </div>
+
+      {/* Dynamic Round Countdown Bar */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between text-xs font-mono-num">
+          <span className="inline-flex items-center gap-1 font-semibold">
+            <Timer className="w-3.5 h-3.5" style={{ color: timeLeft <= 2 ? '#ef4444' : 'var(--bm-accent)' }} />
+            <span>{timeLeft.toFixed(1)}s left</span>
+          </span>
+          <span className="opacity-70">{round.dynamicMotion ? 'Dynamic Target Active' : 'Steady Mode'}</span>
+        </div>
+        <div className="bm-well h-2 rounded-full overflow-hidden">
+          <div
+            className="h-full rounded-full transition-all duration-100"
+            style={{
+              width: `${timePct}%`,
+              backgroundColor: timeLeft <= 2 ? '#ef4444' : 'var(--bm-accent)',
+            }}
+          />
+        </div>
       </div>
 
       {round.kind === 'stroop' ? (
@@ -1234,9 +1364,11 @@ function ColorCheckGame({
             <p className="text-xs uppercase tracking-wider font-semibold opacity-75">
               {round.askFor === 'ink' ? 'Tap the INK COLOR shown below' : 'Tap the WORD MEANING shown below'}
             </p>
-            <div className="py-8 px-4 rounded-2xl bm-well flex flex-col items-center justify-center gap-2">
+            <div className="py-8 px-4 rounded-2xl bm-well flex flex-col items-center justify-center gap-2 overflow-hidden">
               <span
-                className="font-display text-4xl sm:text-5xl font-extrabold tracking-wider"
+                className={`font-display text-4xl sm:text-5xl font-extrabold tracking-wider ${
+                  round.dynamicMotion ? 'bm-color-motion' : ''
+                }`}
                 style={{ color: round.inkColor.hex }}
               >
                 {round.wordColor.label.toUpperCase()}
@@ -1281,13 +1413,15 @@ function ColorCheckGame({
         <div className="space-y-5">
           <div className="space-y-1">
             <p className="text-xs uppercase tracking-wider font-semibold opacity-75">
-              Shade Perception Check
+              Shade Perception Check · {round.baseLabel}
             </p>
             <h2 className="font-display text-xl font-bold">Spot the Odd Color Tile</h2>
           </div>
 
           <div
-            className="grid gap-2.5 max-w-xs mx-auto p-3 rounded-2xl bm-well"
+            className={`grid gap-2 sm:gap-2.5 max-w-xs mx-auto p-3 rounded-2xl bm-well ${
+              round.dynamicMotion ? 'bm-color-motion' : ''
+            }`}
             style={{ gridTemplateColumns: `repeat(${round.gridSize}, minmax(0, 1fr))` }}
           >
             {Array.from({ length: round.gridSize * round.gridSize }, (_, idx) => {
@@ -1326,7 +1460,11 @@ function ColorCheckGame({
           className="text-sm font-bold"
           style={{ color: feedback === 'right' ? 'var(--bm-success-color)' : '#ef4444' }}
         >
-          {feedback === 'right' ? 'Sharp Eye! +130 pts' : 'Missed! Watch closely next round.'}
+          {feedback === 'right'
+            ? 'Sharp Eye! +130 pts'
+            : timeLeft <= 0
+              ? 'Time up! Move faster on the next round.'
+              : 'Missed! Watch closely next round.'}
         </p>
       )}
     </div>
@@ -1671,7 +1809,7 @@ function MathSprintGame({
           nextScore,
           won,
           won ? levelData.tier.coinReward : 15,
-          won ? levelData.tier.gemReward : 1,
+          won ? levelData.tier.gemReward : 0,
           won ? levelData.tier.xpReward : 35,
           won
             ? `Level ${level} Passed (${nextCorrect}/${levelData.questions.length})!`
@@ -1774,7 +1912,7 @@ function MultipleChoiceGame({
         score,
         won,
         won ? levelData.tier.coinReward : 15,
-        won ? levelData.tier.gemReward : 1,
+        won ? levelData.tier.gemReward : 0,
         won ? levelData.tier.xpReward : 35,
         won
           ? `Level ${level} Complete (${correctCount}/${levelData.questions.length})!`

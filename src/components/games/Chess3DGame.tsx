@@ -1,7 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { AlertTriangle, Bot, Crown, Eye, Grid2x2, RotateCcw, Users } from 'lucide-react';
+import {
+  AlertTriangle,
+  Bot,
+  ChevronLeft,
+  ChevronRight,
+  Crown,
+  Eye,
+  Grid2x2,
+  History,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  Users,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { playSound } from '../../data/gamesContent';
 import { getLevelTier } from '../../data/levelGenerator';
@@ -28,6 +43,10 @@ export interface ChessSyncedState {
   status: string;
   winner: PieceColor | 'draw' | null;
   lastMove?: [number, number];
+}
+
+export interface ChessHistoryEntry extends ChessSyncedState {
+  moveLabel: string;
 }
 
 const PIECE_VALUES: Record<PieceType, number> = {
@@ -465,12 +484,32 @@ export function Chess3DGame({
     status: 'White moves first. Select any White piece to see legal moves.',
     winner: null,
   }));
+  const [history, setHistory] = useState<ChessHistoryEntry[]>(() => [
+    {
+      board: createInitialBoard(),
+      turn: 'w',
+      status: 'White moves first. Select any White piece to see legal moves.',
+      winner: null,
+      moveLabel: 'Start Position',
+    },
+  ]);
+  const [replayIndex, setReplayIndex] = useState<number | null>(null);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(false);
   const [selectedSquare, setSelectedSquare] = useState<number | null>(null);
   const [webglError, setWebglError] = useState(false);
   const [rewarded, setRewarded] = useState(false);
 
   const state = externalState || localState;
   const isOnline = Boolean(onlineColor && onSyncState);
+  const isReplaying = !isOnline && replayIndex !== null;
+  const displayState: ChessSyncedState = useMemo(() => {
+    if (isReplaying && history.length > 0) {
+      const clampedIdx = Math.max(0, Math.min(history.length - 1, replayIndex));
+      return history[clampedIdx];
+    }
+    return state;
+  }, [history, isReplaying, replayIndex, state]);
+
   const activeStyleId: BoardStyleId = canUseBoardStyle(user.activeBoardStyle || 'classic-wood')
     ? user.activeBoardStyle || 'classic-wood'
     : 'classic-wood';
@@ -480,22 +519,24 @@ export function Chess3DGame({
   const mountRef = useRef<HTMLDivElement | null>(null);
 
   const checkedKingIdx = useMemo(() => {
-    if (isKingInCheck(state.board, state.turn)) {
-      return state.board.findIndex((p) => p && p.color === state.turn && p.type === 'K');
+    if (isKingInCheck(displayState.board, displayState.turn)) {
+      return displayState.board.findIndex(
+        (p) => p && p.color === displayState.turn && p.type === 'K',
+      );
     }
     return -1;
-  }, [state.board, state.turn]);
+  }, [displayState.board, displayState.turn]);
 
-  const captured = useMemo(() => computeCapturedPieces(state.board), [state.board]);
+  const captured = useMemo(() => computeCapturedPieces(displayState.board), [displayState.board]);
 
   const legalTargets = useMemo(() => {
-    if (selectedSquare === null || state.winner) return [];
+    if (isReplaying || selectedSquare === null || state.winner) return [];
     const p = state.board[selectedSquare];
     if (!p || p.color !== state.turn) return [];
     if (isOnline && onlineColor !== state.turn) return [];
     if (!isOnline && vsBot && state.turn === 'b') return [];
     return getLegalMoves(state.board, selectedSquare);
-  }, [isOnline, onlineColor, selectedSquare, state.board, state.turn, state.winner, vsBot]);
+  }, [isOnline, isReplaying, onlineColor, selectedSquare, state.board, state.turn, state.winner, vsBot]);
 
   const commitMove = useCallback(
     (from: number, to: number) => {
@@ -525,11 +566,18 @@ export function Chess3DGame({
         lastMove: [from, to],
       };
 
+      const movingPiece = state.board[from];
+      const fromCoord = `${FILES[from % 8]}${RANKS[Math.floor(from / 8)]}`;
+      const toCoord = `${FILES[to % 8]}${RANKS[Math.floor(to / 8)]}`;
+      const glyph = movingPiece ? SOLID_GLYPHS[movingPiece.type] : '';
+      const moveLabel = `${state.turn === 'w' ? 'White' : 'Black'} ${glyph} ${fromCoord}→${toCoord}`;
+
       playSound(winner ? 'success' : 'tap');
       if (onSyncState) {
         onSyncState(nextState);
       } else {
         setLocalState(nextState);
+        setHistory((prev) => [...prev, { ...nextState, moveLabel }]);
       }
 
       if (winner && !rewarded && onComplete) {
@@ -546,8 +594,8 @@ export function Chess3DGame({
           'chess',
           won ? 1050 : 350,
           won,
-          won ? tier.coinReward + 55 : 20,
-          won ? tier.gemReward + 3 : 1,
+          won ? tier.coinReward + 65 : 20,
+          won ? tier.gemReward + 1 : 0,
           won ? tier.xpReward + 80 : 40,
           status,
         );
@@ -556,19 +604,34 @@ export function Chess3DGame({
     [isOnline, onComplete, onSyncState, onlineColor, rewarded, state.board, state.turn, tier, vsBot],
   );
 
-  // Bot automatic response as Black
+  // Bot automatic response as Black (paused while replaying offline history)
   useEffect(() => {
-    if (isOnline || !vsBot || state.winner || state.turn !== 'b') return;
+    if (isOnline || isReplaying || !vsBot || state.winner || state.turn !== 'b') return;
     const t = setTimeout(() => {
       const mv = pickBotMove(state.board);
       if (mv) commitMove(mv[0], mv[1]);
     }, 450);
     return () => clearTimeout(t);
-  }, [commitMove, isOnline, state.board, state.turn, state.winner, vsBot]);
+  }, [commitMove, isOnline, isReplaying, state.board, state.turn, state.winner, vsBot]);
+
+  // Offline Replay Auto-Play timer
+  useEffect(() => {
+    if (!isReplaying || !isAutoPlaying) return;
+    const id = window.setInterval(() => {
+      setReplayIndex((prev) => {
+        if (prev === null || prev >= history.length - 1) {
+          setIsAutoPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, 900);
+    return () => window.clearInterval(id);
+  }, [history.length, isAutoPlaying, isReplaying]);
 
   const handleSquareClick = useCallback(
     (idx: number) => {
-      if (state.winner) return;
+      if (isReplaying || state.winner) return;
       if (isOnline && onlineColor !== state.turn) return;
       if (!isOnline && vsBot && state.turn === 'b') return;
 
@@ -586,7 +649,18 @@ export function Chess3DGame({
         setSelectedSquare(null);
       }
     },
-    [commitMove, isOnline, legalTargets, onlineColor, selectedSquare, state.board, state.turn, state.winner, vsBot],
+    [
+      commitMove,
+      isOnline,
+      isReplaying,
+      legalTargets,
+      onlineColor,
+      selectedSquare,
+      state.board,
+      state.turn,
+      state.winner,
+      vsBot,
+    ],
   );
 
   const handleSquareClickRef = useRef(handleSquareClick);
@@ -740,14 +814,14 @@ export function Chess3DGame({
     const capRingGeo = new THREE.RingGeometry(0.32, 0.44, 24);
     capRingGeo.rotateX(-Math.PI / 2);
 
-    const lastFrom = state.lastMove?.[0];
-    const lastTo = state.lastMove?.[1];
+    const lastFrom = displayState.lastMove?.[0];
+    const lastTo = displayState.lastMove?.[1];
 
     for (let i = 0; i < 64; i++) {
       const r = Math.floor(i / 8);
       const c = i % 8;
       const isDark = (r + c) % 2 === 1;
-      const isSel = selectedSquare === i;
+      const isSel = selectedSquare === i && !isReplaying;
       const isLegal = legalTargets.includes(i);
       const isLast = i === lastFrom || i === lastTo;
       const isChecked = i === checkedKingIdx;
@@ -768,7 +842,7 @@ export function Chess3DGame({
       sq.userData = { squareIdx: i };
       boardGroup.add(sq);
 
-      const piece = state.board[i];
+      const piece = displayState.board[i];
       if (isLegal) {
         const indicator = new THREE.Mesh(
           piece ? capRingGeo : dotGeo,
@@ -838,19 +912,36 @@ export function Chess3DGame({
       envTex.dispose();
       renderer.dispose();
     };
-  }, [checkedKingIdx, legalTargets, onlineColor, selectedSquare, showing2D, state.board, state.lastMove, styleMeta, viewMode]);
+  }, [
+    checkedKingIdx,
+    displayState.board,
+    displayState.lastMove,
+    isReplaying,
+    legalTargets,
+    onlineColor,
+    selectedSquare,
+    showing2D,
+    styleMeta,
+    viewMode,
+  ]);
 
   const handleReset = () => {
     setRewarded(false);
     setSelectedSquare(null);
+    setReplayIndex(null);
+    setIsAutoPlaying(false);
     const fresh: ChessSyncedState = {
       board: createInitialBoard(),
       turn: 'w',
       status: 'White moves first. Select any White piece to see legal moves.',
       winner: null,
     };
-    if (onSyncState) onSyncState(fresh);
-    else setLocalState(fresh);
+    if (onSyncState) {
+      onSyncState(fresh);
+    } else {
+      setLocalState(fresh);
+      setHistory([{ ...fresh, moveLabel: 'Start Position' }]);
+    }
   };
 
   const renderRows = useMemo(() => {
@@ -863,8 +954,8 @@ export function Chess3DGame({
     return onlineColor === 'b' ? cols.reverse() : cols;
   }, [onlineColor]);
 
-  const lastFrom = state.lastMove?.[0];
-  const lastTo = state.lastMove?.[1];
+  const lastFrom = displayState.lastMove?.[0];
+  const lastTo = displayState.lastMove?.[1];
 
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
@@ -959,21 +1050,124 @@ export function Chess3DGame({
             <RotateCcw className="w-3.5 h-3.5" />
             New Match
           </button>
+
+          {!isOnline && history.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (isReplaying) {
+                  setReplayIndex(null);
+                  setIsAutoPlaying(false);
+                } else {
+                  setSelectedSquare(null);
+                  setReplayIndex(0);
+                  setIsAutoPlaying(false);
+                }
+              }}
+              className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                isReplaying ? 'bm-btn-accent' : 'bm-control'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+              {isReplaying ? 'Exit Replay' : `Replay (${history.length - 1})`}
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Offline Replay Playback Controls */}
+      {!isOnline && isReplaying && (
+        <div className="bm-card-solid rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs font-semibold">
+            <span className="font-mono-num font-bold" style={{ color: 'var(--bm-accent)' }}>
+              Move {replayIndex} / {history.length - 1}
+            </span>
+            <span className="mx-2 opacity-50">·</span>
+            <span>{history[replayIndex ?? 0]?.moveLabel}</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={(replayIndex ?? 0) <= 0}
+              onClick={() => {
+                setIsAutoPlaying(false);
+                setReplayIndex(0);
+              }}
+              aria-label="First move"
+              className="min-h-[36px] min-w-[36px] rounded-lg bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
+            >
+              <SkipBack className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={(replayIndex ?? 0) <= 0}
+              onClick={() => {
+                setIsAutoPlaying(false);
+                setReplayIndex((i) => Math.max(0, (i ?? 0) - 1));
+              }}
+              aria-label="Previous move"
+              className="min-h-[36px] min-w-[36px] rounded-lg bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if ((replayIndex ?? 0) >= history.length - 1) {
+                  setReplayIndex(0);
+                  setIsAutoPlaying(true);
+                } else {
+                  setIsAutoPlaying((p) => !p);
+                }
+              }}
+              className="min-h-[36px] px-3 rounded-lg bm-btn-accent text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {isAutoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{isAutoPlaying ? 'Pause' : 'Play'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={(replayIndex ?? 0) >= history.length - 1}
+              onClick={() => {
+                setIsAutoPlaying(false);
+                setReplayIndex((i) => Math.min(history.length - 1, (i ?? 0) + 1));
+              }}
+              aria-label="Next move"
+              className="min-h-[36px] min-w-[36px] rounded-lg bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              disabled={(replayIndex ?? 0) >= history.length - 1}
+              onClick={() => {
+                setIsAutoPlaying(false);
+                setReplayIndex(history.length - 1);
+              }}
+              aria-label="Last move"
+              className="min-h-[36px] min-w-[36px] rounded-lg bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Turn & Captured Pieces Header */}
       <div className="bm-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
         <div className="flex items-center gap-2.5">
           <span
             className={`inline-block w-3.5 h-3.5 rounded-full border-2 ${
-              state.turn === 'w'
+              displayState.turn === 'w'
                 ? 'bg-amber-50 border-amber-500'
                 : 'bg-slate-900 border-sky-400'
             }`}
           />
-          <span className="font-bold">{state.status}</span>
-          {checkedKingIdx >= 0 && state.winner === null && (
+          <span className="font-bold">
+            {isReplaying ? `[Replay] ${displayState.status}` : displayState.status}
+          </span>
+          {checkedKingIdx >= 0 && displayState.winner === null && (
             <span className="inline-flex items-center gap-1 font-bold text-rose-500">
               <AlertTriangle className="w-3.5 h-3.5" />
               King in Check
@@ -1027,8 +1221,8 @@ export function Chess3DGame({
                 renderCols.map((c) => {
                   const idx = r * 8 + c;
                   const isDark = (r + c) % 2 === 1;
-                  const piece = state.board[idx];
-                  const isSel = selectedSquare === idx;
+                  const piece = displayState.board[idx];
+                  const isSel = selectedSquare === idx && !isReplaying;
                   const isLegal = legalTargets.includes(idx);
                   const isLast = idx === lastFrom || idx === lastTo;
                   const isChecked = idx === checkedKingIdx;

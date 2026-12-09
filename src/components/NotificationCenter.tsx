@@ -3,8 +3,11 @@ import {
   CheckCheck,
   Crown,
   Gift,
+  MessageSquare,
+  Snowflake,
   Sparkles,
   Swords,
+  Users,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -32,6 +35,12 @@ function getNotificationIcon(type: NotificationType) {
       return Sparkles;
     case 'reward':
       return Gift;
+    case 'friend_request':
+      return Users;
+    case 'friend_message':
+      return MessageSquare;
+    case 'frost_gift':
+      return Snowflake;
     default:
       return Bell;
   }
@@ -166,6 +175,14 @@ export function NotificationCenter() {
                     key={item.id}
                     onClick={() => {
                       if (!item.read) void markNotificationAsRead(item.id);
+                      if (
+                        item.type === 'friend_request' ||
+                        item.type === 'friend_message' ||
+                        item.type === 'frost_gift'
+                      ) {
+                        setOpen(false);
+                        setActiveTab('friends');
+                      }
                     }}
                     className={`px-4 py-3 flex items-start gap-3 transition cursor-pointer ${
                       item.read ? 'opacity-75' : 'bg-white/5'

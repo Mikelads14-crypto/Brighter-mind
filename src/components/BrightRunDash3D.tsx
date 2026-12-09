@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
@@ -10,14 +10,16 @@ import {
   Flag,
   Gem,
   Heart,
+  Magnet,
   Play,
+  RotateCcw,
+  Shield,
   Snowflake,
   Sparkles,
   Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { playSound } from '../data/gamesContent';
-import { generateRunnerLevel } from '../data/levelGenerator';
 import { RUNNER_CHARACTERS } from '../data/themes';
 import {
   animateRunnerRig,
@@ -29,17 +31,67 @@ import { MusicBar } from './MusicBar';
 
 const LANE_X = 2.25;
 const TRACK_LENGTH = 92;
+const UNFINISHED_RUN_STORAGE_KEY = 'brightmind_runner_unfinished_v1';
 
 const _tmpVecA = new THREE.Vector3();
 const _tmpVecB = new THREE.Vector3();
 
 const ENDLESS_BIOMES = [
-  { name: 'Frost Glacier', sky: '#bae6fd', ground: '#38bdf8' },
-  { name: 'Paris Twilight', sky: '#7c3aed', ground: '#f97316' },
-  { name: 'Christmas Evergreen', sky: '#064e3b', ground: '#22c55e' },
-  { name: 'Cosmic Nebula', sky: '#1e1b4b', ground: '#06b6d4' },
-  { name: 'Halloween Lanterns', sky: '#3b0764', ground: '#ea580c' },
+  { name: 'Christmas Village', sky: '#0b2b20', ground: '#e2f4ea' },
+  { name: 'Frost Glacier', sky: '#0c4a6e', ground: '#bae6fd' },
+  { name: 'Paris Twilight', sky: '#4c1d95', ground: '#f97316' },
+  { name: 'Cosmic Nebula', sky: '#1e1b4b', ground: '#0891b2' },
+  { name: 'Candy Cane Eve', sky: '#5c141c', ground: '#dcfce7' },
 ];
+
+interface SavedRunnerState {
+  uid: string;
+  distance: number;
+  hearts: number;
+  coinsCollected: number;
+  gemsCollected: number;
+  frostCollected: number;
+  targetLane: number;
+  lastBiomeIdx: number;
+  magnetTimer: number;
+  shieldTimer: number;
+  powerCooldownTimer: number;
+  updatedAt: number;
+}
+
+function loadSavedRun(uid: string): SavedRunnerState | null {
+  if (typeof window === 'undefined' || !uid) return null;
+  try {
+    const raw = window.localStorage.getItem(UNFINISHED_RUN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedRunnerState;
+    if (!parsed || parsed.uid !== uid || parsed.distance < 5 || parsed.hearts <= 0) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedRun(data: SavedRunnerState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(UNFINISHED_RUN_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearSavedRun(uid: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = loadSavedRun(uid);
+    if (existing && existing.uid === uid) {
+      window.localStorage.removeItem(UNFINISHED_RUN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
 
 interface TrackObstacle {
   mesh: THREE.Group;
@@ -55,7 +107,7 @@ interface TrackPickup {
   x: number;
   y: number;
   z: number;
-  kind: 'coin' | 'gem' | 'frost';
+  kind: 'coin' | 'gem' | 'frost' | 'magnet' | 'shield';
   active: boolean;
 }
 
@@ -94,11 +146,99 @@ function createTrackSurfaceTexture(groundHex: string): THREE.CanvasTexture {
   return tex;
 }
 
+function buildChristmasHouseGroup(variant: number, facingSide: 1 | -1): THREE.Group {
+  const house = new THREE.Group();
+  const wallPalette = [0x92400e, 0x7f1d1d, 0x1e3a8a, 0x78350f];
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: wallPalette[variant % wallPalette.length],
+    roughness: 0.85,
+    metalness: 0.05,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: 0x451a03,
+    roughness: 0.78,
+    metalness: 0.1,
+  });
+  const windowGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.85,
+    roughness: 0.25,
+  });
+  const wreathMat = new THREE.MeshStandardMaterial({
+    color: 0x15803d,
+    roughness: 0.65,
+    metalness: 0.1,
+  });
+  const redBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xdc2626,
+    emissiveIntensity: 0.95,
+    roughness: 0.2,
+  });
+  const greenBulbMat = new THREE.MeshStandardMaterial({
+    color: 0x22c55e,
+    emissive: 0x16a34a,
+    emissiveIntensity: 0.95,
+    roughness: 0.2,
+  });
+
+  // 1. Main Cabin Body (seated at y = 0)
+  const body = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.1, 4.2), wallMat);
+  body.position.y = 1.55;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  house.add(body);
+
+  // 2. Pitched Snow-Draped Roof
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(3.45, 2.15, 4), roofMat);
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = 4.12;
+  roof.castShadow = true;
+  house.add(roof);
+
+  // 3. Brick Chimney + Snow Cap
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.35, 0.65), redBulbMat);
+  chimney.position.set(1.1, 4.45, -0.7);
+  const chimneySnow = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.2, 0.75), roofMat);
+  chimneySnow.position.set(1.1, 5.15, -0.7);
+  house.add(chimney, chimneySnow);
+
+  // 4. Road-facing Door + Glowing Windows + Holiday Wreath
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.55, 0.92), woodMat);
+  door.position.set(facingSide * 2.22, 0.78, 0);
+  const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.065, 8, 16), wreathMat);
+  wreath.rotation.y = Math.PI / 2;
+  wreath.position.set(facingSide * 2.31, 1.05, 0);
+  house.add(door, wreath);
+
+  const winGeo = new THREE.BoxGeometry(0.12, 0.78, 0.78);
+  const winL = new THREE.Mesh(winGeo, windowGlowMat);
+  winL.position.set(facingSide * 2.22, 1.85, -1.25);
+  const winR = new THREE.Mesh(winGeo, windowGlowMat);
+  winR.position.set(facingSide * 2.22, 1.85, 1.25);
+  house.add(winL, winR);
+
+  // 5. Festive Holiday Roof Eave Bulbs
+  const bulbGeo = new THREE.SphereGeometry(0.11, 8, 8);
+  for (let b = 0; b < 5; b++) {
+    const bulb = new THREE.Mesh(bulbGeo, b % 2 === 0 ? redBulbMat : greenBulbMat);
+    bulb.position.set(facingSide * 2.28, 3.05, -1.6 + b * 0.8);
+    house.add(bulb);
+  }
+
+  return house;
+}
+
 export function BrightRunDash3D({
-  level,
   onComplete,
 }: {
-  level: number;
+  level?: number;
   onComplete: (
     gameType: string,
     score: number,
@@ -114,20 +254,23 @@ export function BrightRunDash3D({
   const activeRunnerId = user.activeRunner || 'volt-sprinter';
   const activeRunnerObj =
     RUNNER_CHARACTERS.find((c) => c.id === activeRunnerId) || RUNNER_CHARACTERS[0];
-  const levelData = useMemo(() => generateRunnerLevel(level), [level]);
 
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [phase, setPhase] = useState<'ready' | 'playing'>('ready');
   const [webglError, setWebglError] = useState(false);
+  const [savedRun, setSavedRun] = useState<SavedRunnerState | null>(() => loadSavedRun(user.uid));
+  const pendingResumeRef = useRef<SavedRunnerState | null>(null);
 
   const [hud, setHud] = useState({
     distance: 0,
     speedKmh: 52,
     biomeName: ENDLESS_BIOMES[0].name,
-    hearts: 3,
+    hearts: 2,
     coinsCollected: 0,
     gemsCollected: 0,
     frostCollected: 0,
+    magnetSec: 0,
+    shieldSec: 0,
     powerActiveSec: 0,
     powerCooldownSec: 0,
     lane: 0,
@@ -146,9 +289,11 @@ export function BrightRunDash3D({
     jumpsUsed: 0,
     slideTimer: 0,
     invulnTimer: 0,
+    magnetTimer: 0,
+    shieldTimer: 0,
     powerActiveTimer: 0,
     powerCooldownTimer: 0,
-    hearts: 3,
+    hearts: 2,
     distance: 0,
     coinsCollected: 0,
     gemsCollected: 0,
@@ -157,6 +302,10 @@ export function BrightRunDash3D({
     pickupDistAcc: 0,
     lastBiomeIdx: 0,
   });
+
+  useEffect(() => {
+    setSavedRun(loadSavedRun(user.uid));
+  }, [user.uid, phase]);
 
   const moveLane = useCallback((delta: -1 | 1) => {
     const g = gameRef.current;
@@ -206,11 +355,13 @@ export function BrightRunDash3D({
     if (!g.running || g.ended) return;
     g.ended = true;
     g.running = false;
+    clearSavedRun(user.uid);
+    setSavedRun(null);
     const dist = Math.floor(g.distance);
     const won = dist >= 80;
-    const totalCoins = Math.max(15, g.coinsCollected * 2 + Math.floor(dist / 12));
-    const totalGems = g.gemsCollected + (dist >= 250 ? 2 : 1);
-    const totalFrost = g.frostCollected + (dist >= 1200 ? 1 : 0);
+    const totalCoins = Math.max(20, g.coinsCollected * 2 + Math.floor(dist / 10));
+    const totalGems = g.gemsCollected + (dist >= 400 ? 1 : 0);
+    const totalFrost = g.frostCollected;
     const totalXp = Math.max(40, Math.floor(dist * 0.65) + g.coinsCollected * 6);
     const finalScore = dist * 5 + g.coinsCollected * 25 + g.gemsCollected * 60 + g.frostCollected * 90;
     playSound('success');
@@ -224,7 +375,7 @@ export function BrightRunDash3D({
       `Endless 3D Dash · ${dist}m Cleared!`,
       totalFrost,
     );
-  }, []);
+  }, [user.uid]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -254,38 +405,46 @@ export function BrightRunDash3D({
     const container = mountRef.current;
     if (!container) return;
 
+    const resumeData = phase === 'playing' ? pendingResumeRef.current : null;
+    pendingResumeRef.current = null;
+
     const g = gameRef.current;
     g.running = phase === 'playing';
     g.ended = false;
-    g.targetLane = 0;
-    g.playerX = 0;
+    g.targetLane = resumeData ? resumeData.targetLane : 0;
+    g.playerX = g.targetLane * LANE_X;
     g.playerY = 0;
     g.velY = 0;
     g.jumpsUsed = 0;
     g.slideTimer = 0;
-    g.invulnTimer = 0;
+    g.invulnTimer = resumeData ? 1.2 : 0;
+    g.magnetTimer = resumeData ? resumeData.magnetTimer : 0;
+    g.shieldTimer = resumeData ? resumeData.shieldTimer : 0;
     g.powerActiveTimer = 0;
-    g.powerCooldownTimer = 0;
-    g.hearts = 3;
-    g.distance = 0;
-    g.coinsCollected = 0;
-    g.gemsCollected = 0;
-    g.frostCollected = 0;
+    g.powerCooldownTimer = resumeData ? resumeData.powerCooldownTimer : 0;
+    g.hearts = resumeData ? Math.min(2, Math.max(1, resumeData.hearts)) : 2;
+    g.distance = resumeData ? resumeData.distance : 0;
+    g.coinsCollected = resumeData ? resumeData.coinsCollected : 0;
+    g.gemsCollected = resumeData ? resumeData.gemsCollected : 0;
+    g.frostCollected = resumeData ? resumeData.frostCollected : 0;
     g.spawnDistAcc = 0;
     g.pickupDistAcc = 0;
-    g.lastBiomeIdx = 0;
+    g.lastBiomeIdx = resumeData ? resumeData.lastBiomeIdx % ENDLESS_BIOMES.length : 0;
 
+    const initBiome = ENDLESS_BIOMES[g.lastBiomeIdx];
     setHud({
-      distance: 0,
-      speedKmh: 52,
-      biomeName: ENDLESS_BIOMES[0].name,
-      hearts: 3,
-      coinsCollected: 0,
-      gemsCollected: 0,
-      frostCollected: 0,
+      distance: Math.floor(g.distance),
+      speedKmh: Math.round((14.8 + Math.min(18, g.distance * 0.016)) * 3.6),
+      biomeName: initBiome.name,
+      hearts: g.hearts,
+      coinsCollected: g.coinsCollected,
+      gemsCollected: g.gemsCollected,
+      frostCollected: g.frostCollected,
+      magnetSec: Math.ceil(g.magnetTimer),
+      shieldSec: Math.ceil(g.shieldTimer),
       powerActiveSec: 0,
-      powerCooldownSec: 0,
-      lane: 0,
+      powerCooldownSec: Math.ceil(g.powerCooldownTimer),
+      lane: g.targetLane,
     });
 
     const isSoftwareGl = detectSoftwareWebGL();
@@ -320,9 +479,9 @@ export function BrightRunDash3D({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
     const scene = new THREE.Scene();
-    const skyColor = new THREE.Color(levelData.skyBottom);
+    const skyColor = new THREE.Color(initBiome.sky);
     scene.background = skyColor;
-    scene.fog = new THREE.FogExp2(skyColor.getHex(), 0.016);
+    scene.fog = new THREE.FogExp2(skyColor.getHex(), 0.0145);
 
     const camera = new THREE.PerspectiveCamera(56, width / height, 0.2, 140);
     camera.position.set(0, 4.1, 6.4);
@@ -333,7 +492,7 @@ export function BrightRunDash3D({
     scene.environment = envTex;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.85);
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.9);
     scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.0);
@@ -357,7 +516,7 @@ export function BrightRunDash3D({
     rimLight.position.set(-7, 5, -14);
     scene.add(rimLight);
 
-    const trackTex = createTrackSurfaceTexture(levelData.groundColor);
+    const trackTex = createTrackSurfaceTexture(initBiome.ground);
     trackTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const trackGeo = new THREE.PlaneGeometry(8.2, TRACK_LENGTH);
     const trackMat = new THREE.MeshStandardMaterial({
@@ -373,7 +532,7 @@ export function BrightRunDash3D({
 
     const groundGeo = new THREE.PlaneGeometry(140, TRACK_LENGTH);
     const groundMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(levelData.groundColor),
+      color: new THREE.Color(initBiome.ground),
       roughness: 0.9,
       metalness: 0.05,
     });
@@ -416,6 +575,22 @@ export function BrightRunDash3D({
       decorItems.push(pair);
     }
     scene.add(decorGroup);
+
+    // Pooled Christmas-decorated village houses flanking both sides of the track
+    const housesGroup = new THREE.Group();
+    const housePairs: THREE.Group[] = [];
+    for (let i = 0; i < 6; i++) {
+      const row = new THREE.Group();
+      const leftHouse = buildChristmasHouseGroup(i, 1);
+      leftHouse.position.set(-10.8, 0, 0);
+      const rightHouse = buildChristmasHouseGroup(i + 2, -1);
+      rightHouse.position.set(10.8, 0, 0);
+      row.add(leftHouse, rightHouse);
+      row.position.z = 6 - i * 16;
+      housesGroup.add(row);
+      housePairs.push(row);
+    }
+    scene.add(housesGroup);
 
     const playerRig = buildRunnerModel(activeRunnerId);
     scene.add(playerRig.group);
@@ -468,6 +643,8 @@ export function BrightRunDash3D({
     coinGeo.rotateX(Math.PI / 2);
     const gemGeo = new THREE.OctahedronGeometry(0.38, 0);
     const frostGeo = new THREE.IcosahedronGeometry(0.4, 0);
+    const magnetGeo = new THREE.TorusGeometry(0.36, 0.1, 10, 18, Math.PI * 1.25);
+    const shieldPickupGeo = new THREE.OctahedronGeometry(0.42, 1);
 
     const coinMat = new THREE.MeshStandardMaterial({
       color: 0xfacc15,
@@ -489,6 +666,20 @@ export function BrightRunDash3D({
       emissiveIntensity: 0.7,
       roughness: 0.08,
       metalness: 0.9,
+    });
+    const magnetMat = new THREE.MeshStandardMaterial({
+      color: 0xf43f5e,
+      emissive: 0xe11d48,
+      emissiveIntensity: 0.55,
+      roughness: 0.18,
+      metalness: 0.8,
+    });
+    const shieldPickupMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.6,
+      roughness: 0.12,
+      metalness: 0.85,
     });
 
     const obstacles: TrackObstacle[] = [];
@@ -534,9 +725,36 @@ export function BrightRunDash3D({
     function spawnPickup(zPos: number) {
       const lane = Math.floor(Math.random() * 3) - 1;
       const roll = Math.random();
-      const kind: TrackPickup['kind'] = roll < 0.01 ? 'frost' : roll < 0.25 ? 'gem' : 'coin';
-      const geo = kind === 'frost' ? frostGeo : kind === 'gem' ? gemGeo : coinGeo;
-      const mat = kind === 'frost' ? frostMat : kind === 'gem' ? gemMat : coinMat;
+      const kind: TrackPickup['kind'] =
+        roll < 0.008
+          ? 'frost'
+          : roll < 0.028
+            ? 'magnet'
+            : roll < 0.048
+              ? 'shield'
+              : roll < 0.15
+                ? 'gem'
+                : 'coin';
+      const geo =
+        kind === 'frost'
+          ? frostGeo
+          : kind === 'magnet'
+            ? magnetGeo
+            : kind === 'shield'
+              ? shieldPickupGeo
+              : kind === 'gem'
+                ? gemGeo
+                : coinGeo;
+      const mat =
+        kind === 'frost'
+          ? frostMat
+          : kind === 'magnet'
+            ? magnetMat
+            : kind === 'shield'
+              ? shieldPickupMat
+              : kind === 'gem'
+                ? gemMat
+                : coinMat;
       const mesh = new THREE.Mesh(geo, mat);
       const y = Math.random() < 0.35 ? 1.95 : 0.75;
       const x = lane * LANE_X;
@@ -581,7 +799,30 @@ export function BrightRunDash3D({
     let frameId = 0;
     let disposed = false;
     let hudTick = 0;
+    let lastSaveElapsed = 0;
     const clock = new THREE.Clock();
+
+    function persistProgressSnapshot() {
+      if (!g.running || g.ended || g.distance < 5 || !user.uid) return;
+      writeSavedRun({
+        uid: user.uid,
+        distance: g.distance,
+        hearts: g.hearts,
+        coinsCollected: g.coinsCollected,
+        gemsCollected: g.gemsCollected,
+        frostCollected: g.frostCollected,
+        targetLane: g.targetLane,
+        lastBiomeIdx: g.lastBiomeIdx,
+        magnetTimer: g.magnetTimer,
+        shieldTimer: g.shieldTimer,
+        powerCooldownTimer: g.powerCooldownTimer,
+        updatedAt: Date.now(),
+      });
+    }
+
+    const onPageHide = () => persistProgressSnapshot();
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('beforeunload', onPageHide);
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -607,10 +848,12 @@ export function BrightRunDash3D({
       if (g.ended) return;
       g.ended = true;
       g.running = false;
+      clearSavedRun(user.uid);
+      setSavedRun(null);
       const dist = Math.floor(g.distance);
       const won = dist >= 100;
-      const totalCoins = Math.max(12, g.coinsCollected * 2 + Math.floor(dist / 15));
-      const totalGems = Math.max(1, g.gemsCollected + (dist >= 200 ? 1 : 0));
+      const totalCoins = Math.max(15, g.coinsCollected * 2 + Math.floor(dist / 12));
+      const totalGems = g.gemsCollected + (dist >= 350 ? 1 : 0);
       const totalFrost = g.frostCollected;
       const totalXp = Math.max(35, Math.floor(dist * 0.6) + g.coinsCollected * 5);
       const finalScore =
@@ -638,6 +881,8 @@ export function BrightRunDash3D({
         if (g.powerCooldownTimer > 0) g.powerCooldownTimer = Math.max(0, g.powerCooldownTimer - dt);
         if (g.invulnTimer > 0) g.invulnTimer = Math.max(0, g.invulnTimer - dt);
         if (g.slideTimer > 0) g.slideTimer = Math.max(0, g.slideTimer - dt);
+        if (g.magnetTimer > 0) g.magnetTimer = Math.max(0, g.magnetTimer - dt);
+        if (g.shieldTimer > 0) g.shieldTimer = Math.max(0, g.shieldTimer - dt);
 
         // Escalating endless speed curve
         const baseSpeed = 14.8 + Math.min(18, g.distance * 0.016);
@@ -651,8 +896,13 @@ export function BrightRunDash3D({
         const metersDelta = worldSpeed * dt;
         g.distance += metersDelta;
 
-        // Dynamic Endless Biome transitions every 220m
-        const biomeIdx = Math.floor(g.distance / 220) % ENDLESS_BIOMES.length;
+        if (elapsed - lastSaveElapsed >= 1.1) {
+          lastSaveElapsed = elapsed;
+          persistProgressSnapshot();
+        }
+
+        // Dynamic Endless Biome transitions every 240m
+        const biomeIdx = Math.floor(g.distance / 240) % ENDLESS_BIOMES.length;
         if (biomeIdx !== g.lastBiomeIdx) {
           g.lastBiomeIdx = biomeIdx;
           const b = ENDLESS_BIOMES[biomeIdx];
@@ -669,6 +919,12 @@ export function BrightRunDash3D({
           pair.position.z += metersDelta;
           if (pair.position.z > 10) {
             pair.position.z -= 14 * 6.5;
+          }
+        }
+        for (const row of housePairs) {
+          row.position.z += metersDelta;
+          if (row.position.z > 14) {
+            row.position.z -= 6 * 16;
           }
         }
 
@@ -722,17 +978,22 @@ export function BrightRunDash3D({
           );
         const coinMult = powerActive && activeRunnerObj.powerId === 'solar-rebirth' ? 2 : 1;
 
-        const isMagnet = powerActive && activeRunnerObj.powerId === 'gift-magnet';
+        const isMagnet = g.magnetTimer > 0 || (powerActive && activeRunnerObj.powerId === 'gift-magnet');
         for (let i = pickups.length - 1; i >= 0; i--) {
           const pk = pickups[i];
           if (!pk.active) continue;
           pk.z += metersDelta;
           pk.mesh.rotation.y += dt * 3.4;
 
-          if (isMagnet && pk.z > -22 && pk.z < 2.2) {
-            pk.x = THREE.MathUtils.damp(pk.x, g.playerX, 9, dt);
-            pk.y = THREE.MathUtils.damp(pk.y, g.playerY + 0.9, 9, dt);
-            pk.z = THREE.MathUtils.damp(pk.z, 0, 7, dt);
+          if (
+            isMagnet &&
+            (pk.kind === 'coin' || pk.kind === 'gem' || pk.kind === 'frost') &&
+            pk.z > -24 &&
+            pk.z < 2.2
+          ) {
+            pk.x = THREE.MathUtils.damp(pk.x, g.playerX, 10, dt);
+            pk.y = THREE.MathUtils.damp(pk.y, g.playerY + 0.9, 10, dt);
+            pk.z = THREE.MathUtils.damp(pk.z, 0, 8, dt);
           }
 
           pk.mesh.position.set(pk.x, pk.y + Math.sin(elapsed * 5 + i) * 0.08, pk.z);
@@ -746,6 +1007,8 @@ export function BrightRunDash3D({
             playSound('success');
             if (pk.kind === 'frost') g.frostCollected += 1;
             else if (pk.kind === 'gem') g.gemsCollected += 1;
+            else if (pk.kind === 'magnet') g.magnetTimer = 8.5;
+            else if (pk.kind === 'shield') g.shieldTimer = 10.0;
             else g.coinsCollected += coinMult;
           } else if (pk.z > 6) {
             pk.active = false;
@@ -785,6 +1048,15 @@ export function BrightRunDash3D({
                 playSound('success');
                 continue;
               }
+              if (g.shieldTimer > 0) {
+                g.shieldTimer = 0;
+                g.invulnTimer = 1.1;
+                obs.active = false;
+                scene.remove(obs.mesh);
+                obstacles.splice(i, 1);
+                playSound('success');
+                continue;
+              }
               if (g.invulnTimer <= 0 && !isInvinciblePower) {
                 g.hearts -= 1;
                 g.invulnTimer = 1.45;
@@ -814,7 +1086,7 @@ export function BrightRunDash3D({
         playerRig.group.position.set(0, 0, 0);
       }
 
-      shieldMesh.visible = powerActive;
+      shieldMesh.visible = powerActive || g.shieldTimer > 0;
       shieldMesh.rotation.y = elapsed * 2.5;
       const blinkHide = g.invulnTimer > 0 && Math.floor(g.invulnTimer * 14) % 2 === 0;
       playerRig.group.visible = !blinkHide;
@@ -841,6 +1113,8 @@ export function BrightRunDash3D({
           coinsCollected: g.coinsCollected,
           gemsCollected: g.gemsCollected,
           frostCollected: g.frostCollected,
+          magnetSec: Math.ceil(g.magnetTimer),
+          shieldSec: Math.ceil(g.shieldTimer),
           powerActiveSec: Number(g.powerActiveTimer.toFixed(1)),
           powerCooldownSec: Math.ceil(g.powerCooldownTimer),
           lane: g.targetLane,
@@ -857,15 +1131,19 @@ export function BrightRunDash3D({
     tick();
 
     return () => {
+      persistProgressSnapshot();
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('beforeunload', onPageHide);
       window.removeEventListener('resize', onResize);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       disposeObject3D(playerRig.group);
       disposeObject3D(decorGroup);
+      disposeObject3D(housesGroup);
       obstacles.forEach((o) => scene.remove(o.mesh));
       pickups.forEach((p) => scene.remove(p.mesh));
       trackGeo.dispose();
@@ -891,13 +1169,17 @@ export function BrightRunDash3D({
       coinGeo.dispose();
       gemGeo.dispose();
       frostGeo.dispose();
+      magnetGeo.dispose();
+      shieldPickupGeo.dispose();
       coinMat.dispose();
       gemMat.dispose();
       frostMat.dispose();
+      magnetMat.dispose();
+      shieldPickupMat.dispose();
       envTex.dispose();
       renderer.dispose();
     };
-  }, [activeRunnerId, activeRunnerObj, level, levelData, moveLane, phase, triggerJump, triggerSlide]);
+  }, [activeRunnerId, activeRunnerObj, moveLane, phase, triggerJump, triggerSlide, user.uid]);
 
   const powerReady = phase === 'playing' && hud.powerActiveSec <= 0 && hud.powerCooldownSec <= 0;
 
@@ -919,8 +1201,8 @@ export function BrightRunDash3D({
           >
             3D Runners
           </button>
-          <span className="inline-flex items-center gap-1" aria-label={`${hud.hearts} hearts remaining`}>
-            {[0, 1, 2].map((i) => (
+          <span className="inline-flex items-center gap-1" aria-label={`${hud.hearts} of 2 hearts remaining`}>
+            {[0, 1].map((i) => (
               <Heart
                 key={i}
                 className={`w-4 h-4 ${i < hud.hearts ? 'fill-red-500 text-red-500' : 'opacity-25'}`}
@@ -970,44 +1252,89 @@ export function BrightRunDash3D({
         )}
 
         {phase === 'playing' && (
-          <div className="absolute top-3 left-3 px-3 py-1.5 rounded-lg bg-slate-950/85 text-white text-xs font-semibold flex items-center gap-2 pointer-events-none">
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>
-              {activeRunnerObj.powerName}:{' '}
-              {hud.powerActiveSec > 0
-                ? `ACTIVE (${hud.powerActiveSec}s)`
-                : hud.powerCooldownSec > 0
-                  ? `Recharging ${hud.powerCooldownSec}s`
-                  : 'READY [E / Power]'}
-            </span>
+          <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2 pointer-events-none">
+            <div className="px-3 py-1.5 rounded-lg bg-slate-950/85 text-white text-xs font-semibold flex items-center gap-2">
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              <span>
+                {activeRunnerObj.powerName}:{' '}
+                {hud.powerActiveSec > 0
+                  ? `ACTIVE (${hud.powerActiveSec}s)`
+                  : hud.powerCooldownSec > 0
+                    ? `Recharging ${hud.powerCooldownSec}s`
+                    : 'READY [E / Power]'}
+              </span>
+            </div>
+            {hud.magnetSec > 0 && (
+              <div className="px-2.5 py-1.5 rounded-lg bg-rose-600/90 text-white text-xs font-bold flex items-center gap-1">
+                <Magnet className="w-3.5 h-3.5" />
+                <span>Magnet {hud.magnetSec}s</span>
+              </div>
+            )}
+            {hud.shieldSec > 0 && (
+              <div className="px-2.5 py-1.5 rounded-lg bg-sky-600/90 text-white text-xs font-bold flex items-center gap-1">
+                <Shield className="w-3.5 h-3.5" />
+                <span>Shield {hud.shieldSec}s</span>
+              </div>
+            )}
           </div>
         )}
 
         {phase === 'ready' && !webglError && (
-          <div className="absolute inset-0 bg-slate-950/80 flex flex-col items-center justify-center p-4 sm:p-6 text-center text-white space-y-3 sm:space-y-4">
+          <div className="absolute inset-0 bg-slate-950/82 flex flex-col items-center justify-center p-4 sm:p-6 text-center text-white space-y-3 sm:space-y-4">
             <span className="text-[11px] uppercase tracking-widest font-bold text-cyan-300">
-              Endless 3D Mode · Continuous Escalating Speed
+              Endless Christmas 3D Mode · 2 Hearts · Auto-Resume
             </span>
             <h2 className="font-display text-2xl sm:text-3xl font-extrabold">
-              BrightRun Endless 3D
+              BrightRun Holiday Endless 3D
             </h2>
             <div className="max-w-md space-y-1.5 text-xs sm:text-sm text-white/85">
               <p>
-                Sprint endlessly across shifting biomes as <strong>{activeRunnerObj.name}</strong>! Switch lanes (<strong>A/D or Left/Right</strong>), Jump (<strong>Space/Up</strong>), Slide (<strong>Down/S</strong>), and collect Coins, Gems & Frost Coins.
+                Dash past Christmas-decorated village houses as <strong>{activeRunnerObj.name}</strong>! Switch lanes (<strong>A/D or Left/Right</strong>), Jump (<strong>Space/Up</strong>), Slide (<strong>Down/S</strong>), and grab <strong>Magnet</strong> &amp; <strong>Shield</strong> pickups.
               </p>
               <p className="text-amber-300 font-semibold">
                 Character Power — {activeRunnerObj.powerName}: {activeRunnerObj.powerDescription}
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => setPhase('playing')}
-                className="bm-btn-accent min-h-[48px] px-7 py-3 rounded-xl font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Play className="w-4 h-4" />
-                <span>Start Endless 3D Run</span>
-              </button>
+              {savedRun ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pendingResumeRef.current = savedRun;
+                      setPhase('playing');
+                    }}
+                    className="min-h-[48px] px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Play className="w-4 h-4" />
+                    <span>
+                      Resume Unfinished ({Math.floor(savedRun.distance)}m · {savedRun.hearts}/2 Hearts)
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearSavedRun(user.uid);
+                      setSavedRun(null);
+                      pendingResumeRef.current = null;
+                      setPhase('playing');
+                    }}
+                    className="bm-btn-accent min-h-[48px] px-5 py-3 rounded-xl font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Start Fresh</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setPhase('playing')}
+                  className="bm-btn-accent min-h-[48px] px-7 py-3 rounded-xl font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Play className="w-4 h-4" />
+                  <span>Start Endless 3D Run</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setActiveTab('shop')}

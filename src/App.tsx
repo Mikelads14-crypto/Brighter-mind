@@ -5,6 +5,7 @@ import { ArenaView } from './components/ArenaView';
 import { BackgroundLayer } from './components/BackgroundLayer';
 import { DailyPage } from './components/DailyPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FriendsPage } from './components/FriendsPage';
 import { HomePage } from './components/HomePage';
 import { MobileBottomNav, TopHeader } from './components/Navigation';
 import { OfflineIndicator } from './components/PWAControls';
@@ -82,6 +83,7 @@ function AppShell() {
         {activeTab === 'home' && <HomePage />}
         {activeTab === 'games' && <SoloGamesView />}
         {activeTab === 'daily' && <DailyPage />}
+        {activeTab === 'friends' && <FriendsPage />}
         {activeTab === 'arena' && <ArenaView />}
         {activeTab === 'shop' && <ShopPage />}
         {activeTab === 'profile' && <ProfilePage />}
