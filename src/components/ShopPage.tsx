@@ -3,6 +3,7 @@ import {
   Check,
   Coins,
   Crown,
+  Eye,
   Footprints,
   Gamepad2,
   Gem,
@@ -53,6 +54,8 @@ export function ShopPage() {
     selectOrUnlockBoardStyle,
     selectOrUnlockTheme,
     selectOrUnlockBackground,
+    previewBackgroundId,
+    setPreviewBackgroundId,
     selectOrUnlockRunner,
     launchGame,
   } = useApp();
@@ -283,8 +286,11 @@ export function ShopPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {visibleBackgrounds.map((bg) => {
-              const unlocked = isSuperAdmin || user.unlockedBackgrounds.includes(bg.id);
+              const isFreeBg =
+                bg.priceCoins <= 0 && bg.priceGems <= 0 && bg.priceFrostCoins <= 0;
+              const unlocked = isSuperAdmin || isFreeBg || user.unlockedBackgrounds.includes(bg.id);
               const active = user.activeBackground === bg.id;
+              const isPreviewing = previewBackgroundId === bg.id;
               return (
                 <div
                   key={bg.id}
@@ -321,47 +327,60 @@ export function ShopPage() {
                       <p className="text-xs opacity-75 mt-0.5">{bg.subtitle}</p>
                     </div>
 
-                    {unlocked ? (
+                    <div className="space-y-2">
                       <button
                         type="button"
-                        onClick={() => handleBg(bg.id, 'coins')}
-                        className={`min-h-[44px] w-full rounded-xl text-xs font-bold cursor-pointer transition ${
-                          active ? 'bm-control' : 'bm-btn-accent hover:brightness-105'
+                        onClick={() => setPreviewBackgroundId(isPreviewing ? null : bg.id)}
+                        className={`min-h-[40px] w-full rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                          isPreviewing ? 'bm-btn-accent' : 'bm-control'
                         }`}
                       >
-                        {active ? 'Equipped' : 'Equip Background'}
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>{isPreviewing ? 'Exit Live Preview' : 'Preview Full-Screen'}</span>
                       </button>
-                    ) : (
-                      <div className="grid grid-cols-3 gap-2">
+
+                      {unlocked ? (
                         <button
                           type="button"
                           onClick={() => handleBg(bg.id, 'coins')}
-                          className="bm-control min-h-[44px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                          title="Unlock with Coins"
+                          className={`min-h-[44px] w-full rounded-xl text-xs font-bold cursor-pointer transition ${
+                            active ? 'bm-control' : 'bm-btn-accent hover:brightness-105'
+                          }`}
                         >
-                          <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-coin-color)' }} />
-                          <span>{bg.priceCoins}</span>
+                          {active ? 'Equipped' : isFreeBg ? 'Equip Free Starter' : 'Equip Background'}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleBg(bg.id, 'gems')}
-                          className="bm-control min-h-[44px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                          title="Unlock with Gems"
-                        >
-                          <Gem className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-gem-color)' }} />
-                          <span>{bg.priceGems}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleBg(bg.id, 'frostCoins')}
-                          className="bm-control min-h-[44px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                          title="Unlock with Frost Coins"
-                        >
-                          <Snowflake className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-frost-color)' }} />
-                          <span>{bg.priceFrostCoins}</span>
-                        </button>
-                      </div>
-                    )}
+                      ) : (
+                        <div className="grid grid-cols-3 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleBg(bg.id, 'coins')}
+                            className="bm-control min-h-[44px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                            title="Unlock with Coins"
+                          >
+                            <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-coin-color)' }} />
+                            <span>{bg.priceCoins}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleBg(bg.id, 'gems')}
+                            className="bm-control min-h-[44px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                            title="Unlock with Gems"
+                          >
+                            <Gem className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-gem-color)' }} />
+                            <span>{bg.priceGems}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleBg(bg.id, 'frostCoins')}
+                            className="bm-control min-h-[44px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                            title="Unlock with Frost Coins"
+                          >
+                            <Snowflake className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-frost-color)' }} />
+                            <span>{bg.priceFrostCoins}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               );

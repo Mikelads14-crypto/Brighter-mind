@@ -131,22 +131,22 @@ const DEFAULT_GUEST: UserProfile = {
   language: 'en',
   slideshowEnabled: false,
   slideshowIntervalSec: 20,
-  unlockedThemes: [...FREE_DEFAULT_THEMES],
-  unlockedBackgrounds: ['purple-gold-geo', 'clean-surface'],
-  unlockedRunners: ['volt-sprinter'],
-  unlockedGames: [],
-  unlockedBoardStyles: ['classic-wood'],
-  tier: 'free',
-  isPro: false,
-  proCoinsClaimed: false,
-  accountStopped: false,
-  freezeReason: '',
-  lastAdminBonusDate: '',
-  lastDailyTierDate: '',
-  lastMonthlyFrostDate: '',
-  lastChristmasGiftDate: '',
-  lastClaimedGiftId: '',
-  authProvider: 'guest',
+    unlockedThemes: [...FREE_DEFAULT_THEMES],
+    unlockedBackgrounds: ['purple-gold-geo', 'clean-surface', 'kampala-uganda'],
+    unlockedRunners: ['volt-sprinter'],
+    unlockedGames: [],
+    unlockedBoardStyles: ['classic-wood'],
+    tier: 'free',
+    isPro: false,
+    proCoinsClaimed: false,
+    accountStopped: false,
+    freezeReason: '',
+    lastAdminBonusDate: '',
+    lastDailyTierDate: '',
+    lastMonthlyFrostDate: '',
+    lastChristmasGiftDate: '',
+    lastClaimedGiftId: '',
+    authProvider: 'guest',
 };
 
 function readOfflineCachedProfile(): UserProfile {
@@ -175,7 +175,7 @@ function readOfflineCachedProfile(): UserProfile {
           : DEFAULT_GUEST.unlockedThemes,
       unlockedBackgrounds:
         Array.isArray(parsed.unlockedBackgrounds) && parsed.unlockedBackgrounds.length > 0
-          ? parsed.unlockedBackgrounds
+          ? Array.from(new Set<BackgroundId>(['purple-gold-geo', 'clean-surface', 'kampala-uganda', ...parsed.unlockedBackgrounds]))
           : DEFAULT_GUEST.unlockedBackgrounds,
       unlockedRunners:
         Array.isArray(parsed.unlockedRunners) && parsed.unlockedRunners.length > 0
@@ -325,6 +325,11 @@ interface AppContextValue {
     bgId: BackgroundId,
     currency?: PurchaseCurrency,
   ) => Promise<{ ok: boolean; error?: string }>;
+  previewBackgroundId: BackgroundId | null;
+  setPreviewBackgroundId: (bgId: BackgroundId | null) => void;
+  tutorialOpen: boolean;
+  openTutorial: () => void;
+  closeTutorial: () => void;
   selectOrUnlockRunner: (
     runnerId: RunnerId,
     currency?: PurchaseCurrency,
@@ -432,6 +437,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [previewBackgroundId, setPreviewBackgroundId] = useState<BackgroundId | null>(null);
+  const [tutorialOpen, setTutorialOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('brightmind_first_timer_tutorial_v1') !== 'seen';
+    } catch {
+      return false;
+    }
+  });
+  const openTutorial = useCallback(() => setTutorialOpen(true), []);
+  const closeTutorial = useCallback(() => {
+    setTutorialOpen(false);
+    try {
+      localStorage.setItem('brightmind_first_timer_tutorial_v1', 'seen');
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
   const [activeGameMode, setActiveGameMode] = useState<GameModeId | null>(null);
   const [activeDailyId, setActiveDailyId] = useState<string | null>(null);
   const [dailyChallenges, setDailyChallenges] = useState<DailyChallengeItem[]>(FALLBACK_DAILY);
@@ -1496,13 +1518,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const bgObj = BACKGROUND_OPTIONS.find((b) => b.id === bgId);
       if (!bgObj) return { ok: false, error: 'Background not found.' };
 
-      const alreadyUnlocked = isSuperAdmin || curUser.unlockedBackgrounds.includes(bgId);
+      const isZeroCostBg =
+        bgObj.priceCoins <= 0 && bgObj.priceGems <= 0 && bgObj.priceFrostCoins <= 0;
+      const alreadyUnlocked =
+        isSuperAdmin || isZeroCostBg || curUser.unlockedBackgrounds.includes(bgId);
+      setPreviewBackgroundId(null);
       if (alreadyUnlocked) {
         lastLocalCustomizationAtRef.current = Date.now();
         commitUser((prev) => ({
           ...prev,
           activeBackground: bgId,
-          unlockedBackgrounds: isSuperAdmin ? ALL_BACKGROUND_IDS : prev.unlockedBackgrounds,
+          unlockedBackgrounds: isSuperAdmin
+            ? ALL_BACKGROUND_IDS
+            : Array.from(new Set<BackgroundId>([...prev.unlockedBackgrounds, bgId])),
         }));
         if (!isOnline) return { ok: true };
         const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
@@ -2742,6 +2770,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         selectOrUnlockBoardStyle,
         selectOrUnlockTheme,
         selectOrUnlockBackground,
+        previewBackgroundId,
+        setPreviewBackgroundId,
+        tutorialOpen,
+        openTutorial,
+        closeTutorial,
         selectOrUnlockRunner,
         claimWeeklyXpAward,
         claimChristmasMilestone,

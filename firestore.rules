@@ -169,7 +169,11 @@ service cloud.firestore {
         'cyberpunk-metropolis',
         'crystal-ice-cavern',
         'cherry-blossom-river',
-        'starlight-observatory'
+        'starlight-observatory',
+        'kampala-uganda',
+        'victoria-falls',
+        'sydney-opera',
+        'great-wall-china'
       ];
     }
 
@@ -337,7 +341,7 @@ service cloud.firestore {
         'titanium-mist',
         'nebula-ultraviolet'
       ])
-      && data.unlockedBackgrounds is list && data.unlockedBackgrounds.size() >= 1 && data.unlockedBackgrounds.size() <= 45
+      && data.unlockedBackgrounds is list && data.unlockedBackgrounds.size() >= 1 && data.unlockedBackgrounds.size() <= 50
       && data.unlockedBackgrounds[0] is string
       && data.unlockedBackgrounds.hasOnly([
         'purple-gold-geo',
@@ -379,7 +383,11 @@ service cloud.firestore {
         'cyberpunk-metropolis',
         'crystal-ice-cavern',
         'cherry-blossom-river',
-        'starlight-observatory'
+        'starlight-observatory',
+        'kampala-uganda',
+        'victoria-falls',
+        'sydney-opera',
+        'great-wall-china'
       ])
       && (!('unlockedRunners' in data) || (
         data.unlockedRunners is list && data.unlockedRunners.size() >= 1 && data.unlockedRunners.size() <= 15
@@ -681,11 +689,11 @@ service cloud.firestore {
         || data.isPro != true
         || ('accountStopped' in data && data.accountStopped == true)
         || data.unlockedThemes.size() < (isSuperAdmin() ? 41 : 33)
-        || data.unlockedBackgrounds.size() < (isSuperAdmin() ? 40 : 13)
+        || data.unlockedBackgrounds.size() < (isSuperAdmin() ? 44 : 14)
         || data.unlockedRunners.size() < (isSuperAdmin() ? 10 : 1)
         || (isExecutiveAdmin() && (
           !data.unlockedThemes.hasAll(['purple-gold', 'frost', 'christmas', 'ocean-blue', 'sunset-amber', 'emerald-aurora', 'cyber-cherry', 'sahara-dusk', 'lavender-cloud'])
-          || !data.unlockedBackgrounds.hasAll(['purple-gold-geo', 'frost-glacier', 'christmas-wonderland', 'ocean-reef', 'aurora-night', 'paris-eiffel', 'santorini-greece', 'machu-picchu', 'kyoto-sakura', 'colosseum-rome', 'taj-mahal', 'sahara-dunes', 'clean-surface'])
+          || !data.unlockedBackgrounds.hasAll(['purple-gold-geo', 'frost-glacier', 'christmas-wonderland', 'ocean-reef', 'aurora-night', 'paris-eiffel', 'santorini-greece', 'machu-picchu', 'kyoto-sakura', 'colosseum-rome', 'taj-mahal', 'sahara-dunes', 'clean-surface', 'kampala-uganda'])
         ))
       ))
       || ((existingTier(data) == 'plus' || isAutoPlusUser()) && (

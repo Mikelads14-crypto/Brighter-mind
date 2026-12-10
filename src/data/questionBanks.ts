@@ -1628,3 +1628,10 @@ export function pickUnscrambleWords(
   }
   return picked;
 }
+
+export {
+  VOCABULARY_BANK_SIZE,
+  getVocabularyQuestionAt,
+  pickVocabularyQuestions,
+} from './vocabBank';
+

@@ -104,7 +104,11 @@ export type BackgroundId =
   | 'cyberpunk-metropolis'
   | 'crystal-ice-cavern'
   | 'cherry-blossom-river'
-  | 'starlight-observatory';
+  | 'starlight-observatory'
+  | 'kampala-uganda'
+  | 'victoria-falls'
+  | 'sydney-opera'
+  | 'great-wall-china';
 
 export type RunnerId =
   | 'volt-sprinter'

@@ -193,6 +193,7 @@ export const EXEC_DEFAULT_BACKGROUNDS: BackgroundId[] = [
   'taj-mahal',
   'sahara-dunes',
   'clean-surface',
+  'kampala-uganda',
 ];
 
 export function getVerifiedAdminRole(email?: string | null, emailVerified?: boolean): AdminRole {
@@ -530,7 +531,7 @@ function isExistingDocValidForRules(
   if (
     !Array.isArray(data.unlockedBackgrounds) ||
     data.unlockedBackgrounds.length < 1 ||
-    data.unlockedBackgrounds.length > 45 ||
+    data.unlockedBackgrounds.length > 50 ||
     !data.unlockedBackgrounds.every((b) => VALID_BACKGROUNDS.includes(b as BackgroundId))
   ) {
     return false;
@@ -805,7 +806,7 @@ async function loadOrCreateGoogleProfileInternal(
           slideshowEnabled: safeSlideshowEnabled,
           slideshowIntervalSec: safeSlideshowInterval,
           unlockedThemes: resolvedThemes.slice(0, 50),
-          unlockedBackgrounds: resolvedBgs.slice(0, 45),
+          unlockedBackgrounds: resolvedBgs.slice(0, 50),
           unlockedRunners: resolvedRunners.slice(0, 15),
           unlockedGames: existingGamesRaw.slice(0, 5),
           unlockedBoardStyles: resolvedBoardStyles.slice(0, 10),
@@ -961,8 +962,8 @@ async function loadOrCreateGoogleProfileInternal(
         : adminRole === 'executive-admin'
           ? [...EXEC_DEFAULT_BACKGROUNDS]
           : Array.from(
-              new Set<BackgroundId>(['purple-gold-geo', 'clean-surface', ...seededBgs]),
-            ).slice(0, 45);
+              new Set<BackgroundId>(['purple-gold-geo', 'clean-surface', 'kampala-uganda', ...seededBgs]),
+            ).slice(0, 50);
     const unlockedRunners =
       adminRole === 'super-admin'
         ? [...VALID_RUNNERS]
@@ -1145,7 +1146,7 @@ async function loadOrCreateGoogleProfileInternal(
       profilePicture: initialPic,
       coins: finalDoc.coins as number,
       gems: finalDoc.gems as number,
-      frostCoins: 0,
+      frostCoins: typeof finalDoc.frostCoins === 'number' ? finalDoc.frostCoins : 0,
       xp: finalDoc.xp as number,
       weeklyXp: 0,
       lastWeeklyClaimKey: '',
@@ -1206,7 +1207,7 @@ async function loadOrCreateGoogleProfileInternal(
       dailyCompleted: seedFromLocal?.dailyCompleted ?? [],
       gamesPlayed: seedFromLocal?.gamesPlayed ?? 0,
       gamesWon: seedFromLocal?.gamesWon ?? 0,
-      gameLevels: seedFromLocal?.gameLevels ?? { ...DEFAULT_GAME_LEVELS },
+      gameLevels: normalizeGameLevels(seedFromLocal?.gameLevels),
       activeTheme: seedFromLocal?.activeTheme && VALID_THEMES.includes(seedFromLocal.activeTheme) ? seedFromLocal.activeTheme : 'purple-gold',
       colorMode: seedFromLocal?.colorMode === 'light' || seedFromLocal?.colorMode === 'dark' ? seedFromLocal.colorMode : 'dark',
       activeBackground: seedFromLocal?.activeBackground && VALID_BACKGROUNDS.includes(seedFromLocal.activeBackground) ? seedFromLocal.activeBackground : 'purple-gold-geo',
@@ -1216,7 +1217,7 @@ async function loadOrCreateGoogleProfileInternal(
       slideshowEnabled: Boolean(seedFromLocal?.slideshowEnabled),
       slideshowIntervalSec: seedFromLocal?.slideshowIntervalSec ?? 20,
       unlockedThemes: isPlus ? [...PLUS_DEFAULT_THEMES] : [...FREE_DEFAULT_THEMES],
-      unlockedBackgrounds: ['purple-gold-geo', 'clean-surface'],
+      unlockedBackgrounds: ['purple-gold-geo', 'clean-surface', 'kampala-uganda'],
       unlockedRunners: ['volt-sprinter'],
       unlockedGames: seedFromLocal?.unlockedGames ?? [],
       unlockedBoardStyles: seedFromLocal?.unlockedBoardStyles ?? ['classic-wood'],
@@ -1614,7 +1615,7 @@ export async function updateGoogleUnlock(
 }> {
   const path = `users/${uid}`;
   const safeThemes = data.unlockedThemes.filter((t) => VALID_THEMES.includes(t)).slice(0, 50);
-  const safeBgs = data.unlockedBackgrounds.filter((b) => VALID_BACKGROUNDS.includes(b)).slice(0, 45);
+  const safeBgs = data.unlockedBackgrounds.filter((b) => VALID_BACKGROUNDS.includes(b)).slice(0, 50);
   const safeRunners = data.unlockedRunners.filter((r) => VALID_RUNNERS.includes(r)).slice(0, 15);
   const safeGamesInput = (data.unlockedGames || [])
     .filter((g) => VALID_PURCHASABLE_GAMES.includes(g))
@@ -1673,7 +1674,7 @@ export async function updateGoogleUnlock(
         : (['classic-wood'] as BoardStyleId[]);
 
       const mergedThemes = Array.from(new Set<ThemeId>([...liveThemes, ...safeThemes])).slice(0, 50);
-      const mergedBgs = Array.from(new Set<BackgroundId>([...liveBgs, ...safeBgs])).slice(0, 45);
+      const mergedBgs = Array.from(new Set<BackgroundId>([...liveBgs, ...safeBgs])).slice(0, 50);
       const mergedRunners = Array.from(new Set<RunnerId>([...liveRunners, ...safeRunners])).slice(0, 15);
       const mergedGames = Array.from(new Set<PurchasableGameId>([...liveGames, ...safeGamesInput])).slice(0, 5);
       const mergedStyles = Array.from(new Set<BoardStyleId>([...liveStyles, ...safeBoardStylesInput])).slice(0, 10);

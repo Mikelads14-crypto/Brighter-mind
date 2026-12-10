@@ -3,9 +3,11 @@ import {
   Check,
   Coins,
   Crown,
+  Eye,
   Footprints,
   Gem,
   Globe,
+  HelpCircle,
   Image as ImageIcon,
   LogOut,
   Moon,
@@ -99,6 +101,9 @@ export function ProfilePage() {
     uploadAvatarDataUrl,
     selectOrUnlockTheme,
     selectOrUnlockBackground,
+    previewBackgroundId,
+    setPreviewBackgroundId,
+    openTutorial,
     logInWithGoogle,
     logOut,
     syncCloudProfile,
@@ -113,6 +118,8 @@ export function ProfilePage() {
   const [failedBg, setFailedBg] = useState<Record<string, boolean>>({});
   const [themeCategory, setThemeCategory] = useState<'All' | ThemeCategory>('All');
   const [themeQuery, setThemeQuery] = useState('');
+  const [bgCategory, setBgCategory] = useState<string>('All');
+  const [bgQuery, setBgQuery] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const level = Math.floor(user.xp / 250) + 1;
@@ -144,6 +151,19 @@ export function ProfilePage() {
       );
     });
   }, [themeCategory, themeQuery]);
+
+  const visibleBackgrounds = useMemo(() => {
+    const q = bgQuery.trim().toLowerCase();
+    return BACKGROUND_OPTIONS.filter((bg) => {
+      if (bgCategory !== 'All' && bg.category !== bgCategory) return false;
+      if (!q) return true;
+      return (
+        bg.name.toLowerCase().includes(q) ||
+        bg.subtitle.toLowerCase().includes(q) ||
+        bg.category.toLowerCase().includes(q)
+      );
+    });
+  }, [bgCategory, bgQuery]);
 
   useEffect(() => {
     setNameDraft(user.displayName);
@@ -261,6 +281,14 @@ export function ProfilePage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={openTutorial}
+                className="bm-control min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <HelpCircle className="w-3.5 h-3.5" style={{ color: 'var(--bm-accent)' }} />
+                <span>Replay Tutorial</span>
+              </button>
               <PWAInstallButton />
               {user.authProvider === 'guest' ? (
                 <>
@@ -858,10 +886,40 @@ export function ProfilePage() {
           </div>
         </div>
 
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {['All', 'Tourist Attraction', 'Seasonal', 'Cosmic', 'Signature'].map((cat) => (
+              <button
+                key={`profile-bg-${cat}`}
+                type="button"
+                onClick={() => setBgCategory(cat)}
+                className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold cursor-pointer transition ${
+                  bgCategory === cat ? 'bm-btn-accent' : 'bm-control'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full md:w-64">
+            <Search className="w-4 h-4 opacity-60 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={bgQuery}
+              onChange={(e) => setBgQuery(e.target.value)}
+              placeholder={`Search Kampala, Giza, Taj Mahal...`}
+              className="bm-input w-full min-h-[36px] pl-9 pr-3 rounded-xl text-xs focus:outline-none"
+            />
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {BACKGROUND_OPTIONS.map((bg) => {
-            const unlocked = isSuperAdmin || user.unlockedBackgrounds.includes(bg.id);
+          {visibleBackgrounds.map((bg) => {
+            const isFreeBg =
+              bg.priceCoins <= 0 && bg.priceGems <= 0 && bg.priceFrostCoins <= 0;
+            const unlocked = isSuperAdmin || isFreeBg || user.unlockedBackgrounds.includes(bg.id);
             const active = user.activeBackground === bg.id;
+            const isPreviewing = previewBackgroundId === bg.id;
             return (
               <div key={bg.id} className="bm-card rounded-2xl overflow-hidden flex flex-col justify-between">
                 <div
@@ -895,44 +953,57 @@ export function ProfilePage() {
                     <p className="text-xs opacity-75 mt-0.5">{bg.subtitle}</p>
                   </div>
 
-                  {unlocked ? (
+                  <div className="space-y-2">
                     <button
                       type="button"
-                      onClick={() => handleBgAction(bg.id, 'coins')}
-                      className={`min-h-[42px] w-full rounded-xl text-xs font-bold cursor-pointer transition ${
-                        active ? 'bm-control' : 'bm-btn-accent hover:brightness-105'
+                      onClick={() => setPreviewBackgroundId(isPreviewing ? null : bg.id)}
+                      className={`min-h-[38px] w-full rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                        isPreviewing ? 'bm-btn-accent' : 'bm-control'
                       }`}
                     >
-                      {active ? 'Equipped' : 'Use Background'}
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>{isPreviewing ? 'Exit Live Preview' : 'Preview Full-Screen'}</span>
                     </button>
-                  ) : (
-                    <div className="grid grid-cols-3 gap-2">
+
+                    {unlocked ? (
                       <button
                         type="button"
                         onClick={() => handleBgAction(bg.id, 'coins')}
-                        className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                        className={`min-h-[42px] w-full rounded-xl text-xs font-bold cursor-pointer transition ${
+                          active ? 'bm-control' : 'bm-btn-accent hover:brightness-105'
+                        }`}
                       >
-                        <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-coin-color)' }} />
-                        <span>{bg.priceCoins}</span>
+                        {active ? 'Equipped' : isFreeBg ? 'Use Free Starter' : 'Use Background'}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleBgAction(bg.id, 'gems')}
-                        className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <Gem className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-gem-color)' }} />
-                        <span>{bg.priceGems}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleBgAction(bg.id, 'frostCoins')}
-                        className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <Snowflake className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-frost-color)' }} />
-                        <span>{bg.priceFrostCoins}</span>
-                      </button>
-                    </div>
-                  )}
+                    ) : (
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleBgAction(bg.id, 'coins')}
+                          className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-coin-color)' }} />
+                          <span>{bg.priceCoins}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleBgAction(bg.id, 'gems')}
+                          className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Gem className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-gem-color)' }} />
+                          <span>{bg.priceGems}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleBgAction(bg.id, 'frostCoins')}
+                          className="bm-control min-h-[42px] px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Snowflake className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--bm-frost-color)' }} />
+                          <span>{bg.priceFrostCoins}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             );

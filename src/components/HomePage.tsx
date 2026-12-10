@@ -20,6 +20,7 @@ import {
   Grid2x2,
   HelpCircle,
   Lock,
+  MapPin,
   Moon,
   Palette,
   Puzzle,
@@ -36,6 +37,7 @@ import { useState } from 'react';
 import { MusicBar } from './MusicBar';
 import { PlayerAvatar } from './PlayerAvatar';
 import { PWAInstallButton } from './PWAControls';
+import { ScenicArtwork } from './ScenicArtwork';
 import { useApp } from '../context/AppContext';
 import { LANGUAGE_OPTIONS } from '../data/i18n';
 import {
@@ -47,7 +49,18 @@ import {
   THEME_OPTIONS,
   TIER_META,
 } from '../data/themes';
-import type { GameModeId, LanguageCode } from '../types/app';
+import type { BackgroundId, GameModeId, LanguageCode } from '../types/app';
+
+const FEATURED_ATTRACTIONS: BackgroundId[] = [
+  'kampala-uganda',
+  'taj-mahal',
+  'paris-eiffel',
+  'pyramids-giza',
+  'london-big-ben',
+  'venice-canals',
+  'victoria-falls',
+  'machu-picchu',
+];
 
 const GAME_CARDS: Array<{
   id: GameModeId;
@@ -150,8 +163,8 @@ const GAME_CARDS: Array<{
   {
     id: 'vocabulary',
     title: 'Vocabulary',
-    subtitle: 'Master nuanced words, synonyms, and clear usage definitions.',
-    meta: 'Language · 6 Questions · +45 Coins',
+    subtitle: '6,200-question bank spanning academic definitions, synonyms, antonyms, classical roots & domain terms.',
+    meta: '6,200 Questions · 1,000 Levels · +45 Coins',
     icon: Sparkles,
   },
   {
@@ -178,11 +191,17 @@ export function HomePage() {
     onlinePlayers,
     launchGame,
     setActiveTab,
+    openTutorial,
     toggleColorMode,
     selectOrUnlockTheme,
+    selectOrUnlockBackground,
+    previewBackgroundId,
+    setPreviewBackgroundId,
   } = useApp();
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [failedAttractions, setFailedAttractions] = useState<Record<string, boolean>>({});
   const [themeFeedback, setThemeFeedback] = useState<string | null>(null);
+  const [bgFeedback, setBgFeedback] = useState<string | null>(null);
   const unlockedThemes = isSuperAdmin
     ? THEME_OPTIONS
     : THEME_OPTIONS.filter(
@@ -327,6 +346,14 @@ export function HomePage() {
             >
               <Swords className="w-4 h-4" />
               <span>{t('enterArena')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={openTutorial}
+              className="bm-control min-h-[48px] px-4 py-3 rounded-xl font-semibold text-sm inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap"
+            >
+              <HelpCircle className="w-4 h-4" style={{ color: 'var(--bm-accent)' }} />
+              <span>First-Timer Tutorial</span>
             </button>
             <PWAInstallButton />
             {user.authProvider === 'guest' && isOnline && (
@@ -568,6 +595,118 @@ export function HomePage() {
                 </div>
                 <p className="text-xs opacity-70 pt-2 border-t bm-border-hairline">{card.meta}</p>
               </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* World Tourist Attractions · Kampala & Landmarks Showcase */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-semibold opacity-80">
+              <MapPin className="w-4 h-4" style={{ color: 'var(--bm-accent)' }} />
+              <span>Featured Tourist Attractions · Kampala Free Starter</span>
+            </div>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold">
+              Kampala &amp; World Landmarks
+            </h2>
+            <p className="text-xs sm:text-sm opacity-80">
+              Preview or equip famous destinations including Kampala Hills &amp; Mosque (Uganda), Taj Mahal, Paris, Giza, Venice &amp; Victoria Falls.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('shop')}
+            className="bm-control min-h-[40px] px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <span>Explore All {BACKGROUND_OPTIONS.length} Scenes</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {bgFeedback && (
+          <div role="status" className="bm-card-solid rounded-xl px-4 py-2.5 text-xs font-semibold">
+            {bgFeedback}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {FEATURED_ATTRACTIONS.map((bgId) => {
+            const bg = BACKGROUND_OPTIONS.find((item) => item.id === bgId);
+            if (!bg) return null;
+            const isFree = bg.priceCoins <= 0 && bg.priceGems <= 0 && bg.priceFrostCoins <= 0;
+            const unlocked = isSuperAdmin || isFree || user.unlockedBackgrounds.includes(bg.id);
+            const active = user.activeBackground === bg.id;
+            const previewing = previewBackgroundId === bg.id;
+            return (
+              <div
+                key={`featured-${bg.id}`}
+                className="bm-card rounded-2xl overflow-hidden flex flex-col justify-between"
+              >
+                <div
+                  className="h-32 relative overflow-hidden"
+                  style={{ background: bg.fallbackGradient }}
+                >
+                  {bg.imagePath && !failedAttractions[bg.id] ? (
+                    <img
+                      src={bg.imagePath}
+                      alt={bg.name}
+                      onError={() =>
+                        setFailedAttractions((prev) => ({ ...prev, [bg.id]: true }))
+                      }
+                      className={`w-full h-full object-cover ${heroBackdropClass}`}
+                    />
+                  ) : (
+                    <ScenicArtwork bgId={bg.id} />
+                  )}
+                  <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-slate-950/80 text-white text-[11px] font-semibold">
+                    {isFree ? 'Free Starter' : `${bg.priceCoins}c`}
+                  </span>
+                  {active && (
+                    <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-slate-950/85 text-emerald-300 text-[11px] font-semibold inline-flex items-center gap-1">
+                      <Check className="w-3 h-3" /> Active
+                    </span>
+                  )}
+                </div>
+
+                <div className="p-3.5 space-y-3 flex-1 flex flex-col justify-between">
+                  <div>
+                    <h3 className="font-display text-sm font-bold leading-snug">{bg.name}</h3>
+                    <p className="text-[11px] opacity-75 mt-0.5 line-clamp-2">{bg.subtitle}</p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewBackgroundId(previewing ? null : bg.id)}
+                      className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition ${
+                        previewing ? 'bm-btn-accent' : 'bm-control'
+                      }`}
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>{previewing ? 'Stop' : 'Preview'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await selectOrUnlockBackground(bg.id, 'coins');
+                        setBgFeedback(
+                          res.ok
+                            ? `Scene equipped: ${bg.name}`
+                            : res.error || 'Could not apply scene.',
+                        );
+                        setTimeout(() => setBgFeedback(null), 2600);
+                      }}
+                      className={`min-h-[38px] flex-1 px-3 rounded-xl text-xs font-bold cursor-pointer transition ${
+                        active ? 'bm-control' : 'bm-btn-accent hover:brightness-105'
+                      }`}
+                    >
+                      {active ? 'Equipped' : unlocked ? 'Equip' : `Unlock ${bg.priceCoins}c`}
+                    </button>
+                  </div>
+                </div>
+              </div>
             );
           })}
         </div>

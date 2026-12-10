@@ -30,7 +30,7 @@ const DICTIONARY: Record<LanguageCode, Record<string, string>> = {
     signUp: 'Sign Up',
     heroTitle: 'Play sharp puzzles, 3D board duels, and seasonal quests.',
     heroSubtitle:
-      'Explore Brighter Mind 2026 across 15 game modes — including 3D Endless Runner, Water Sort, Ludo, 3D Chess, 3D Scrabble, and 3D Monopoly — with 40 scenic backgrounds and live gameplay audio.',
+      'Explore Brighter Mind 2026 across 15 game modes — including 3D Endless Runner, Water Sort, Ludo, 3D Chess, 3D Scrabble, and 3D Monopoly — with 44 scenic backgrounds and live gameplay audio.',
     playWordSwipe: 'Play Word Swipe',
     openShop: 'Open Shop',
     enterArena: 'Multiplayer Arena',
@@ -60,7 +60,7 @@ const DICTIONARY: Record<LanguageCode, Record<string, string>> = {
     signUp: 'Registrarse',
     heroTitle: 'Juega acertijos, duelos en 3D y misiones de temporada.',
     heroSubtitle:
-      'Explora Brighter Mind 2026 en 15 modos de juego — Corredor 3D Infinito, Water Sort, Ludo, Ajedrez 3D, Scrabble 3D y Monopoly 3D — con 40 fondos escénicos y música en vivo.',
+      'Explora Brighter Mind 2026 en 15 modos de juego — Corredor 3D Infinito, Water Sort, Ludo, Ajedrez 3D, Scrabble 3D y Monopoly 3D — con 44 fondos escénicos y música en vivo.',
     playWordSwipe: 'Jugar Word Swipe',
     openShop: 'Abrir Tienda',
     enterArena: 'Arena Multijugador',
@@ -90,7 +90,7 @@ const DICTIONARY: Record<LanguageCode, Record<string, string>> = {
     signUp: 'Créer un compte',
     heroTitle: 'Relevez des défis, duels 3D et quêtes saisonnières.',
     heroSubtitle:
-      'Découvrez Brighter Mind 2026 avec 15 modes — Course 3D Infinie, Water Sort, Ludo, Échecs 3D, Scrabble 3D et Monopoly 3D — 40 arrière-plans et musique intégrée.',
+      'Découvrez Brighter Mind 2026 avec 15 modes — Course 3D Infinie, Water Sort, Ludo, Échecs 3D, Scrabble 3D et Monopoly 3D — 44 arrière-plans et musique intégrée.',
     playWordSwipe: 'Jouer à Word Swipe',
     openShop: 'Ouvrir la Boutique',
     enterArena: 'Arène Multijoueur',
@@ -120,7 +120,7 @@ const DICTIONARY: Record<LanguageCode, Record<string, string>> = {
     signUp: 'Registrieren',
     heroTitle: 'Spiele clevere Rätsel, 3D-Duelle und Saison-Quests.',
     heroSubtitle:
-      'Entdecke Brighter Mind 2026 mit 15 Spielmodi — Endlos-3D-Runner, Water Sort, Ludo, 3D-Schach, 3D-Scrabble & 3D-Monopoly — 40 Hintergründen und Spielmusik.',
+      'Entdecke Brighter Mind 2026 mit 15 Spielmodi — Endlos-3D-Runner, Water Sort, Ludo, 3D-Schach, 3D-Scrabble & 3D-Monopoly — 44 Hintergründen und Spielmusik.',
     playWordSwipe: 'Word Swipe spielen',
     openShop: 'Shop öffnen',
     enterArena: 'Mehrspieler-Arena',
@@ -150,7 +150,7 @@ const DICTIONARY: Record<LanguageCode, Record<string, string>> = {
     signUp: 'Cadastrar',
     heroTitle: 'Jogue desafios inteligentes, duelos 3D e missões sazonais.',
     heroSubtitle:
-      'Explore Brighter Mind 2026 em 15 modos — Corrida 3D Infinita, Water Sort, Ludo, Xadrez 3D, Scrabble 3D e Monopoly 3D — com 40 cenários e trilha sonora.',
+      'Explore Brighter Mind 2026 em 15 modos — Corrida 3D Infinita, Water Sort, Ludo, Xadrez 3D, Scrabble 3D e Monopoly 3D — com 44 cenários e trilha sonora.',
     playWordSwipe: 'Jogar Word Swipe',
     openShop: 'Abrir Loja',
     enterArena: 'Arena Multijogador',
@@ -180,7 +180,7 @@ const DICTIONARY: Record<LanguageCode, Record<string, string>> = {
     signUp: 'تسجيل',
     heroTitle: 'العب ألغازاً ذكية ومبارزات ثلاثية الأبعاد ومهام موسمية.',
     heroSubtitle:
-      'استكشف Brighter Mind 2026 عبر 15 لعبة — الجري اللانهائي ثلاثي الأبعاد، فرز المياه، لودو، الشطرنج ثلاثي الأبعاد، سكرابل، ومونوبولي ثلاثي الأبعاد — مع 40 خلفية وموسيقى حية.',
+      'استكشف Brighter Mind 2026 عبر 15 لعبة — الجري اللانهائي ثلاثي الأبعاد، فرز المياه، لودو، الشطرنج ثلاثي الأبعاد، سكرابل، ومونوبولي ثلاثي الأبعاد — مع 44 خلفية وموسيقى حية.',
     playWordSwipe: 'العب Word Swipe',
     openShop: 'افتح المتجر',
     enterArena: 'الساحة الجماعية',

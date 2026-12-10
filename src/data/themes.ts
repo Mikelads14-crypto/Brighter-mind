@@ -22,6 +22,12 @@ import bgSaharaDunesImg from '../assets/images/bg_sahara_dunes_1796584508020.jpg
 import bgCosmicNebulaImg from '../assets/images/bg_cosmic_nebula_1796584509006.jpg';
 import bgOceanBlueImg from '../assets/images/bg_ocean_blue_1796563700860.jpg';
 import bgAuroraGradientImg from '../assets/images/bg_aurora_gradient_1796563701273.jpg';
+import bgKampalaUgandaImg from '../assets/images/bg_kampala_uganda_1796900217421.jpg';
+import bgPyramidsGizaImg from '../assets/images/bg_pyramids_giza_1796900219181.jpg';
+import bgLondonBigBenImg from '../assets/images/bg_london_big_ben_1796900219044.jpg';
+import bgVeniceCanalsImg from '../assets/images/bg_venice_canals_1796900218302.jpg';
+import bgNewYorkSkylineImg from '../assets/images/bg_new_york_skyline_1796900219354.jpg';
+import bgGrandCanyonImg from '../assets/images/bg_grand_canyon_1796900221409.jpg';
 
 export type ThemeCategory = 'Frost & Winter' | 'Space & Neon' | 'Nature & Earth' | 'Royal & Classic';
 
@@ -736,7 +742,7 @@ export const THEME_OPTIONS: ThemeOption[] = [
   },
 ];
 
-// 40 Scenic Backgrounds across Signature, Seasonal, Tourist Attractions, and Cosmic
+// 44 Scenic Backgrounds across Signature, Seasonal, Tourist Attractions, and Cosmic
 export const BACKGROUND_OPTIONS: BackgroundOption[] = [
   {
     id: 'purple-gold-geo',
@@ -783,6 +789,17 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     priceGems: 6,
     priceFrostCoins: 4,
     hasSnowEffect: true,
+  },
+  {
+    id: 'kampala-uganda',
+    name: 'Kampala Hills & Mosque · Uganda',
+    subtitle: 'Golden sunlight over Old Kampala Hill, Gaddafi Mosque & Lake Victoria horizon',
+    category: 'Tourist Attraction',
+    imagePath: bgKampalaUgandaImg,
+    fallbackGradient: 'linear-gradient(135deg, #1b4332 0%, #9a3412 52%, #f59e0b 100%)',
+    priceCoins: 0,
+    priceGems: 0,
+    priceFrostCoins: 0,
   },
   {
     id: 'paris-eiffel',
@@ -917,13 +934,13 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     priceGems: 0,
     priceFrostCoins: 0,
   },
-  // +24 Additional Scenic Backgrounds (Total 40!)
+  // +24 Additional Scenic & Tourist Backgrounds (Total 44!)
   {
     id: 'grand-canyon',
     name: 'Grand Canyon Sunset · USA',
     subtitle: 'Layered terracotta sandstone plateaus glowing at dusk',
     category: 'Tourist Attraction',
-    imagePath: null,
+    imagePath: bgGrandCanyonImg,
     fallbackGradient:
       'radial-gradient(circle at 75% 22%, rgba(251, 146, 60, 0.55) 0%, transparent 45%), linear-gradient(180deg, #1f1024 0%, #7c2d12 48%, #c2410c 78%, #290e07 100%)',
     priceCoins: 130,
@@ -935,7 +952,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Venice Grand Canal · Italy',
     subtitle: 'Warm palazzo reflections rippling over indigo lagoon waters',
     category: 'Tourist Attraction',
-    imagePath: null,
+    imagePath: bgVeniceCanalsImg,
     fallbackGradient:
       'radial-gradient(circle at 25% 28%, rgba(250, 204, 21, 0.35) 0%, transparent 42%), linear-gradient(155deg, #0f172a 0%, #1e3a8a 45%, #b45309 85%, #451a03 100%)',
     priceCoins: 145,
@@ -947,7 +964,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Thames & Big Ben · London',
     subtitle: 'Amber clocktower glow above foggy cobalt riverside skies',
     category: 'Tourist Attraction',
-    imagePath: null,
+    imagePath: bgLondonBigBenImg,
     fallbackGradient:
       'radial-gradient(circle at 70% 25%, rgba(253, 224, 71, 0.32) 0%, transparent 40%), linear-gradient(145deg, #090d1f 0%, #1e293b 52%, #0c4a6e 100%)',
     priceCoins: 140,
@@ -959,7 +976,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Manhattan Emerald Twilight',
     subtitle: 'Golden tower reflections glimmering over harbor waters',
     category: 'Tourist Attraction',
-    imagePath: null,
+    imagePath: bgNewYorkSkylineImg,
     fallbackGradient:
       'radial-gradient(circle at 50% 80%, rgba(56, 189, 248, 0.28) 0%, transparent 55%), linear-gradient(160deg, #090918 0%, #1e1b4b 50%, #0f172a 100%)',
     priceCoins: 160,
@@ -972,7 +989,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Pyramids of Giza · Egypt',
     subtitle: 'Golden desert silhouettes crowned by violet starlight',
     category: 'Tourist Attraction',
-    imagePath: null,
+    imagePath: bgPyramidsGizaImg,
     fallbackGradient:
       'radial-gradient(circle at 60% 20%, rgba(251, 191, 36, 0.45) 0%, transparent 40%), linear-gradient(175deg, #170d2e 0%, #4a2315 55%, #b45309 100%)',
     priceCoins: 155,
@@ -1216,6 +1233,42 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     priceGems: 8,
     priceFrostCoins: 5,
     hasStarEffect: true,
+  },
+  {
+    id: 'victoria-falls',
+    name: 'Victoria Falls · Zambia & Zimbabwe',
+    subtitle: 'Mosi-oa-Tunya thunderous waterfall mist glowing under emerald rainforest rainbows',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 52% 28%, rgba(250, 204, 21, 0.35) 0%, transparent 45%), linear-gradient(175deg, #064e3b 0%, #0e7490 52%, #082f49 100%)',
+    priceCoins: 155,
+    priceGems: 6,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'sydney-opera',
+    name: 'Sydney Opera House · Australia',
+    subtitle: 'Sculptural harbor sails reflecting pastel sunset over cobalt Sydney Cove',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 75% 24%, rgba(251, 146, 60, 0.42) 0%, transparent 42%), linear-gradient(165deg, #1e1b4b 0%, #0284c7 52%, #0f172a 100%)',
+    priceCoins: 170,
+    priceGems: 7,
+    priceFrostCoins: 4,
+  },
+  {
+    id: 'great-wall-china',
+    name: 'Great Wall · China',
+    subtitle: 'Sunlit stone battlements and watchtowers winding across misty emerald ridges',
+    category: 'Tourist Attraction',
+    imagePath: null,
+    fallbackGradient:
+      'radial-gradient(circle at 65% 22%, rgba(253, 224, 71, 0.38) 0%, transparent 45%), linear-gradient(170deg, #14532d 0%, #0f766e 48%, #1e293b 100%)',
+    priceCoins: 180,
+    priceGems: 8,
+    priceFrostCoins: 4,
   },
 ];
 

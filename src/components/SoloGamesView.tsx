@@ -111,12 +111,90 @@ const MODE_LABELS: Record<GameModeId, { title: string; short: string; subtitle: 
   vocabulary: {
     title: 'Vocabulary Builder',
     short: 'Vocabulary',
-    subtitle: 'Synonyms, antonyms, and precise word meanings.',
+    subtitle: '6,200-question vocabulary bank covering definitions, synonyms, antonyms, Greek/Latin roots, and confusable pairs.',
   },
   quizzes: {
     title: 'Grand Quiz Mix',
     short: 'Quizzes',
     subtitle: 'World knowledge, geometry, and sequence challenges.',
+  },
+};
+
+const GAME_TUTORIALS: Record<GameModeId, { goal: string; controls: string; tip: string }> = {
+  'word-swipe': {
+    goal: 'Connect adjacent letters (horizontally, vertically, or diagonally) to find every target word in the grid.',
+    controls: 'Drag across tiles or tap letters in order. Use Flip Board to rotate tricky perspectives and Shuffle/Hint when stuck.',
+    tip: 'Extra valid English words go straight into your Bonus Basket for extra coins! Reach Level 1200 for the 15×15 Tetraficult board.',
+  },
+  'color-check': {
+    goal: 'Beat the countdown timer across fast Stroop checks and odd-shade hue grids before time runs out.',
+    controls: 'Read carefully whether the prompt asks for the INK color or the WORD text, or tap the single tile with a slightly different shade.',
+    tip: 'Grid size grows from 3×3 to 5×5 with tighter timers as levels climb — focus on edge tiles first.',
+  },
+  runner: {
+    goal: 'Sprint endlessly past decorated Christmas cottages, dodge barriers, and collect Coins, Gems & rare Frost Coins.',
+    controls: 'Use Arrow Keys / A & D or swipe Left/Right to change lanes, Space / Up / swipe Up to jump, and Down to slide.',
+    tip: 'You have 2 hearts plus Magnet & Shield pickups — leave anytime mid-run and resume cleanly right where you stopped.',
+  },
+  'water-sort': {
+    goal: 'Pour colored liquid layers between glass flasks until every flask contains only one solid color.',
+    controls: 'Tap a source flask to lift its top layer, then tap a matching color flask or an empty flask to pour.',
+    tip: 'Work toward freeing an empty flask early across Easy, Medium, Hard & Trifficult stages.',
+  },
+  ludo: {
+    goal: 'Move all 4 tokens out of your yard, around the full circuit, and safely into the central home triangle.',
+    controls: 'Tap Roll Dice, then select a highlighted pawn to advance. Mix 1–4 human players and bots anytime.',
+    tip: 'Rolling a 6 grants a bonus roll and deploys a pawn from base — capture opponents on non-star squares.',
+  },
+  chess: {
+    goal: 'Trap the opponent’s King in checkmate on the 3D chessboard.',
+    controls: 'Click or tap any piece to highlight legal moves, then tap a destination square. Drag to orbit the 3D board.',
+    tip: 'In offline mode, use the Replay controls after a match to step back and inspect every move.',
+  },
+  scrabble: {
+    goal: 'Form intersecting English words on bonus multiplier squares to outscore rivals.',
+    controls: 'Place tiles onto the 3D grid along a row or column connected to existing words, then submit your turn.',
+    tip: 'Save high-value letters (Q, Z, J, X) for Double or Triple Letter squares.',
+  },
+  monopoly: {
+    goal: 'Buy properties, build complete color sets, collect rent, and outlast opponents to win the board.',
+    controls: 'Roll dice, choose to purchase unowned deeds or auction, and manage upgrades from your player tray.',
+    tip: 'Railroads and mid-board orange/red sets trigger frequent landings from Jail.',
+  },
+  puzzles: {
+    goal: 'Slide numbered tiles into strict ascending order with the empty space at the bottom-right.',
+    controls: 'Tap any tile next to the open slot to slide it smoothly into place.',
+    tip: 'Solve the top row and leftmost column first on 4×4 and 5×5 boards.',
+  },
+  unscramble: {
+    goal: 'Rebuild the secret English word from scrambled letter tiles.',
+    controls: 'Tap scrambled letters in order into your answer bar, or tap placed tiles to undo.',
+    tip: 'Watch for decoy letters on higher levels and use the Category hint or Reveal Hint when stumped.',
+  },
+  math: {
+    goal: 'Solve mental arithmetic, ratios, percentages, and algebra sprints cleanly before the timer runs out.',
+    controls: 'Tap the correct numeric choice as quickly as possible.',
+    tip: 'Eliminate wrong magnitude options first on multiplication and percentage questions.',
+  },
+  riddles: {
+    goal: 'Decode classic wordplay and lateral-thinking riddles across 1,000 levels.',
+    controls: 'Select the best answer from 4 choices; use Reveal Hint (10 Coins) if a clue helps.',
+    tip: 'Think figuratively — most riddles hinge on double meanings or everyday objects.',
+  },
+  science: {
+    goal: 'Answer 6 STEM questions per stage across physics, chemistry, biology, and Earth & space science.',
+    controls: 'Choose the accurate scientific answer; read the instant explanation after every pick.',
+    tip: 'Pass threshold starts at 60% early on and steps up to 70% above Level 300.',
+  },
+  vocabulary: {
+    goal: 'Master 6,200 English vocabulary challenges covering definitions, synonyms, antonyms, roots & confusables.',
+    controls: 'Pick the sharpest word or root meaning out of 4 options to build level mastery.',
+    tip: 'Watch Greek/Latin root hints and context clues carefully when choosing between close pairs.',
+  },
+  quizzes: {
+    goal: 'Conquer world geography, history, sequences, and polygon geometry challenges.',
+    controls: 'Select the right choice out of 4 to reach the stage pass target.',
+    tip: 'For sequences, check the step difference first; for polygons, apply (n − 2) × 180°.',
   },
 };
 
@@ -128,6 +206,7 @@ export function SoloGamesView() {
     isAdmin,
     isSuperAdmin,
     launchGame,
+    openTutorial,
     recordGameCompletion,
     spendCoinsForHint,
     t,
@@ -149,6 +228,7 @@ export function SoloGamesView() {
   const [lockNotice, setLockNotice] = useState<string | null>(null);
   const [unlockNotice, setUnlockNotice] = useState<string | null>(null);
   const [muted, setMuted] = useState(!isSoundEnabled());
+  const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [runKey, setRunKey] = useState(0);
 
   const [summary, setSummary] = useState<{
@@ -488,21 +568,73 @@ export function SoloGamesView() {
             </p>
           </div>
 
-          {summary && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => applyLevel(summary.playedLevel)}
-              className={`min-h-[44px] px-5 py-2 rounded-xl text-sm font-bold inline-flex items-center gap-2 cursor-pointer ${
+              onClick={() => setShowHowToPlay((v) => !v)}
+              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
                 isWordSwipe
-                  ? 'bg-slate-900 text-white hover:bg-slate-800'
-                  : 'bm-btn-accent'
+                  ? showHowToPlay
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-200/85 text-slate-800 hover:bg-slate-200'
+                  : showHowToPlay
+                    ? 'bm-btn-accent'
+                    : 'bm-control'
               }`}
             >
-              <RotateCcw className="w-4 h-4" />
-              <span>{isRunner ? 'Run Again' : `Replay Lv.${summary.playedLevel}`}</span>
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>{showHowToPlay ? 'Hide Guide' : 'How to Play'}</span>
             </button>
-          )}
+            <button
+              type="button"
+              onClick={openTutorial}
+              className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                isWordSwipe
+                  ? 'bg-slate-200/85 text-slate-800 hover:bg-slate-200'
+                  : 'bm-control'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Full Tour</span>
+            </button>
+
+            {summary && (
+              <button
+                type="button"
+                onClick={() => applyLevel(summary.playedLevel)}
+                className={`min-h-[44px] px-5 py-2 rounded-xl text-sm font-bold inline-flex items-center gap-2 cursor-pointer ${
+                  isWordSwipe
+                    ? 'bg-slate-900 text-white hover:bg-slate-800'
+                    : 'bm-btn-accent'
+                }`}
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>{isRunner ? 'Run Again' : `Replay Lv.${summary.playedLevel}`}</span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {showHowToPlay && (
+          <div
+            className={`mb-6 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed ${
+              isWordSwipe ? 'bg-slate-100 text-slate-800 border border-slate-200' : 'bm-well'
+            }`}
+          >
+            <div>
+              <p className="font-bold uppercase tracking-wider opacity-70 mb-1">Goal</p>
+              <p>{GAME_TUTORIALS[mode].goal}</p>
+            </div>
+            <div>
+              <p className="font-bold uppercase tracking-wider opacity-70 mb-1">Controls</p>
+              <p>{GAME_TUTORIALS[mode].controls}</p>
+            </div>
+            <div>
+              <p className="font-bold uppercase tracking-wider opacity-70 mb-1">Explorer Tip</p>
+              <p>{GAME_TUTORIALS[mode].tip}</p>
+            </div>
+          </div>
+        )}
 
         {summary ? (
           <div className="py-8 text-center space-y-6">

@@ -27,7 +27,7 @@ const STARS = [
 ];
 
 export function BackgroundLayer() {
-  const { user, visualResolutionTier, isSuperAdmin } = useApp();
+  const { user, previewBackgroundId, visualResolutionTier, isSuperAdmin } = useApp();
   const [failedPath, setFailedPath] = useState<string | null>(null);
   const [slideOffset, setSlideOffset] = useState(0);
 
@@ -49,12 +49,13 @@ export function BackgroundLayer() {
   }, [unlockedBgList.length, user.slideshowEnabled, user.slideshowIntervalSec]);
 
   const effectiveBgId = useMemo(() => {
+    if (previewBackgroundId) return previewBackgroundId;
     if (!user.slideshowEnabled || unlockedBgList.length <= 1) {
       return user.activeBackground;
     }
     const baseIdx = Math.max(0, unlockedBgList.indexOf(user.activeBackground));
     return unlockedBgList[(baseIdx + slideOffset) % unlockedBgList.length];
-  }, [slideOffset, unlockedBgList, user.activeBackground, user.slideshowEnabled]);
+  }, [previewBackgroundId, slideOffset, unlockedBgList, user.activeBackground, user.slideshowEnabled]);
 
   const bgOption =
     BACKGROUND_OPTIONS.find((b) => b.id === effectiveBgId) || BACKGROUND_OPTIONS[0];
@@ -123,7 +124,7 @@ export function BackgroundLayer() {
           className="absolute inset-0 transition-all duration-500"
           style={{
             background: 'var(--bm-gradient)',
-            opacity: useThemeGradientWash ? 0.86 : hasScenicScene ? (isLight ? 0.10 : 0.14) : isLight ? 0.14 : 0.20,
+            opacity: useThemeGradientWash ? 0.86 : hasScenicScene ? (isLight ? 0.08 : 0.11) : isLight ? 0.14 : 0.20,
           }}
         />
       )}

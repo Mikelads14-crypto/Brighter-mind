@@ -4,6 +4,7 @@ import {
   pickMathQuestions,
   pickScienceQuestions,
   pickUnscrambleWords,
+  pickVocabularyQuestions,
 } from './questionBanks';
 
 export interface LevelTierInfo {
@@ -732,8 +733,8 @@ export function generateChoiceLevel(
     const bank = shuffleWithRng(EXTRA_RIDDLES, rng).slice(0, count);
     bank.forEach((item, idx) => questions.push({ ...item, id: `rid-${clamped}-${idx}` }));
   } else {
-    const bank = shuffleWithRng(EXTRA_VOCAB, rng).slice(0, count);
-    bank.forEach((item, idx) => questions.push({ ...item, id: `voc-${clamped}-${idx}` }));
+    const pickedVocab = pickVocabularyQuestions(clamped, count, rng);
+    pickedVocab.forEach((item) => questions.push(item));
   }
 
   const passTarget = Math.ceil(questions.length * (clamped > 300 ? 0.7 : 0.6));

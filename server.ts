@@ -133,7 +133,11 @@ type BackgroundId =
   | 'cyberpunk-metropolis'
   | 'crystal-ice-cavern'
   | 'cherry-blossom-river'
-  | 'starlight-observatory';
+  | 'starlight-observatory'
+  | 'kampala-uganda'
+  | 'victoria-falls'
+  | 'sydney-opera'
+  | 'great-wall-china';
 type RunnerId =
   | 'volt-sprinter'
   | 'frost-knight'
@@ -330,6 +334,10 @@ const VALID_BACKGROUNDS: BackgroundId[] = [
   'crystal-ice-cavern',
   'cherry-blossom-river',
   'starlight-observatory',
+  'kampala-uganda',
+  'victoria-falls',
+  'sydney-opera',
+  'great-wall-china',
 ];
 
 const VALID_RUNNERS: RunnerId[] = [
@@ -452,6 +460,10 @@ const BACKGROUND_PRICES: Record<BackgroundId, { coins: number; gems: number; fro
   'crystal-ice-cavern': { coins: 170, gems: 7, frostCoins: 4 },
   'cherry-blossom-river': { coins: 165, gems: 7, frostCoins: 4 },
   'starlight-observatory': { coins: 200, gems: 8, frostCoins: 5 },
+  'kampala-uganda': { coins: 0, gems: 0, frostCoins: 0 },
+  'victoria-falls': { coins: 165, gems: 7, frostCoins: 4 },
+  'sydney-opera': { coins: 170, gems: 7, frostCoins: 4 },
+  'great-wall-china': { coins: 175, gems: 7, frostCoins: 4 },
 };
 
 const RUNNER_PRICES: Record<RunnerId, { coins: number; gems: number; frostCoins: number }> = {
@@ -1151,7 +1163,7 @@ app.post('/api/auth/signup', (req, res) => {
     activeBackground: 'purple-gold-geo',
     activeRunner: 'volt-sprinter',
     unlockedThemes: isAutoPlus ? [...PLUS_DEFAULT_THEMES] : ['purple-gold'],
-    unlockedBackgrounds: ['purple-gold-geo', 'clean-surface'],
+    unlockedBackgrounds: ['purple-gold-geo', 'clean-surface', 'kampala-uganda'],
     unlockedRunners: ['volt-sprinter'],
     tier: isAutoPlus ? 'plus' : 'free',
     isPro: false,
@@ -1259,8 +1271,14 @@ app.patch('/api/profile', requireAuth, (req, res) => {
     typeof activeBackground === 'string' &&
     VALID_BACKGROUNDS.includes(activeBackground as BackgroundId)
   ) {
-    if (user.unlockedBackgrounds.includes(activeBackground as BackgroundId)) {
-      user.activeBackground = activeBackground as BackgroundId;
+    const bgId = activeBackground as BackgroundId;
+    const bgPrice = BACKGROUND_PRICES[bgId];
+    const isZeroCostBg = bgPrice.coins <= 0 && bgPrice.gems <= 0 && bgPrice.frostCoins <= 0;
+    if (isZeroCostBg && !user.unlockedBackgrounds.includes(bgId)) {
+      user.unlockedBackgrounds.push(bgId);
+    }
+    if (isZeroCostBg || user.unlockedBackgrounds.includes(bgId)) {
+      user.activeBackground = bgId;
     }
   }
   if (typeof activeRunner === 'string' && VALID_RUNNERS.includes(activeRunner as RunnerId)) {
@@ -1345,13 +1363,17 @@ app.post('/api/profile/unlock', requireAuth, (req, res) => {
 
   if (itemType === 'background' && VALID_BACKGROUNDS.includes(itemId as BackgroundId)) {
     const bgId = itemId as BackgroundId;
-    if (user.unlockedBackgrounds.includes(bgId)) {
+    const price = BACKGROUND_PRICES[bgId];
+    const isZeroCostBg = price.coins <= 0 && price.gems <= 0 && price.frostCoins <= 0;
+    if (isZeroCostBg || user.unlockedBackgrounds.includes(bgId)) {
+      if (!user.unlockedBackgrounds.includes(bgId)) {
+        user.unlockedBackgrounds.push(bgId);
+      }
       user.activeBackground = bgId;
       saveStore();
       res.json({ user: sanitizeUser(user) });
       return;
     }
-    const price = BACKGROUND_PRICES[bgId];
     if (currency === 'gems') {
       if (user.gems < price.gems) {
         res.status(400).json({ error: 'Not enough gems to unlock this background.' });

@@ -1,10 +1,11 @@
-import { Coins, LogOut, ShieldAlert, X } from 'lucide-react';
+import { Coins, Eye, LogOut, ShieldAlert, X } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { AuthPages } from './components/AuthPages';
 import { ArenaView } from './components/ArenaView';
 import { BackgroundLayer } from './components/BackgroundLayer';
 import { DailyPage } from './components/DailyPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FirstTimerTutorial } from './components/FirstTimerTutorial';
 import { FriendsPage } from './components/FriendsPage';
 import { HomePage } from './components/HomePage';
 import { MobileBottomNav, TopHeader } from './components/Navigation';
@@ -13,12 +14,17 @@ import { ProfilePage } from './components/ProfilePage';
 import { ShopPage } from './components/ShopPage';
 import { SoloGamesView } from './components/SoloGamesView';
 import { AppProvider, useApp } from './context/AppContext';
+import { BACKGROUND_OPTIONS } from './data/themes';
 
 function AppShell() {
   const {
     user,
     activeTab,
     setActiveTab,
+    previewBackgroundId,
+    setPreviewBackgroundId,
+    selectOrUnlockBackground,
+    isSuperAdmin,
     adminDailyClaimNotice,
     dismissAdminDailyNotice,
     logOut,
@@ -125,6 +131,64 @@ function AppShell() {
         </div>
       </footer>
 
+      {previewBackgroundId && (() => {
+        const previewBg = BACKGROUND_OPTIONS.find((b) => b.id === previewBackgroundId);
+        if (!previewBg) return null;
+        const isFree =
+          previewBg.priceCoins <= 0 && previewBg.priceGems <= 0 && previewBg.priceFrostCoins <= 0;
+        const unlocked =
+          isSuperAdmin || isFree || user.unlockedBackgrounds.includes(previewBg.id);
+        return (
+          <div
+            role="region"
+            aria-label="Live background scene preview"
+            className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-xl bm-card-solid rounded-2xl px-4 py-3 shadow-2xl flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Eye className="w-4 h-4 shrink-0" style={{ color: 'var(--bm-accent)' }} />
+              <div className="min-w-0 text-xs">
+                <p className="font-bold truncate">Previewing: {previewBg.name}</p>
+                <p className="opacity-75 truncate">
+                  {unlocked
+                    ? 'Ready to equip anytime'
+                    : `Unlock for ${previewBg.priceCoins} Coins · ${previewBg.priceGems} Gems · ${previewBg.priceFrostCoins} Frost`}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {unlocked ? (
+                <button
+                  type="button"
+                  onClick={() => void selectOrUnlockBackground(previewBg.id, 'coins')}
+                  className="bm-btn-accent min-h-[38px] px-3.5 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Equip Scene
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewBackgroundId(null);
+                    setActiveTab('shop');
+                  }}
+                  className="bm-btn-accent min-h-[38px] px-3.5 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Open in Shop
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setPreviewBackgroundId(null)}
+                className="bm-control min-h-[38px] px-3 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                Exit Preview
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      <FirstTimerTutorial />
       <MobileBottomNav />
       <OfflineIndicator />
     </div>
