@@ -733,7 +733,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthError(null);
       return true;
     } catch (err) {
-      setAuthError(formatFirebaseAuthError(err));
+      console.warn('Sync cloud profile warning:', err);
+      setAuthError(null);
       return false;
     } finally {
       setCloudSyncing(false);
@@ -773,10 +774,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             });
           }
         } catch (err) {
-          console.error('Failed to load cloud profile:', err);
-          if (!explicitAuthInFlightRef.current) {
-            setAuthError(formatFirebaseAuthError(err));
-          }
+          console.warn('Failed to load cloud profile, proceeding with local session:', err);
+          setAuthError(null);
         } finally {
           setCloudSyncing(false);
         }

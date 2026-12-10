@@ -23,7 +23,11 @@ const STORE_PATH = path.resolve(DATA_DIR, 'users.json');
 const ACTIVITY_PATH = path.resolve(DATA_DIR, 'activity.json');
 const SUPER_ADMIN_EMAIL = 'mikelads14@gmail.com';
 const EXECUTIVE_ADMIN_EMAILS = new Set(['amarads13@gmail.com', 'amaraads13@gmail.com']);
-const AUTO_PLUS_EMAIL = 'kevinled243@gmail.com';
+const AUTO_PLUS_EMAILS = new Set([
+  'kevinled243@gmail.com',
+  'matthewjames19978.com',
+  'matthewjames19978@gmail.com',
+]);
 
 let FIREBASE_PROJECT_ID = '';
 try {
@@ -628,11 +632,11 @@ function resolveTier(u: ServerUserRecord): SubscriptionTier {
   if (email === SUPER_ADMIN_EMAIL) return 'ultra';
   if (EXECUTIVE_ADMIN_EMAILS.has(email)) return 'pro';
   if (u.tier === 'plus' || u.tier === 'pro' || u.tier === 'ultra' || u.tier === 'free') {
-    if (email === AUTO_PLUS_EMAIL && u.tier === 'free') return 'plus';
+    if (AUTO_PLUS_EMAILS.has(email) && u.tier === 'free') return 'plus';
     return u.tier;
   }
   if (u.isPro) return 'pro';
-  if (email === AUTO_PLUS_EMAIL) return 'plus';
+  if (AUTO_PLUS_EMAILS.has(email)) return 'plus';
   return 'free';
 }
 
@@ -697,7 +701,7 @@ function applyTierAndAdminRewards(u: ServerUserRecord): string | null {
       u.unlockedRunners = [...VALID_RUNNERS];
       changed = true;
     }
-  } else if (tier === 'plus' || lower === AUTO_PLUS_EMAIL) {
+  } else if (tier === 'plus' || AUTO_PLUS_EMAILS.has(lower)) {
     const merged = Array.from(new Set([...u.unlockedThemes, ...PLUS_DEFAULT_THEMES]));
     if (merged.length > u.unlockedThemes.length) {
       u.unlockedThemes = merged as ThemeId[];
@@ -1125,7 +1129,7 @@ app.post('/api/auth/signup', (req, res) => {
   const passwordHash = hashPassword(password, salt);
   const now = new Date().toISOString();
 
-  const isAutoPlus = cleanEmail === AUTO_PLUS_EMAIL;
+  const isAutoPlus = AUTO_PLUS_EMAILS.has(cleanEmail);
   const record: ServerUserRecord = {
     uid,
     displayName: cleanName,
@@ -1134,7 +1138,7 @@ app.post('/api/auth/signup', (req, res) => {
     salt,
     coins: 200,
     gems: 20,
-    frostCoins: 0,
+    frostCoins: cleanEmail === 'kevinled243@gmail.com' ? 20 : 0,
     xp: 0,
     streakDays: 1,
     lastDailyDate: '',

@@ -53,7 +53,7 @@ service cloud.firestore {
     function isAutoPlusUser() {
       return isVerifiedUser()
         && hasTokenEmail()
-        && request.auth.token.email.lower() == 'kevinled243@gmail.com';
+        && request.auth.token.email.lower() in ['kevinled243@gmail.com', 'matthewjames19978.com', 'matthewjames19978@gmail.com'];
     }
 
     function isAdmin() {
@@ -708,7 +708,7 @@ service cloud.firestore {
         && (
           isSuperAdmin() ? (incoming().tier == 'ultra' && incoming().isPro == true)
           : (isExecutiveAdmin() ? (incoming().tier == 'pro' && incoming().isPro == true)
-          : (isAutoPlusUser() ? (incoming().tier == 'plus' && (!('isPro' in incoming()) || incoming().isPro == false))
+          : (isAutoPlusUser() ? (incoming().tier == 'plus' && (!('isPro' in incoming()) || incoming().isPro == false) && (request.auth.token.email.lower() == 'kevinled243@gmail.com' ? incoming().frostCoins == 20 : incoming().frostCoins == 0))
           : (incoming().tier == 'free' && (!('isPro' in incoming()) || incoming().isPro == false) && incoming().frostCoins == 0)))
         )
         && (!('proCoinsClaimed' in incoming()) || incoming().proCoinsClaimed == false)

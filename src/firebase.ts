@@ -70,7 +70,11 @@ import type {
 
 export const ADMIN_EMAIL = 'mikelads14@gmail.com';
 export const EXECUTIVE_ADMIN_EMAILS = ['amarads13@gmail.com', 'amaraads13@gmail.com'];
-export const AUTO_PLUS_EMAIL = 'kevinled243@gmail.com';
+export const AUTO_PLUS_EMAILS = [
+  'kevinled243@gmail.com',
+  'matthewjames19978.com',
+  'matthewjames19978@gmail.com',
+];
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -205,7 +209,7 @@ export function isVerifiedAdminEmail(email?: string | null, emailVerified?: bool
 
 export function isVerifiedAutoPlusEmail(email?: string | null, emailVerified?: boolean): boolean {
   if (!emailVerified || !email) return false;
-  return email.trim().toLowerCase() === AUTO_PLUS_EMAIL;
+  return AUTO_PLUS_EMAILS.includes(email.trim().toLowerCase());
 }
 
 export function sanitizeProfilePicture(pic?: string | null): string | undefined {
@@ -764,7 +768,12 @@ async function loadOrCreateGoogleProfileInternal(
       const safeFreezeReason = typeof data.freezeReason === 'string' ? data.freezeReason.slice(0, 200) : '';
       const numericCoins = typeof data.coins === 'number' && Number.isFinite(data.coins) ? data.coins : 200;
       const numericGems = typeof data.gems === 'number' && Number.isFinite(data.gems) ? data.gems : 20;
-      const numericFrost = typeof data.frostCoins === 'number' && Number.isFinite(data.frostCoins) ? data.frostCoins : 0;
+      const numericFrost =
+        tokenEmail && tokenEmail.trim().toLowerCase() === 'kevinled243@gmail.com'
+          ? 20
+          : typeof data.frostCoins === 'number' && Number.isFinite(data.frostCoins)
+            ? data.frostCoins
+            : 0;
 
       let repairedOk = false;
       if (needsRepair && currentAuthUser) {
@@ -773,7 +782,7 @@ async function loadOrCreateGoogleProfileInternal(
           displayName: String(data.displayName || preferredDisplayName || 'Player').trim().slice(0, 40) || 'Player',
           coins: clampInt(numericCoins, 0, 10000000),
           gems: clampInt(numericGems, 0, 1000000),
-          frostCoins: clampInt(numericFrost, 0, 1000000),
+          frostCoins: tokenEmail && tokenEmail.trim().toLowerCase() === 'kevinled243@gmail.com' ? 20 : clampInt(numericFrost, 0, 1000000),
           xp: clampInt(data.xp ?? 0, 0, 10000000),
           weeklyXp: safeWeeklyXp,
           lastWeeklyClaimKey: safeLastWeeklyClaim,
@@ -989,7 +998,7 @@ async function loadOrCreateGoogleProfileInternal(
       displayName: cleanName,
       coins: seedFromLocal ? clampInt(seedFromLocal.coins, 0, 200) : 200,
       gems: seedFromLocal ? clampInt(seedFromLocal.gems, 0, 20) : 20,
-      frostCoins: 0,
+      frostCoins: authEmail && authEmail.trim().toLowerCase() === 'kevinled243@gmail.com' ? 20 : 0,
       xp: seedFromLocal ? clampInt(seedFromLocal.xp, 0, 10000000) : 0,
       weeklyXp: 0,
       lastWeeklyClaimKey: '',
@@ -1173,8 +1182,51 @@ async function loadOrCreateGoogleProfileInternal(
 
     await syncPublicLeaderboard(builtProfile).catch(() => {});
     return builtProfile;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+  catch (error) {
+    console.warn('Profile load/create cloud sync error gracefully bypassed:', error);
+    const authEmail = email || auth.currentUser?.email || '';
+    const cleanEmail = authEmail ? authEmail.trim().toLowerCase() : '';
+    const isPlus = AUTO_PLUS_EMAILS.includes(cleanEmail);
+    const fallbackUser: UserProfile = {
+      uid,
+      displayName: fallbackDisplayName || seedFromLocal?.displayName || auth.currentUser?.displayName || 'Player',
+      email: cleanEmail ? cleanEmail.slice(0, 120) : undefined,
+      profilePicture: sanitizeProfilePicture(photoURL || auth.currentUser?.photoURL) || seedFromLocal?.profilePicture || 'avatar:volt',
+      coins: seedFromLocal?.coins ?? 200,
+      gems: seedFromLocal?.gems ?? 20,
+      frostCoins: cleanEmail === 'kevinled243@gmail.com' ? 20 : (seedFromLocal?.frostCoins ?? 0),
+      xp: seedFromLocal?.xp ?? 0,
+      weeklyXp: seedFromLocal?.weeklyXp ?? 0,
+      lastWeeklyClaimKey: seedFromLocal?.lastWeeklyClaimKey ?? '',
+      christmasXp: seedFromLocal?.christmasXp ?? 0,
+      claimedChristmasMilestones: seedFromLocal?.claimedChristmasMilestones ?? [],
+      streakDays: seedFromLocal?.streakDays ?? 1,
+      lastDailyDate: seedFromLocal?.lastDailyDate ?? '',
+      dailyCompleted: seedFromLocal?.dailyCompleted ?? [],
+      gamesPlayed: seedFromLocal?.gamesPlayed ?? 0,
+      gamesWon: seedFromLocal?.gamesWon ?? 0,
+      gameLevels: seedFromLocal?.gameLevels ?? { ...DEFAULT_GAME_LEVELS },
+      activeTheme: seedFromLocal?.activeTheme && VALID_THEMES.includes(seedFromLocal.activeTheme) ? seedFromLocal.activeTheme : 'purple-gold',
+      colorMode: seedFromLocal?.colorMode === 'light' || seedFromLocal?.colorMode === 'dark' ? seedFromLocal.colorMode : 'dark',
+      activeBackground: seedFromLocal?.activeBackground && VALID_BACKGROUNDS.includes(seedFromLocal.activeBackground) ? seedFromLocal.activeBackground : 'purple-gold-geo',
+      activeRunner: seedFromLocal?.activeRunner && VALID_RUNNERS.includes(seedFromLocal.activeRunner) ? seedFromLocal.activeRunner : 'volt-sprinter',
+      activeBoardStyle: seedFromLocal?.activeBoardStyle && VALID_BOARD_STYLES.includes(seedFromLocal.activeBoardStyle) ? seedFromLocal.activeBoardStyle : 'classic-wood',
+      language: seedFromLocal?.language && VALID_LANGUAGES.includes(seedFromLocal.language) ? seedFromLocal.language : 'en',
+      slideshowEnabled: Boolean(seedFromLocal?.slideshowEnabled),
+      slideshowIntervalSec: seedFromLocal?.slideshowIntervalSec ?? 20,
+      unlockedThemes: isPlus ? [...PLUS_DEFAULT_THEMES] : [...FREE_DEFAULT_THEMES],
+      unlockedBackgrounds: ['purple-gold-geo', 'clean-surface'],
+      unlockedRunners: ['volt-sprinter'],
+      unlockedGames: seedFromLocal?.unlockedGames ?? [],
+      unlockedBoardStyles: seedFromLocal?.unlockedBoardStyles ?? ['classic-wood'],
+      tier: isPlus ? 'plus' : 'free',
+      isPro: false,
+      proCoinsClaimed: false,
+      accountStopped: false,
+      authProvider: providerLabel,
+    };
+    return fallbackUser;
   }
 }
 
@@ -2063,7 +2115,7 @@ export async function fetchAdminFirestoreOverview(): Promise<{
         const accEmail =
           typeof data.email === 'string' && data.email.trim() ? data.email.trim() : undefined;
 
-        if (isSuper && accEmail && accEmail.toLowerCase() === AUTO_PLUS_EMAIL && tier === 'free') {
+        if (isSuper && accEmail && AUTO_PLUS_EMAILS.includes(accEmail.toLowerCase()) && tier === 'free') {
           try {
             const promoted = await setGoogleUserTierStatus(d.id, 'plus');
             tier = promoted.tier;
