@@ -242,11 +242,43 @@ export function SoloGamesView() {
     playedLevel: number;
   } | null>(null);
 
+  const lastAccountUidRef = useRef<string>(user.uid);
+  const lastSyncedUnlockedRef = useRef<number>(unlockedLevel);
+
+  useEffect(() => {
+    const clampedUnlocked = Math.min(maxModeLevel, Math.max(1, unlockedLevel));
+    if (lastAccountUidRef.current !== user.uid) {
+      lastAccountUidRef.current = user.uid;
+      lastSyncedUnlockedRef.current = clampedUnlocked;
+      const lv = allLevelsUnlocked ? 1 : clampedUnlocked;
+      setSelectedLevel(lv);
+      setLevelInput(String(lv));
+      setLockNotice(null);
+      setUnlockNotice(null);
+      setSummary(null);
+      setRunKey((k) => k + 1);
+      return;
+    }
+
+    if (clampedUnlocked !== lastSyncedUnlockedRef.current) {
+      const prevSynced = lastSyncedUnlockedRef.current;
+      lastSyncedUnlockedRef.current = clampedUnlocked;
+      if (!allLevelsUnlocked && !summary && (selectedLevel === prevSynced || selectedLevel > clampedUnlocked)) {
+        setSelectedLevel(clampedUnlocked);
+        setLevelInput(String(clampedUnlocked));
+        setLockNotice(null);
+        setRunKey((k) => k + 1);
+      }
+    }
+  }, [allLevelsUnlocked, maxModeLevel, selectedLevel, summary, unlockedLevel, user.uid]);
+
   useEffect(() => {
     if (activeGameMode) {
       const nextMax = activeGameMode === 'word-swipe' ? 1200 : 1000;
+      const nextUnlocked = Math.min(nextMax, Math.max(1, user.gameLevels?.[activeGameMode] ?? 1));
       setMode(activeGameMode);
-      const lv = allLevelsUnlocked ? 1 : Math.min(nextMax, Math.max(1, user.gameLevels?.[activeGameMode] ?? 1));
+      lastSyncedUnlockedRef.current = nextUnlocked;
+      const lv = allLevelsUnlocked ? 1 : nextUnlocked;
       setSelectedLevel(lv);
       setLevelInput(String(lv));
       setLockNotice(null);
@@ -259,8 +291,10 @@ export function SoloGamesView() {
 
   const switchMode = (nextMode: GameModeId) => {
     const nextMax = nextMode === 'word-swipe' ? 1200 : 1000;
+    const nextUnlocked = Math.min(nextMax, Math.max(1, user.gameLevels?.[nextMode] ?? 1));
     setMode(nextMode);
-    const lv = allLevelsUnlocked ? 1 : Math.min(nextMax, Math.max(1, user.gameLevels?.[nextMode] ?? 1));
+    lastSyncedUnlockedRef.current = nextUnlocked;
+    const lv = allLevelsUnlocked ? 1 : nextUnlocked;
     setSelectedLevel(lv);
     setLevelInput(String(lv));
     setLockNotice(null);

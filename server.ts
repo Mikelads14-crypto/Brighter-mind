@@ -1613,6 +1613,82 @@ app.post('/api/profile/complete', requireAuth, (req, res) => {
   res.json({ user: sanitizeUser(user) });
 });
 
+app.post('/api/profile/sync-progress', requireAuth, (req, res) => {
+  const user = (req as express.Request & { authUser: ServerUserRecord }).authUser;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const today = getTodayKey();
+
+  if (user.lastDailyDate && user.lastDailyDate !== today) {
+    user.dailyCompleted = [];
+  }
+
+  const coinsDelta = Math.max(-10000, Math.min(20000, Math.trunc(Number(body.coinsDelta) || 0)));
+  const gemsDelta = Math.max(-1000, Math.min(2000, Math.trunc(Number(body.gemsDelta) || 0)));
+  const frostDelta = Math.max(-500, Math.min(200, Math.trunc(Number(body.frostCoinsDelta) || 0)));
+  const xpDelta = Math.max(0, Math.min(50000, Math.trunc(Number(body.xpDelta) || 0)));
+  const weeklyXpDelta = Math.max(0, Math.min(50000, Math.trunc(Number(body.weeklyXpDelta) || 0)));
+  const christmasXpDelta = Math.max(0, Math.min(50000, Math.trunc(Number(body.christmasXpDelta) || 0)));
+  const gamesPlayedDelta = Math.max(0, Math.min(500, Math.trunc(Number(body.gamesPlayedDelta) || 0)));
+  const gamesWonDelta = Math.max(0, Math.min(500, Math.trunc(Number(body.gamesWonDelta) || 0)));
+
+  user.coins = Math.max(0, Math.min(10000000, user.coins + coinsDelta));
+  user.gems = Math.max(0, Math.min(1000000, user.gems + gemsDelta));
+  user.frostCoins = Math.max(0, Math.min(1000000, (user.frostCoins ?? 0) + frostDelta));
+  user.xp = Math.min(10000000, user.xp + xpDelta);
+  user.weeklyXp = Math.min(10000000, (user.weeklyXp ?? 0) + weeklyXpDelta);
+  user.christmasXp = Math.min(10000000, (user.christmasXp ?? 0) + christmasXpDelta);
+  user.gamesPlayed = Math.min(1000000, user.gamesPlayed + gamesPlayedDelta);
+  user.gamesWon = Math.min(1000000, user.gamesWon + gamesWonDelta);
+
+  if (typeof body.streakDays === 'number' && Number.isFinite(body.streakDays)) {
+    user.streakDays = Math.min(36500, Math.max(user.streakDays, Math.floor(body.streakDays)));
+  }
+
+  if (typeof body.lastDailyDate === 'string' && body.lastDailyDate === today) {
+    user.lastDailyDate = today;
+  }
+
+  if (Array.isArray(body.dailyCompleted)) {
+    const incomingDaily = body.dailyCompleted.filter((d): d is string => typeof d === 'string' && d.length <= 32);
+    user.dailyCompleted = Array.from(new Set([...(user.dailyCompleted || []), ...incomingDaily])).slice(0, 10);
+    if (user.dailyCompleted.length > 0) {
+      user.lastDailyDate = today;
+    }
+  }
+
+  if (typeof body.lastWeeklyClaimKey === 'string' && body.lastWeeklyClaimKey.trim()) {
+    user.lastWeeklyClaimKey = body.lastWeeklyClaimKey.trim().slice(0, 24);
+  }
+
+  if (Array.isArray(body.claimedChristmasMilestones)) {
+    const validTargets = new Set(CHRISTMAS_MILESTONES_SERVER.map((m) => m.xpTarget));
+    const incomingMilestones = body.claimedChristmasMilestones.filter(
+      (m): m is number => typeof m === 'number' && Number.isInteger(m) && validTargets.has(m),
+    );
+    user.claimedChristmasMilestones = Array.from(
+      new Set([...(user.claimedChristmasMilestones || []), ...incomingMilestones]),
+    ).slice(0, 10);
+  }
+
+  if (!user.gameLevels) {
+    user.gameLevels = { ...DEFAULT_GAME_LEVELS };
+  }
+  if (body.gameLevels && typeof body.gameLevels === 'object') {
+    const incomingLevels = body.gameLevels as Record<string, unknown>;
+    for (const key of Object.keys(DEFAULT_GAME_LEVELS) as GameModeId[]) {
+      const maxLv = key === 'word-swipe' ? 1200 : 1000;
+      const val = Math.floor(Number(incomingLevels[key]) || 1);
+      if (val >= 1 && val <= maxLv) {
+        user.gameLevels[key] = Math.max(user.gameLevels[key] ?? 1, val);
+      }
+    }
+  }
+
+  user.updatedAt = new Date().toISOString();
+  saveStore();
+  res.json({ user: sanitizeUser(user) });
+});
+
 app.post('/api/profile/claim-weekly-xp', requireAuth, (req, res) => {
   const user = (req as express.Request & { authUser: ServerUserRecord }).authUser;
   const weekKey = getCurrentWeekKey();

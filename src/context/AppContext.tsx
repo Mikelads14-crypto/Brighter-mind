@@ -42,6 +42,7 @@ import {
   updateGoogleCustomization,
   updateGoogleUnlock,
   upsertArenaPresence,
+  type ProgressDeltaInput,
 } from '../firebase';
 import { translate } from '../data/i18n';
 import { checkMessageModeration } from '../data/moderation';
@@ -64,6 +65,7 @@ import type {
   DailyChallengeItem,
   FriendshipRecord,
   FrostTransferRecord,
+  GameLevels,
   GameModeId,
   LanguageCode,
   LeaderboardEntry,
@@ -79,6 +81,10 @@ import type {
 } from '../types/app';
 
 const OFFLINE_CACHE_KEY = 'brightmind_offline_profile_v1';
+const ACTIVE_UID_KEY = 'brightmind_active_uid_v2';
+const ACCOUNT_PROFILE_PREFIX = 'brightmind_profile_v2_';
+const PENDING_SYNC_PREFIX = 'brightmind_pending_v2_';
+const BACKEND_TOKEN_KEY = 'brightmind_backend_token_v2';
 
 export function getCurrentWeekKey(): string {
   const d = new Date();
@@ -149,42 +155,339 @@ const DEFAULT_GUEST: UserProfile = {
     authProvider: 'guest',
 };
 
-function readOfflineCachedProfile(): UserProfile {
+interface PendingSyncPayload {
+  coinsDelta: number;
+  gemsDelta: number;
+  frostCoinsDelta: number;
+  xpDelta: number;
+  weeklyXpDelta: number;
+  christmasXpDelta: number;
+  gamesPlayedDelta: number;
+  gamesWonDelta: number;
+  streakDays?: number;
+  lastDailyDate?: string;
+  dailyCompleted?: string[];
+  lastWeeklyClaimKey?: string;
+  claimedChristmasMilestones?: number[];
+  gameLevels?: GameLevels;
+  updatedAt: number;
+}
+
+function normalizeCachedProfile(parsed: Partial<UserProfile>): UserProfile {
+  return {
+    ...DEFAULT_GUEST,
+    ...parsed,
+    uid: typeof parsed.uid === 'string' && parsed.uid ? parsed.uid : DEFAULT_GUEST.uid,
+    coins: typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : DEFAULT_GUEST.coins,
+    gems: typeof parsed.gems === 'number' && Number.isFinite(parsed.gems) ? Math.max(0, Math.floor(parsed.gems)) : DEFAULT_GUEST.gems,
+    frostCoins:
+      typeof parsed.frostCoins === 'number' && Number.isFinite(parsed.frostCoins)
+        ? Math.max(0, Math.floor(parsed.frostCoins))
+        : 0,
+    xp: typeof parsed.xp === 'number' && Number.isFinite(parsed.xp) ? Math.max(0, Math.floor(parsed.xp)) : 0,
+    weeklyXp:
+      typeof parsed.weeklyXp === 'number' && Number.isFinite(parsed.weeklyXp)
+        ? Math.max(0, Math.floor(parsed.weeklyXp))
+        : 0,
+    christmasXp:
+      typeof parsed.christmasXp === 'number' && Number.isFinite(parsed.christmasXp)
+        ? Math.max(0, Math.floor(parsed.christmasXp))
+        : 0,
+    gamesPlayed:
+      typeof parsed.gamesPlayed === 'number' && Number.isFinite(parsed.gamesPlayed)
+        ? Math.max(0, Math.floor(parsed.gamesPlayed))
+        : 0,
+    gamesWon:
+      typeof parsed.gamesWon === 'number' && Number.isFinite(parsed.gamesWon)
+        ? Math.max(0, Math.floor(parsed.gamesWon))
+        : 0,
+    streakDays:
+      typeof parsed.streakDays === 'number' && Number.isFinite(parsed.streakDays)
+        ? Math.max(1, Math.floor(parsed.streakDays))
+        : 1,
+    claimedChristmasMilestones: Array.isArray(parsed.claimedChristmasMilestones)
+      ? parsed.claimedChristmasMilestones.filter((m): m is number => typeof m === 'number' && Number.isInteger(m))
+      : [],
+    dailyCompleted: Array.isArray(parsed.dailyCompleted)
+      ? parsed.dailyCompleted.filter((d): d is string => typeof d === 'string')
+      : [],
+    tier:
+      parsed.tier === 'ultra' || parsed.tier === 'pro' || parsed.tier === 'plus' || parsed.tier === 'free'
+        ? parsed.tier
+        : parsed.isPro
+          ? 'pro'
+          : 'free',
+    gameLevels: {
+      ...DEFAULT_GUEST.gameLevels,
+      ...(parsed.gameLevels || {}),
+    },
+    unlockedThemes:
+      Array.isArray(parsed.unlockedThemes) && parsed.unlockedThemes.length > 0
+        ? Array.from(new Set<ThemeId>([...FREE_DEFAULT_THEMES, ...parsed.unlockedThemes]))
+        : DEFAULT_GUEST.unlockedThemes,
+    unlockedBackgrounds:
+      Array.isArray(parsed.unlockedBackgrounds) && parsed.unlockedBackgrounds.length > 0
+        ? Array.from(
+            new Set<BackgroundId>(['purple-gold-geo', 'clean-surface', 'kampala-uganda', ...parsed.unlockedBackgrounds]),
+          )
+        : DEFAULT_GUEST.unlockedBackgrounds,
+    unlockedRunners:
+      Array.isArray(parsed.unlockedRunners) && parsed.unlockedRunners.length > 0
+        ? parsed.unlockedRunners
+        : DEFAULT_GUEST.unlockedRunners,
+    unlockedGames: Array.isArray(parsed.unlockedGames) ? parsed.unlockedGames : [],
+    unlockedBoardStyles:
+      Array.isArray(parsed.unlockedBoardStyles) && parsed.unlockedBoardStyles.length > 0
+        ? parsed.unlockedBoardStyles
+        : DEFAULT_GUEST.unlockedBoardStyles,
+  };
+}
+
+function readAccountCachedProfile(uid: string): UserProfile | null {
+  if (!uid) return null;
   try {
+    const raw = localStorage.getItem(`${ACCOUNT_PROFILE_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<UserProfile>;
+    if (!parsed || typeof parsed.displayName !== 'string') return null;
+    return normalizeCachedProfile({ ...parsed, uid });
+  } catch {
+    return null;
+  }
+}
+
+function writeAccountCachedProfile(profile: UserProfile): void {
+  if (!profile?.uid) return;
+  try {
+    const serialized = JSON.stringify(profile);
+    localStorage.setItem(`${ACCOUNT_PROFILE_PREFIX}${profile.uid}`, serialized);
+    localStorage.setItem(ACTIVE_UID_KEY, profile.uid);
+    localStorage.setItem(OFFLINE_CACHE_KEY, serialized);
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function readInitialCachedProfile(): UserProfile {
+  try {
+    const activeUid = localStorage.getItem(ACTIVE_UID_KEY);
+    if (activeUid) {
+      const byUid = readAccountCachedProfile(activeUid);
+      if (byUid) return byUid;
+    }
     const raw = localStorage.getItem(OFFLINE_CACHE_KEY);
     if (!raw) return DEFAULT_GUEST;
     const parsed = JSON.parse(raw) as Partial<UserProfile>;
     if (!parsed || typeof parsed.displayName !== 'string') return DEFAULT_GUEST;
-    return {
-      ...DEFAULT_GUEST,
-      ...parsed,
-      frostCoins: typeof parsed.frostCoins === 'number' ? parsed.frostCoins : 0,
-      tier:
-        parsed.tier === 'ultra' || parsed.tier === 'pro' || parsed.tier === 'plus' || parsed.tier === 'free'
-          ? parsed.tier
-          : parsed.isPro
-            ? 'pro'
-            : 'free',
-      gameLevels: {
-        ...DEFAULT_GUEST.gameLevels,
-        ...(parsed.gameLevels || {}),
-      },
-      unlockedThemes:
-        Array.isArray(parsed.unlockedThemes) && parsed.unlockedThemes.length > 0
-          ? Array.from(new Set<ThemeId>([...FREE_DEFAULT_THEMES, ...parsed.unlockedThemes]))
-          : DEFAULT_GUEST.unlockedThemes,
-      unlockedBackgrounds:
-        Array.isArray(parsed.unlockedBackgrounds) && parsed.unlockedBackgrounds.length > 0
-          ? Array.from(new Set<BackgroundId>(['purple-gold-geo', 'clean-surface', 'kampala-uganda', ...parsed.unlockedBackgrounds]))
-          : DEFAULT_GUEST.unlockedBackgrounds,
-      unlockedRunners:
-        Array.isArray(parsed.unlockedRunners) && parsed.unlockedRunners.length > 0
-          ? parsed.unlockedRunners
-          : DEFAULT_GUEST.unlockedRunners,
-    };
+    const migrated = normalizeCachedProfile(parsed);
+    writeAccountCachedProfile(migrated);
+    return migrated;
   } catch {
     return DEFAULT_GUEST;
   }
+}
+
+function readStoredBackendToken(uid: string): string | null {
+  if (!uid) return null;
+  try {
+    const raw = localStorage.getItem(BACKEND_TOKEN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { uid?: string; token?: string };
+    if (parsed && parsed.uid === uid && typeof parsed.token === 'string' && parsed.token.trim()) {
+      return parsed.token;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredBackendToken(uid: string | null, token: string | null): void {
+  try {
+    if (uid && token) {
+      localStorage.setItem(BACKEND_TOKEN_KEY, JSON.stringify({ uid, token }));
+    } else {
+      localStorage.removeItem(BACKEND_TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function readPendingSync(uid: string): PendingSyncPayload | null {
+  if (!uid || uid === 'guest-local') return null;
+  try {
+    const raw = localStorage.getItem(`${PENDING_SYNC_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingSyncPayload>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      coinsDelta: Math.trunc(Number(parsed.coinsDelta) || 0),
+      gemsDelta: Math.trunc(Number(parsed.gemsDelta) || 0),
+      frostCoinsDelta: Math.trunc(Number(parsed.frostCoinsDelta) || 0),
+      xpDelta: Math.max(0, Math.trunc(Number(parsed.xpDelta) || 0)),
+      weeklyXpDelta: Math.max(0, Math.trunc(Number(parsed.weeklyXpDelta) || 0)),
+      christmasXpDelta: Math.max(0, Math.trunc(Number(parsed.christmasXpDelta) || 0)),
+      gamesPlayedDelta: Math.max(0, Math.trunc(Number(parsed.gamesPlayedDelta) || 0)),
+      gamesWonDelta: Math.max(0, Math.trunc(Number(parsed.gamesWonDelta) || 0)),
+      streakDays: typeof parsed.streakDays === 'number' ? parsed.streakDays : undefined,
+      lastDailyDate: typeof parsed.lastDailyDate === 'string' ? parsed.lastDailyDate : undefined,
+      dailyCompleted: Array.isArray(parsed.dailyCompleted) ? parsed.dailyCompleted : undefined,
+      lastWeeklyClaimKey:
+        typeof parsed.lastWeeklyClaimKey === 'string' ? parsed.lastWeeklyClaimKey : undefined,
+      claimedChristmasMilestones: Array.isArray(parsed.claimedChristmasMilestones)
+        ? parsed.claimedChristmasMilestones
+        : undefined,
+      gameLevels: parsed.gameLevels,
+      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writePendingSync(uid: string, payload: PendingSyncPayload | null): void {
+  if (!uid || uid === 'guest-local') return;
+  try {
+    if (!payload || !hasPendingProgressChanges(payload)) {
+      localStorage.removeItem(`${PENDING_SYNC_PREFIX}${uid}`);
+      return;
+    }
+    localStorage.setItem(`${PENDING_SYNC_PREFIX}${uid}`, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function hasPendingProgressChanges(p: PendingSyncPayload | null): boolean {
+  if (!p) return false;
+  return (
+    p.coinsDelta !== 0 ||
+    p.gemsDelta !== 0 ||
+    p.frostCoinsDelta !== 0 ||
+    p.xpDelta > 0 ||
+    p.weeklyXpDelta > 0 ||
+    p.christmasXpDelta > 0 ||
+    p.gamesPlayedDelta > 0 ||
+    p.gamesWonDelta > 0 ||
+    typeof p.streakDays === 'number' ||
+    Boolean(p.lastDailyDate) ||
+    Boolean(p.dailyCompleted && p.dailyCompleted.length > 0) ||
+    Boolean(p.lastWeeklyClaimKey) ||
+    Boolean(p.claimedChristmasMilestones && p.claimedChristmasMilestones.length > 0) ||
+    Boolean(p.gameLevels)
+  );
+}
+
+function enqueuePendingSync(uid: string, patch: Partial<PendingSyncPayload>): PendingSyncPayload | null {
+  if (!uid || uid === 'guest-local') return null;
+  const prev = readPendingSync(uid);
+  const today = new Date().toISOString().slice(0, 10);
+
+  let mergedLevels = prev?.gameLevels ? { ...prev.gameLevels } : undefined;
+  if (patch.gameLevels) {
+    mergedLevels = { ...DEFAULT_GUEST.gameLevels, ...(mergedLevels || {}) };
+    for (const k of Object.keys(patch.gameLevels) as Array<keyof GameLevels>) {
+      mergedLevels[k] = Math.max(mergedLevels[k] ?? 1, patch.gameLevels[k] ?? 1);
+    }
+  }
+
+  const prevDaily = prev?.lastDailyDate === today && Array.isArray(prev.dailyCompleted) ? prev.dailyCompleted : [];
+  const nextDailyInput =
+    patch.lastDailyDate === today && Array.isArray(patch.dailyCompleted) ? patch.dailyCompleted : [];
+  const mergedDaily = Array.from(new Set([...prevDaily, ...nextDailyInput])).slice(0, 10);
+
+  const mergedMilestones = Array.from(
+    new Set([...(prev?.claimedChristmasMilestones || []), ...(patch.claimedChristmasMilestones || [])]),
+  ).slice(0, 10);
+
+  const next: PendingSyncPayload = {
+    coinsDelta: (prev?.coinsDelta ?? 0) + Math.trunc(patch.coinsDelta || 0),
+    gemsDelta: (prev?.gemsDelta ?? 0) + Math.trunc(patch.gemsDelta || 0),
+    frostCoinsDelta: (prev?.frostCoinsDelta ?? 0) + Math.trunc(patch.frostCoinsDelta || 0),
+    xpDelta: (prev?.xpDelta ?? 0) + Math.max(0, Math.trunc(patch.xpDelta || 0)),
+    weeklyXpDelta: (prev?.weeklyXpDelta ?? 0) + Math.max(0, Math.trunc(patch.weeklyXpDelta || 0)),
+    christmasXpDelta: (prev?.christmasXpDelta ?? 0) + Math.max(0, Math.trunc(patch.christmasXpDelta || 0)),
+    gamesPlayedDelta: (prev?.gamesPlayedDelta ?? 0) + Math.max(0, Math.trunc(patch.gamesPlayedDelta || 0)),
+    gamesWonDelta: (prev?.gamesWonDelta ?? 0) + Math.max(0, Math.trunc(patch.gamesWonDelta || 0)),
+    streakDays:
+      typeof patch.streakDays === 'number' || typeof prev?.streakDays === 'number'
+        ? Math.max(prev?.streakDays ?? 1, patch.streakDays ?? 1)
+        : undefined,
+    lastDailyDate: patch.lastDailyDate || prev?.lastDailyDate,
+    dailyCompleted: mergedDaily.length > 0 ? mergedDaily : undefined,
+    lastWeeklyClaimKey: patch.lastWeeklyClaimKey || prev?.lastWeeklyClaimKey,
+    claimedChristmasMilestones: mergedMilestones.length > 0 ? mergedMilestones : undefined,
+    gameLevels: mergedLevels,
+    updatedAt: Date.now(),
+  };
+
+  writePendingSync(uid, next);
+  return next;
+}
+
+function subtractFlushedPendingSync(uid: string, flushed: PendingSyncPayload): void {
+  const current = readPendingSync(uid);
+  if (!current) return;
+  if (current.updatedAt <= flushed.updatedAt) {
+    writePendingSync(uid, null);
+    return;
+  }
+  const remaining: PendingSyncPayload = {
+    coinsDelta: current.coinsDelta - flushed.coinsDelta,
+    gemsDelta: current.gemsDelta - flushed.gemsDelta,
+    frostCoinsDelta: current.frostCoinsDelta - flushed.frostCoinsDelta,
+    xpDelta: Math.max(0, current.xpDelta - flushed.xpDelta),
+    weeklyXpDelta: Math.max(0, current.weeklyXpDelta - flushed.weeklyXpDelta),
+    christmasXpDelta: Math.max(0, current.christmasXpDelta - flushed.christmasXpDelta),
+    gamesPlayedDelta: Math.max(0, current.gamesPlayedDelta - flushed.gamesPlayedDelta),
+    gamesWonDelta: Math.max(0, current.gamesWonDelta - flushed.gamesWonDelta),
+    gameLevels: current.gameLevels,
+    streakDays: current.streakDays,
+    lastDailyDate: current.lastDailyDate,
+    dailyCompleted: current.dailyCompleted,
+    lastWeeklyClaimKey: current.lastWeeklyClaimKey,
+    claimedChristmasMilestones: current.claimedChristmasMilestones,
+    updatedAt: current.updatedAt,
+  };
+  writePendingSync(uid, remaining);
+}
+
+function applyPendingToProfile(profile: UserProfile, pending: PendingSyncPayload | null): UserProfile {
+  if (!pending || !hasPendingProgressChanges(pending)) return profile;
+  const today = new Date().toISOString().slice(0, 10);
+  const mergedLevels = { ...profile.gameLevels };
+  if (pending.gameLevels) {
+    for (const k of Object.keys(pending.gameLevels) as Array<keyof GameLevels>) {
+      mergedLevels[k] = Math.max(mergedLevels[k] ?? 1, pending.gameLevels[k] ?? 1);
+    }
+  }
+  const mergedMilestones = Array.from(
+    new Set([...(profile.claimedChristmasMilestones || []), ...(pending.claimedChristmasMilestones || [])]),
+  ).slice(0, 10);
+  const existingDaily =
+    profile.lastDailyDate === today && Array.isArray(profile.dailyCompleted) ? profile.dailyCompleted : [];
+  const pendingDaily =
+    pending.lastDailyDate === today && Array.isArray(pending.dailyCompleted) ? pending.dailyCompleted : [];
+  const mergedDaily = Array.from(new Set([...existingDaily, ...pendingDaily])).slice(0, 10);
+
+  return {
+    ...profile,
+    coins: Math.max(0, Math.min(10000000, profile.coins + pending.coinsDelta)),
+    gems: Math.max(0, Math.min(1000000, profile.gems + pending.gemsDelta)),
+    frostCoins: Math.max(0, Math.min(1000000, profile.frostCoins + pending.frostCoinsDelta)),
+    xp: Math.min(10000000, profile.xp + pending.xpDelta),
+    weeklyXp: Math.min(10000000, (profile.weeklyXp ?? 0) + pending.weeklyXpDelta),
+    christmasXp: Math.min(10000000, (profile.christmasXp ?? 0) + pending.christmasXpDelta),
+    gamesPlayed: Math.min(1000000, profile.gamesPlayed + pending.gamesPlayedDelta),
+    gamesWon: Math.min(1000000, profile.gamesWon + pending.gamesWonDelta),
+    streakDays: Math.max(profile.streakDays, pending.streakDays ?? profile.streakDays),
+    lastDailyDate: pending.lastDailyDate || profile.lastDailyDate,
+    dailyCompleted: mergedDaily,
+    lastWeeklyClaimKey: pending.lastWeeklyClaimKey || profile.lastWeeklyClaimKey,
+    claimedChristmasMilestones: mergedMilestones,
+    gameLevels: mergedLevels,
+  };
 }
 
 const FALLBACK_DAILY: DailyChallengeItem[] = [
@@ -430,8 +733,10 @@ function formatFirebaseAuthError(err: unknown): string {
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const isOnline = useOnlineStatus();
-  const [user, setUser] = useState<UserProfile>(() => readOfflineCachedProfile());
-  const [backendToken, setBackendToken] = useState<string | null>(null);
+  const [user, setUser] = useState<UserProfile>(() => readInitialCachedProfile());
+  const [backendToken, setBackendTokenState] = useState<string | null>(() =>
+    readStoredBackendToken(user.uid),
+  );
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [cloudSyncing, setCloudSyncing] = useState(false);
@@ -470,13 +775,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const lastPresenceKeyRef = useRef<string>('');
   const explicitAuthInFlightRef = useRef<boolean>(false);
   const lastLocalCustomizationAtRef = useRef<number>(0);
+  const lastLocalProgressAtRef = useRef<number>(0);
+  const syncFlushInFlightRef = useRef<Map<string, Promise<{ ok: boolean; syncedProfile?: UserProfile }>>>(
+    new Map(),
+  );
+  const hintFlushTimerRef = useRef<number | null>(null);
   const userRef = useRef<UserProfile>(user);
   userRef.current = user;
+  const backendTokenRef = useRef<string | null>(backendToken);
+  backendTokenRef.current = backendToken;
+
+  const setBackendToken = useCallback((token: string | null, ownerUid?: string | null) => {
+    backendTokenRef.current = token;
+    setBackendTokenState(token);
+    saveStoredBackendToken(ownerUid ?? null, token);
+  }, []);
 
   const commitUser = useCallback((updater: UserProfile | ((prev: UserProfile) => UserProfile)) => {
     setUser((prev) => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
       userRef.current = next;
+      writeAccountCachedProfile(next);
       return next;
     });
   }, []);
@@ -591,11 +910,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   useEffect(() => {
-    try {
-      localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify(user));
-    } catch {
-      // Ignore storage quota issues
-    }
+    writeAccountCachedProfile(user);
   }, [user]);
 
   useEffect(() => {
@@ -737,23 +1052,180 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const flushPendingSyncForAccount = useCallback(
+    async (
+      profile: UserProfile,
+      triggerGame?: {
+        gameType: string;
+        score: number;
+        coinsEarned: number;
+        gemsEarned: number;
+      },
+      explicitToken?: string | null,
+    ): Promise<{ ok: boolean; syncedProfile?: UserProfile }> => {
+      if (!isOnline || !profile?.uid || profile.uid === 'guest-local' || profile.authProvider === 'guest') {
+        return { ok: false };
+      }
+
+      const existingFlight = syncFlushInFlightRef.current.get(profile.uid);
+      if (existingFlight) {
+        await existingFlight.catch(() => {});
+      }
+
+      const runFlush = async (): Promise<{ ok: boolean; syncedProfile?: UserProfile }> => {
+        const pending = readPendingSync(profile.uid);
+        if (!pending && !triggerGame) {
+          return { ok: true, syncedProfile: profile };
+        }
+
+        const activeToken =
+          explicitToken !== undefined ? explicitToken : backendTokenRef.current;
+
+        const fbBacked =
+          auth.currentUser !== null && auth.currentUser.uid === profile.uid && !activeToken;
+        if (fbBacked) {
+          const mergedProfile = pending ? applyPendingToProfile(profile, pending) : profile;
+          const deltas: ProgressDeltaInput = {
+            coinsDelta: pending?.coinsDelta ?? 0,
+            gemsDelta: pending?.gemsDelta ?? 0,
+            frostCoinsDelta: pending?.frostCoinsDelta ?? 0,
+            xpDelta: pending?.xpDelta ?? 0,
+            weeklyXpDelta: pending?.weeklyXpDelta ?? 0,
+            christmasXpDelta: pending?.christmasXpDelta ?? 0,
+            gamesPlayedDelta: pending?.gamesPlayedDelta ?? 0,
+            gamesWonDelta: pending?.gamesWonDelta ?? 0,
+          };
+
+          try {
+            const synced = await recordGoogleProgress(
+              mergedProfile,
+              triggerGame?.gameType || 'offline-sync',
+              triggerGame?.score ?? 0,
+              triggerGame?.coinsEarned ?? Math.max(0, deltas.coinsDelta || 0),
+              triggerGame?.gemsEarned ?? Math.max(0, deltas.gemsDelta || 0),
+              pending ? deltas : undefined,
+            );
+            if (!synced) {
+              return { ok: false };
+            }
+            if (pending) {
+              subtractFlushedPendingSync(profile.uid, pending);
+            }
+            const remaining = readPendingSync(profile.uid);
+            const finalProfile = remaining ? applyPendingToProfile(synced, remaining) : synced;
+            return { ok: true, syncedProfile: finalProfile };
+          } catch (err) {
+            console.warn('Firestore progress sync deferred to offline queue:', err);
+            return { ok: false };
+          }
+        }
+
+        if (profile.authProvider === 'backend' && activeToken) {
+          if (!pending) {
+            return { ok: true, syncedProfile: profile };
+          }
+          try {
+            const res = await fetch('/api/profile/sync-progress', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${activeToken}`,
+              },
+              body: JSON.stringify(pending),
+            });
+            if (!res.ok) {
+              return { ok: false };
+            }
+            const data = (await res.json()) as { user?: UserProfile };
+            subtractFlushedPendingSync(profile.uid, pending);
+            if (data.user) {
+              const remaining = readPendingSync(profile.uid);
+              const finalProfile = remaining ? applyPendingToProfile(data.user, remaining) : data.user;
+              return { ok: true, syncedProfile: finalProfile };
+            }
+            return { ok: true };
+          } catch {
+            return { ok: false };
+          }
+        }
+
+        return { ok: false };
+      };
+
+      const promise = runFlush().finally(() => {
+        if (syncFlushInFlightRef.current.get(profile.uid) === promise) {
+          syncFlushInFlightRef.current.delete(profile.uid);
+        }
+      });
+      syncFlushInFlightRef.current.set(profile.uid, promise);
+      return promise;
+    },
+    [isOnline],
+  );
+
   const syncCloudProfile = useCallback(async (): Promise<boolean> => {
+    const curUser = userRef.current;
     const fbUser = auth.currentUser;
-    if (!isOnline || !fbUser) return false;
+    const activeToken = backendTokenRef.current;
+
+    if (!isOnline) return false;
+
+    if (curUser.authProvider === 'backend' && activeToken && (!fbUser || fbUser.uid !== curUser.uid)) {
+      setCloudSyncing(true);
+      setAuthError(null);
+      try {
+        const flushRes = await flushPendingSyncForAccount(curUser, undefined, activeToken);
+        const res = await fetch('/api/profile', {
+          headers: { Authorization: `Bearer ${activeToken}` },
+        }).catch(() => null);
+        if (res && res.ok) {
+          const data = (await res.json()) as { user?: UserProfile; dailyNotice?: string | null };
+          if (data.user) {
+            const remaining = readPendingSync(data.user.uid);
+            const finalProfile = remaining ? applyPendingToProfile(data.user, remaining) : data.user;
+            commitUser(finalProfile);
+            if (data.dailyNotice) setAdminDailyClaimNotice(data.dailyNotice);
+            return flushRes.ok || !hasPendingProgressChanges(remaining);
+          }
+        }
+        return flushRes.ok;
+      } catch {
+        return false;
+      } finally {
+        setCloudSyncing(false);
+      }
+    }
+
+    if (!fbUser) return false;
     setCloudSyncing(true);
     setAuthError(null);
     try {
       const isGoogleProvider = fbUser.providerData.some((p) => p.providerId === 'google.com');
       const providerLabel: 'google' | 'backend' = isGoogleProvider ? 'google' : 'backend';
       const liveCurrent = userRef.current;
+      const sameAccountCache = readAccountCachedProfile(fbUser.uid);
       const guestSeed =
-        liveCurrent.authProvider === 'guest' && liveCurrent.gamesPlayed > 0 ? liveCurrent : null;
+        sameAccountCache ||
+        (liveCurrent.authProvider === 'guest' && liveCurrent.gamesPlayed > 0 ? liveCurrent : null);
+
       let loaded = await loadCloudSessionWithRetries(fbUser, providerLabel, guestSeed);
+      const pendingBeforeFlush = readPendingSync(fbUser.uid);
+      const flushRes = await flushPendingSyncForAccount(loaded, undefined, null);
+      if (flushRes.syncedProfile) {
+        loaded = flushRes.syncedProfile;
+      } else if (pendingBeforeFlush) {
+        loaded = applyPendingToProfile(loaded, pendingBeforeFlush);
+      }
+
       loaded = await maybeClaimTierAndAdminRewards(loaded);
+      const remaining = readPendingSync(fbUser.uid);
+      if (remaining) {
+        loaded = applyPendingToProfile(loaded, remaining);
+      }
       setBackendToken(null);
       commitUser(loaded);
       setAuthError(null);
-      return true;
+      return flushRes.ok;
     } catch (err) {
       console.warn('Sync cloud profile warning:', err);
       setAuthError(null);
@@ -761,11 +1233,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setCloudSyncing(false);
     }
-  }, [commitUser, isOnline, loadCloudSessionWithRetries, maybeClaimTierAndAdminRewards]);
+  }, [
+    commitUser,
+    flushPendingSyncForAccount,
+    isOnline,
+    loadCloudSessionWithRetries,
+    maybeClaimTierAndAdminRewards,
+    setBackendToken,
+  ]);
 
   // Listen for Firebase auth state (Google + Firebase Email accounts across preview & Netlify)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser && !isOnline) {
+        if (userRef.current.uid !== fbUser.uid) {
+          const cached = readAccountCachedProfile(fbUser.uid);
+          if (cached) {
+            const pending = readPendingSync(fbUser.uid);
+            commitUser(pending ? applyPendingToProfile(cached, pending) : cached);
+          }
+        }
+        setAuthReady(true);
+        return;
+      }
       if (fbUser && isOnline) {
         if (explicitAuthInFlightRef.current) {
           setAuthReady(true);
@@ -776,14 +1266,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const isGoogleProvider = fbUser.providerData.some((p) => p.providerId === 'google.com');
           const providerLabel: 'google' | 'backend' = isGoogleProvider ? 'google' : 'backend';
           const liveCurrent = userRef.current;
+          const sameAccountCache = readAccountCachedProfile(fbUser.uid);
           const guestSeed =
-            liveCurrent.authProvider === 'guest' && liveCurrent.gamesPlayed > 0
+            sameAccountCache ||
+            (liveCurrent.authProvider === 'guest' && liveCurrent.gamesPlayed > 0
               ? liveCurrent
-              : null;
+              : null);
           let loaded = await loadCloudSessionWithRetries(fbUser, providerLabel, guestSeed);
+          const pendingBeforeFlush = readPendingSync(fbUser.uid);
+          const flushRes = await flushPendingSyncForAccount(loaded, undefined, null);
+          if (flushRes.syncedProfile) {
+            loaded = flushRes.syncedProfile;
+          } else if (pendingBeforeFlush) {
+            loaded = applyPendingToProfile(loaded, pendingBeforeFlush);
+          }
           loaded = await maybeClaimTierAndAdminRewards(loaded);
-          commitUser(loaded);
+          const remaining = readPendingSync(fbUser.uid);
+          if (remaining) {
+            loaded = applyPendingToProfile(loaded, remaining);
+          }
           setBackendToken(null);
+          commitUser(loaded);
           setAuthError(null);
           setActiveTab((prev) => (prev === 'login' || prev === 'signup' ? 'home' : prev));
           if (loggedSessionUidRef.current !== fbUser.uid) {
@@ -805,7 +1308,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthReady(true);
     });
     return unsub;
-  }, [commitUser, isOnline, loadCloudSessionWithRetries, maybeClaimTierAndAdminRewards]);
+  }, [
+    commitUser,
+    flushPendingSyncForAccount,
+    isOnline,
+    loadCloudSessionWithRetries,
+    maybeClaimTierAndAdminRewards,
+    setBackendToken,
+  ]);
+
+  // Automatically flush queued offline/pending progress when reconnecting or restoring backend session
+  useEffect(() => {
+    if (!authReady || !isOnline) return;
+    const cur = userRef.current;
+    if (cur.authProvider === 'guest' || cur.uid === 'guest-local') return;
+    const pending = readPendingSync(cur.uid);
+    const hasBackendSession = cur.authProvider === 'backend' && Boolean(backendToken);
+    if (hasPendingProgressChanges(pending) || hasBackendSession) {
+      syncCloudProfile().catch(() => {});
+    }
+  }, [authReady, backendToken, isOnline, syncCloudProfile]);
 
   // Real-time Firestore profile sync, notifications, friendships, Frost gifts, and live online presence listeners
   const activeFbUid = authReady && isOnline && auth.currentUser?.uid === user.uid && !backendToken ? user.uid : null;
@@ -821,21 +1343,67 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const unsubProfile = subscribeToUserProfile(activeFbUid, activeFbProvider, (fresh) => {
       const prevTier = userRef.current.tier;
       const recentlyEditedCustomizations = Date.now() - lastLocalCustomizationAtRef.current < 4000;
-      commitUser((prev) =>
-        recentlyEditedCustomizations
-          ? {
-              ...fresh,
-              activeTheme: prev.activeTheme,
-              colorMode: prev.colorMode,
-              activeBackground: prev.activeBackground,
-              activeRunner: prev.activeRunner,
-              activeBoardStyle: prev.activeBoardStyle,
-              language: prev.language,
-              slideshowEnabled: prev.slideshowEnabled,
-              slideshowIntervalSec: prev.slideshowIntervalSec,
-            }
-          : fresh,
-      );
+      const recentLocalProgress = Date.now() - lastLocalProgressAtRef.current < 8000;
+      const pending = readPendingSync(fresh.uid);
+      const hasPending = hasPendingProgressChanges(pending);
+
+      commitUser((prev) => {
+        const isSameUser = prev.uid === fresh.uid;
+        let nextProfile: UserProfile = fresh;
+
+        if (isSameUser && (hasPending || recentLocalProgress)) {
+          const mergedLevels = { ...fresh.gameLevels };
+          for (const key of Object.keys(prev.gameLevels) as Array<keyof GameLevels>) {
+            mergedLevels[key] = Math.max(fresh.gameLevels[key] ?? 1, prev.gameLevels[key] ?? 1);
+          }
+          const today = new Date().toISOString().slice(0, 10);
+          const mergedDaily =
+            prev.lastDailyDate === today || fresh.lastDailyDate === today
+              ? Array.from(
+                  new Set([
+                    ...(fresh.lastDailyDate === today ? fresh.dailyCompleted : []),
+                    ...(prev.lastDailyDate === today ? prev.dailyCompleted : []),
+                  ]),
+                ).slice(0, 10)
+              : fresh.dailyCompleted;
+
+          nextProfile = {
+            ...fresh,
+            coins: prev.coins,
+            gems: prev.gems,
+            frostCoins: prev.frostCoins,
+            xp: Math.max(fresh.xp, prev.xp),
+            weeklyXp: Math.max(fresh.weeklyXp ?? 0, prev.weeklyXp ?? 0),
+            christmasXp: Math.max(fresh.christmasXp ?? 0, prev.christmasXp ?? 0),
+            lastWeeklyClaimKey: prev.lastWeeklyClaimKey || fresh.lastWeeklyClaimKey,
+            claimedChristmasMilestones: Array.from(
+              new Set([...(fresh.claimedChristmasMilestones || []), ...(prev.claimedChristmasMilestones || [])]),
+            ).slice(0, 10),
+            streakDays: Math.max(fresh.streakDays, prev.streakDays),
+            lastDailyDate: prev.lastDailyDate || fresh.lastDailyDate,
+            dailyCompleted: mergedDaily,
+            gamesPlayed: Math.max(fresh.gamesPlayed, prev.gamesPlayed),
+            gamesWon: Math.max(fresh.gamesWon, prev.gamesWon),
+            gameLevels: mergedLevels,
+          };
+        }
+
+        if (recentlyEditedCustomizations) {
+          nextProfile = {
+            ...nextProfile,
+            activeTheme: prev.activeTheme,
+            colorMode: prev.colorMode,
+            activeBackground: prev.activeBackground,
+            activeRunner: prev.activeRunner,
+            activeBoardStyle: prev.activeBoardStyle,
+            language: prev.language,
+            slideshowEnabled: prev.slideshowEnabled,
+            slideshowIntervalSec: prev.slideshowIntervalSec,
+          };
+        }
+
+        return nextProfile;
+      });
       if (fresh.tier !== prevTier && prevTier === 'free' && fresh.tier !== 'free') {
         createUserNotification(fresh.uid, {
           type: 'tier',
@@ -1002,6 +1570,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         try {
           let loaded = await firebaseSignUpWithEmail(displayName, email, password);
+          const flushRes = await flushPendingSyncForAccount(loaded, undefined, null);
+          if (flushRes.syncedProfile) loaded = flushRes.syncedProfile;
           loaded = await maybeClaimTierAndAdminRewards(loaded);
           setBackendToken(null);
           commitUser(loaded);
@@ -1032,8 +1602,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (auth.currentUser) {
             await signOut(auth).catch(() => {});
           }
-          setBackendToken(data.token);
-          commitUser(data.user);
+          setBackendToken(data.token, data.user?.uid);
+          let nextUser: UserProfile = data.user;
+          const flushRes = await flushPendingSyncForAccount(nextUser, undefined, data.token);
+          if (flushRes.syncedProfile) nextUser = flushRes.syncedProfile;
+          commitUser(nextUser);
           if (data.dailyNotice) setAdminDailyClaimNotice(data.dailyNotice);
           setActiveTab('home');
           return true;
@@ -1049,7 +1622,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAuthBusy(false);
       }
     },
-    [commitUser, isOnline, maybeClaimTierAndAdminRewards],
+    [commitUser, flushPendingSyncForAccount, isOnline, maybeClaimTierAndAdminRewards, setBackendToken],
   );
 
   const logInWithBackend = useCallback(
@@ -1065,7 +1638,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         let fbErrToReport: unknown = null;
         try {
           let loaded = await firebaseLogInWithEmail(email, password);
+          const sameAccountCache = readAccountCachedProfile(loaded.uid);
+          if (sameAccountCache && sameAccountCache.xp > loaded.xp) {
+            loaded = { ...loaded, gameLevels: { ...sameAccountCache.gameLevels, ...loaded.gameLevels } };
+          }
+          const pendingBeforeFlush = readPendingSync(loaded.uid);
+          const flushRes = await flushPendingSyncForAccount(loaded, undefined, null);
+          if (flushRes.syncedProfile) {
+            loaded = flushRes.syncedProfile;
+          } else if (pendingBeforeFlush) {
+            loaded = applyPendingToProfile(loaded, pendingBeforeFlush);
+          }
           loaded = await maybeClaimTierAndAdminRewards(loaded);
+          const remaining = readPendingSync(loaded.uid);
+          if (remaining) loaded = applyPendingToProfile(loaded, remaining);
           setBackendToken(null);
           commitUser(loaded);
           loggedSessionUidRef.current = loaded.uid;
@@ -1098,8 +1684,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             if (auth.currentUser) {
               await signOut(auth).catch(() => {});
             }
-            setBackendToken(data.token);
-            commitUser(data.user);
+            setBackendToken(data.token, data.user?.uid);
+            let nextUser: UserProfile = data.user;
+            const pendingBeforeFlush = readPendingSync(nextUser.uid);
+            const flushRes = await flushPendingSyncForAccount(nextUser, undefined, data.token);
+            if (flushRes.syncedProfile) {
+              nextUser = flushRes.syncedProfile;
+            } else if (pendingBeforeFlush) {
+              nextUser = applyPendingToProfile(nextUser, pendingBeforeFlush);
+            }
+            commitUser(nextUser);
             if (data.dailyNotice) setAdminDailyClaimNotice(data.dailyNotice);
             setActiveTab('home');
             return true;
@@ -1118,7 +1712,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAuthBusy(false);
       }
     },
-    [commitUser, isOnline, maybeClaimTierAndAdminRewards],
+    [commitUser, flushPendingSyncForAccount, isOnline, maybeClaimTierAndAdminRewards, setBackendToken],
   );
 
   const logInWithGoogle = useCallback(async (): Promise<boolean> => {
@@ -1133,10 +1727,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const cred = await signInWithPopup(auth, googleProvider);
       await cred.user.getIdToken().catch(() => {});
       const liveCurrent = userRef.current;
+      const sameAccountCache = readAccountCachedProfile(cred.user.uid);
       const guestSeed =
-        liveCurrent.authProvider === 'guest' && liveCurrent.gamesPlayed > 0
+        sameAccountCache ||
+        (liveCurrent.authProvider === 'guest' && liveCurrent.gamesPlayed > 0
           ? liveCurrent
-          : null;
+          : null);
       let loaded = await loadOrCreateGoogleProfile(
         cred.user.uid,
         cred.user.displayName || cred.user.email?.split('@')[0] || 'Player',
@@ -1145,7 +1741,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         cred.user.photoURL,
         'google',
       );
+      const pendingBeforeFlush = readPendingSync(cred.user.uid);
+      const flushRes = await flushPendingSyncForAccount(loaded, undefined, null);
+      if (flushRes.syncedProfile) {
+        loaded = flushRes.syncedProfile;
+      } else if (pendingBeforeFlush) {
+        loaded = applyPendingToProfile(loaded, pendingBeforeFlush);
+      }
       loaded = await maybeClaimTierAndAdminRewards(loaded);
+      const remaining = readPendingSync(cred.user.uid);
+      if (remaining) loaded = applyPendingToProfile(loaded, remaining);
       setBackendToken(null);
       commitUser(loaded);
       loggedSessionUidRef.current = cred.user.uid;
@@ -1172,9 +1777,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       explicitAuthInFlightRef.current = false;
       setAuthBusy(false);
     }
-  }, [commitUser, isOnline, maybeClaimTierAndAdminRewards]);
+  }, [commitUser, flushPendingSyncForAccount, isOnline, maybeClaimTierAndAdminRewards, setBackendToken]);
 
   const logOut = useCallback(async () => {
+    if (hintFlushTimerRef.current !== null) {
+      window.clearTimeout(hintFlushTimerRef.current);
+      hintFlushTimerRef.current = null;
+    }
+    const curUser = userRef.current;
+    if (isOnline && curUser.authProvider !== 'guest') {
+      await flushPendingSyncForAccount(curUser).catch(() => {});
+    }
     const prevUid = auth.currentUser?.uid;
     if (prevUid && isOnline) {
       await removeArenaPresence(prevUid).catch(() => {});
@@ -1189,9 +1802,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setFriendships([]);
     setIncomingFrostGifts([]);
     setSentFrostGifts([]);
-    commitUser(DEFAULT_GUEST);
+    const guestCached = readAccountCachedProfile(DEFAULT_GUEST.uid) || DEFAULT_GUEST;
+    commitUser(guestCached);
     setActiveTab('home');
-  }, [commitUser, isOnline]);
+  }, [commitUser, flushPendingSyncForAccount, isOnline, setBackendToken]);
 
   const isFirebaseBackedUser =
     auth.currentUser !== null && auth.currentUser.uid === user.uid && !backendToken;
@@ -2102,24 +2716,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       frostCoins: curUser.frostCoins + 1,
       lastWeeklyClaimKey: currentWeekKey,
     };
+    lastLocalProgressAtRef.current = Date.now();
     commitUser(updated);
 
+    const rewardNotif = {
+      type: 'reward' as const,
+      title: 'Weekly XP Award Claimed',
+      body: '+250 Coins, +15 Gems, and +1 rare Frost Coin added!',
+    };
+
+    if (curUser.authProvider !== 'guest') {
+      enqueuePendingSync(curUser.uid, {
+        coinsDelta: 250,
+        gemsDelta: 15,
+        frostCoinsDelta: 1,
+        lastWeeklyClaimKey: currentWeekKey,
+      });
+    }
+
     if (!isOnline) {
-      pushNotification({
-        type: 'reward',
-        title: 'Weekly XP Award Claimed',
-        body: '+250 Coins, +15 Gems, and +1 rare Frost Coin added!',
-      }).catch(() => {});
+      pushNotification(rewardNotif).catch(() => {});
       return { ok: true };
     }
+
     const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
     if (fbBacked) {
-      await recordGoogleProgress(updated, 'xp-claim', 300, 250, 15).catch(() => {});
-      pushNotification({
-        type: 'reward',
-        title: 'Weekly XP Award Claimed',
-        body: '+250 Coins, +15 Gems, and +1 rare Frost Coin added!',
-      }).catch(() => {});
+      const flushRes = await flushPendingSyncForAccount(updated, {
+        gameType: 'xp-claim',
+        score: 300,
+        coinsEarned: 250,
+        gemsEarned: 15,
+      });
+      if (flushRes.syncedProfile) {
+        commitUser((prev) => ({
+          ...flushRes.syncedProfile!,
+          activeTheme: prev.activeTheme,
+          colorMode: prev.colorMode,
+          activeBackground: prev.activeBackground,
+          activeRunner: prev.activeRunner,
+          activeBoardStyle: prev.activeBoardStyle,
+        }));
+      }
+      pushNotification(rewardNotif).catch(() => {});
       logFirestoreActivity(updated, {
         actionType: 'daily',
         detail: `Claimed Weekly XP Award (${currentWeekKey})`,
@@ -2133,11 +2771,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }).catch(() => null);
       if (res && res.ok) {
         const data = await res.json();
+        writePendingSync(curUser.uid, null);
         commitUser(data.user);
       }
     }
     return { ok: true };
-  }, [backendToken, commitUser, currentWeekKey, isOnline, pushNotification]);
+  }, [backendToken, commitUser, currentWeekKey, flushPendingSyncForAccount, isOnline, pushNotification]);
 
   const claimChristmasMilestone = useCallback(
     async (xpTarget: number): Promise<{ ok: boolean; error?: string }> => {
@@ -2153,14 +2792,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'Milestone already claimed.' };
       }
 
+      const nextMilestones = [...claimed, xpTarget];
       const updated: UserProfile = {
         ...curUser,
         coins: curUser.coins + milestone.rewardCoins,
         gems: curUser.gems + milestone.rewardGems,
         frostCoins: curUser.frostCoins + milestone.rewardFrostCoins,
-        claimedChristmasMilestones: [...claimed, xpTarget],
+        claimedChristmasMilestones: nextMilestones,
       };
+      lastLocalProgressAtRef.current = Date.now();
       commitUser(updated);
+
+      if (curUser.authProvider !== 'guest') {
+        enqueuePendingSync(curUser.uid, {
+          coinsDelta: milestone.rewardCoins,
+          gemsDelta: milestone.rewardGems,
+          frostCoinsDelta: milestone.rewardFrostCoins,
+          claimedChristmasMilestones: nextMilestones,
+        });
+      }
 
       const summary = `+${milestone.rewardCoins} Coins · +${milestone.rewardGems} Gems${milestone.rewardFrostCoins > 0 ? ` · +${milestone.rewardFrostCoins} Frost` : ''}`;
       if (!isOnline) {
@@ -2173,13 +2823,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
       if (fbBacked) {
-        await recordGoogleProgress(
-          updated,
-          'xp-claim',
-          xpTarget,
-          milestone.rewardCoins,
-          milestone.rewardGems,
-        ).catch(() => {});
+        const flushRes = await flushPendingSyncForAccount(updated, {
+          gameType: 'xp-claim',
+          score: xpTarget,
+          coinsEarned: milestone.rewardCoins,
+          gemsEarned: milestone.rewardGems,
+        });
+        if (flushRes.syncedProfile) {
+          commitUser((prev) => ({
+            ...flushRes.syncedProfile!,
+            activeTheme: prev.activeTheme,
+            colorMode: prev.colorMode,
+            activeBackground: prev.activeBackground,
+            activeRunner: prev.activeRunner,
+            activeBoardStyle: prev.activeBoardStyle,
+          }));
+        }
         pushNotification({
           type: 'milestone',
           title: `Seasonal Milestone: ${milestone.title}`,
@@ -2202,12 +2861,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => null);
         if (res && res.ok) {
           const data = await res.json();
+          writePendingSync(curUser.uid, null);
           commitUser(data.user);
         }
       }
       return { ok: true };
     },
-    [backendToken, commitUser, isOnline, pushNotification],
+    [backendToken, commitUser, flushPendingSyncForAccount, isOnline, pushNotification],
   );
 
   const adminSetUserTier = useCallback(
@@ -2582,10 +3242,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (cost: number): boolean => {
       const curUser = userRef.current;
       if (curUser.coins < cost || curUser.accountStopped) return false;
-      commitUser((prev) => ({ ...prev, coins: Math.max(0, prev.coins - cost) }));
+      const updatedUser: UserProfile = {
+        ...curUser,
+        coins: Math.max(0, curUser.coins - cost),
+      };
+      lastLocalProgressAtRef.current = Date.now();
+      commitUser(updatedUser);
+
+      if (curUser.authProvider !== 'guest') {
+        enqueuePendingSync(curUser.uid, { coinsDelta: -cost });
+        if (isOnline) {
+          if (hintFlushTimerRef.current !== null) {
+            window.clearTimeout(hintFlushTimerRef.current);
+          }
+          hintFlushTimerRef.current = window.setTimeout(() => {
+            hintFlushTimerRef.current = null;
+            flushPendingSyncForAccount(userRef.current, {
+              gameType: 'hint-spend',
+              score: 0,
+              coinsEarned: 0,
+              gemsEarned: 0,
+            }).catch(() => {});
+          }, 450);
+        }
+      }
       return true;
     },
-    [commitUser],
+    [commitUser, flushPendingSyncForAccount, isOnline],
   );
 
   const recordGameCompletion = useCallback(
@@ -2649,7 +3332,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         streakDays: nextStreak,
         lastDailyDate: nextLastDaily,
       };
+      lastLocalProgressAtRef.current = Date.now();
       commitUser(updatedProfile);
+
+      if (curUser.authProvider !== 'guest') {
+        enqueuePendingSync(curUser.uid, {
+          coinsDelta: params.coinsEarned,
+          gemsDelta: params.gemsEarned,
+          frostCoinsDelta: frostEarned,
+          xpDelta: params.xpEarned,
+          weeklyXpDelta: params.xpEarned,
+          christmasXpDelta: christmasEarned,
+          gamesPlayedDelta: 1,
+          gamesWonDelta: params.won ? 1 : 0,
+          streakDays: nextStreak,
+          lastDailyDate: nextLastDaily || undefined,
+          dailyCompleted: nextDaily.length > 0 ? nextDaily : undefined,
+          gameLevels: nextLevels,
+        });
+      }
 
       if (newLevel > prevLevel) {
         pushNotification({
@@ -2662,13 +3363,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!isOnline) return;
       const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
       if (fbBacked) {
-        await recordGoogleProgress(
-          updatedProfile,
-          params.gameType,
-          params.score,
-          params.coinsEarned,
-          params.gemsEarned,
-        ).catch(() => {});
+        const flushRes = await flushPendingSyncForAccount(updatedProfile, {
+          gameType: params.gameType,
+          score: params.score,
+          coinsEarned: params.coinsEarned,
+          gemsEarned: params.gemsEarned,
+        });
+        if (flushRes.syncedProfile) {
+          commitUser((prev) => ({
+            ...flushRes.syncedProfile!,
+            activeTheme: prev.activeTheme,
+            colorMode: prev.colorMode,
+            activeBackground: prev.activeBackground,
+            activeRunner: prev.activeRunner,
+            activeBoardStyle: prev.activeBoardStyle,
+          }));
+        }
         fetch('/api/play-event', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2682,22 +3392,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
         refreshLeaderboard();
       } else if (curUser.authProvider === 'backend' && backendToken) {
-        const res = await fetch('/api/profile/complete', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${backendToken}`,
-          },
-          body: JSON.stringify(params),
-        }).catch(() => null);
-        if (res && res.ok) {
-          const data = await res.json();
-          commitUser(data.user);
+        const pendingBeforeFlush = readPendingSync(curUser.uid);
+        const flushRes = await flushPendingSyncForAccount(updatedProfile, undefined, backendToken);
+        if (flushRes.syncedProfile) {
+          commitUser((prev) => ({
+            ...flushRes.syncedProfile!,
+            activeTheme: prev.activeTheme,
+            colorMode: prev.colorMode,
+            activeBackground: prev.activeBackground,
+            activeRunner: prev.activeRunner,
+            activeBoardStyle: prev.activeBoardStyle,
+          }));
+          fetch('/api/play-event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: params.gameType }),
+          }).catch(() => {});
           refreshLeaderboard();
+        } else if (!pendingBeforeFlush) {
+          const res = await fetch('/api/profile/complete', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${backendToken}`,
+            },
+            body: JSON.stringify(params),
+          }).catch(() => null);
+          if (res && res.ok) {
+            const data = await res.json();
+            commitUser(data.user);
+            refreshLeaderboard();
+          }
         }
       }
     },
-    [backendToken, commitUser, isOnline, pushNotification, refreshLeaderboard],
+    [backendToken, commitUser, flushPendingSyncForAccount, isOnline, pushNotification, refreshLeaderboard],
   );
 
   // Also ensure PLUS_DEFAULT_THEMES imported cleanly for type safety if needed

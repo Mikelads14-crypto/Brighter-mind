@@ -59,34 +59,53 @@ interface SavedRunnerState {
   updatedAt: number;
 }
 
+function getRunStorageKey(uid: string): string {
+  return `${UNFINISHED_RUN_STORAGE_KEY}_${uid}`;
+}
+
 function loadSavedRun(uid: string): SavedRunnerState | null {
   if (typeof window === 'undefined' || !uid) return null;
   try {
-    const raw = window.localStorage.getItem(UNFINISHED_RUN_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as SavedRunnerState;
-    if (!parsed || parsed.uid !== uid || parsed.distance < 5 || parsed.hearts <= 0) return null;
-    return parsed;
+    const scopedRaw = window.localStorage.getItem(getRunStorageKey(uid));
+    if (scopedRaw) {
+      const parsed = JSON.parse(scopedRaw) as SavedRunnerState;
+      if (parsed && parsed.uid === uid && parsed.distance >= 5 && parsed.hearts > 0) {
+        return parsed;
+      }
+    }
+    const legacyRaw = window.localStorage.getItem(UNFINISHED_RUN_STORAGE_KEY);
+    if (!legacyRaw) return null;
+    const legacyParsed = JSON.parse(legacyRaw) as SavedRunnerState;
+    if (!legacyParsed || legacyParsed.uid !== uid || legacyParsed.distance < 5 || legacyParsed.hearts <= 0) {
+      return null;
+    }
+    window.localStorage.setItem(getRunStorageKey(uid), legacyRaw);
+    window.localStorage.removeItem(UNFINISHED_RUN_STORAGE_KEY);
+    return legacyParsed;
   } catch {
     return null;
   }
 }
 
 function writeSavedRun(data: SavedRunnerState): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || !data?.uid) return;
   try {
-    window.localStorage.setItem(UNFINISHED_RUN_STORAGE_KEY, JSON.stringify(data));
+    window.localStorage.setItem(getRunStorageKey(data.uid), JSON.stringify(data));
   } catch {
     // ignore storage quota errors
   }
 }
 
 function clearSavedRun(uid: string): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || !uid) return;
   try {
-    const existing = loadSavedRun(uid);
-    if (existing && existing.uid === uid) {
-      window.localStorage.removeItem(UNFINISHED_RUN_STORAGE_KEY);
+    window.localStorage.removeItem(getRunStorageKey(uid));
+    const legacyRaw = window.localStorage.getItem(UNFINISHED_RUN_STORAGE_KEY);
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw) as Partial<SavedRunnerState>;
+      if (parsed && parsed.uid === uid) {
+        window.localStorage.removeItem(UNFINISHED_RUN_STORAGE_KEY);
+      }
     }
   } catch {
     // ignore

@@ -770,11 +770,9 @@ async function loadOrCreateGoogleProfileInternal(
       const numericCoins = typeof data.coins === 'number' && Number.isFinite(data.coins) ? data.coins : 200;
       const numericGems = typeof data.gems === 'number' && Number.isFinite(data.gems) ? data.gems : 20;
       const numericFrost =
-        tokenEmail && tokenEmail.trim().toLowerCase() === 'kevinled243@gmail.com'
-          ? 20
-          : typeof data.frostCoins === 'number' && Number.isFinite(data.frostCoins)
-            ? data.frostCoins
-            : 0;
+        typeof data.frostCoins === 'number' && Number.isFinite(data.frostCoins)
+          ? data.frostCoins
+          : 0;
 
       let repairedOk = false;
       if (needsRepair && currentAuthUser) {
@@ -783,7 +781,7 @@ async function loadOrCreateGoogleProfileInternal(
           displayName: String(data.displayName || preferredDisplayName || 'Player').trim().slice(0, 40) || 'Player',
           coins: clampInt(numericCoins, 0, 10000000),
           gems: clampInt(numericGems, 0, 1000000),
-          frostCoins: tokenEmail && tokenEmail.trim().toLowerCase() === 'kevinled243@gmail.com' ? 20 : clampInt(numericFrost, 0, 1000000),
+          frostCoins: clampInt(numericFrost, 0, 1000000),
           xp: clampInt(data.xp ?? 0, 0, 10000000),
           weeklyXp: safeWeeklyXp,
           lastWeeklyClaimKey: safeLastWeeklyClaim,
@@ -999,7 +997,7 @@ async function loadOrCreateGoogleProfileInternal(
       displayName: cleanName,
       coins: seedFromLocal ? clampInt(seedFromLocal.coins, 0, 200) : 200,
       gems: seedFromLocal ? clampInt(seedFromLocal.gems, 0, 20) : 20,
-      frostCoins: authEmail && authEmail.trim().toLowerCase() === 'kevinled243@gmail.com' ? 20 : 0,
+      frostCoins: isAutoPlus && authEmail && authEmail.trim().toLowerCase() === 'kevinled243@gmail.com' ? 20 : 0,
       xp: seedFromLocal ? clampInt(seedFromLocal.xp, 0, 10000000) : 0,
       weeklyXp: 0,
       lastWeeklyClaimKey: '',
@@ -1186,8 +1184,15 @@ async function loadOrCreateGoogleProfileInternal(
   }
   catch (error) {
     console.warn('Profile load/create cloud sync error gracefully bypassed:', error);
-    const authEmail = email || auth.currentUser?.email || '';
-    const cleanEmail = authEmail ? authEmail.trim().toLowerCase() : '';
+    const sameAccountLocal = seedFromLocal && seedFromLocal.uid === uid ? seedFromLocal : null;
+    if (sameAccountLocal) {
+      return {
+        ...sameAccountLocal,
+        authProvider: providerLabel,
+      };
+    }
+    const resolvedFallbackEmail = email || auth.currentUser?.email || '';
+    const cleanEmail = resolvedFallbackEmail ? resolvedFallbackEmail.trim().toLowerCase() : '';
     const isPlus = AUTO_PLUS_EMAILS.includes(cleanEmail);
     const fallbackUser: UserProfile = {
       uid,
@@ -1875,19 +1880,31 @@ export async function deleteGoogleUserAccount(targetUid: string): Promise<void> 
   }
 }
 
+export interface ProgressDeltaInput {
+  coinsDelta?: number;
+  gemsDelta?: number;
+  frostCoinsDelta?: number;
+  xpDelta?: number;
+  weeklyXpDelta?: number;
+  christmasXpDelta?: number;
+  gamesPlayedDelta?: number;
+  gamesWonDelta?: number;
+}
+
 export async function recordGoogleProgress(
   profile: UserProfile,
   gameType: string,
   score: number,
   coinsEarned: number,
   gemsEarned: number,
-): Promise<void> {
-  if (!auth.currentUser || auth.currentUser.uid !== profile.uid) return;
+  deltas?: ProgressDeltaInput,
+): Promise<UserProfile | null> {
+  if (!auth.currentUser || auth.currentUser.uid !== profile.uid) return null;
   const userPath = `users/${profile.uid}`;
   const progressPath = `users/${profile.uid}/progress`;
   const today = new Date().toISOString().slice(0, 10);
 
-  const runProgressTx = async () => {
+  const runProgressTx = async (batchDeltas?: ProgressDeltaInput) => {
     return await runTransaction(db, async (tx) => {
       const userRef = doc(db, 'users', profile.uid);
       const snap = await tx.get(userRef);
@@ -1903,10 +1920,33 @@ export async function recordGoogleProgress(
       const liveChristmasXp = clampInt(live.christmasXp ?? 0, 0, 10000000);
       const livePlayed = clampInt(live.gamesPlayed ?? 0, 0, 1000000);
       const liveWon = clampInt(live.gamesWon ?? 0, 0, 1000000);
+      const liveStreak = clampInt(live.streakDays ?? 1, 0, 36500);
 
-      const safeCoins = Math.min(liveCoins + 2000, clampInt(profile.coins, 0, 10000000));
-      const safeGems = Math.min(liveGems + 200, clampInt(profile.gems, 0, 1000000));
-      const safeFrost = Math.min(liveFrost + 15, clampInt(profile.frostCoins, 0, 1000000));
+      const safeCoins = batchDeltas && typeof batchDeltas.coinsDelta === 'number'
+        ? Math.min(liveCoins + 2000, clampInt(liveCoins + Math.trunc(batchDeltas.coinsDelta), 0, 10000000))
+        : Math.min(liveCoins + 2000, clampInt(profile.coins, 0, 10000000));
+      const safeGems = batchDeltas && typeof batchDeltas.gemsDelta === 'number'
+        ? Math.min(liveGems + 200, clampInt(liveGems + Math.trunc(batchDeltas.gemsDelta), 0, 1000000))
+        : Math.min(liveGems + 200, clampInt(profile.gems, 0, 1000000));
+      const safeFrost = batchDeltas && typeof batchDeltas.frostCoinsDelta === 'number'
+        ? Math.min(liveFrost + 15, clampInt(liveFrost + Math.trunc(batchDeltas.frostCoinsDelta), 0, 1000000))
+        : Math.min(liveFrost + 15, clampInt(profile.frostCoins, 0, 1000000));
+
+      const nextXp = batchDeltas && typeof batchDeltas.xpDelta === 'number'
+        ? Math.max(liveXp + Math.max(0, Math.trunc(batchDeltas.xpDelta)), clampInt(profile.xp, 0, 10000000))
+        : Math.max(liveXp, clampInt(profile.xp, 0, 10000000));
+      const nextWeeklyXp = batchDeltas && typeof batchDeltas.weeklyXpDelta === 'number'
+        ? Math.max(liveWeeklyXp + Math.max(0, Math.trunc(batchDeltas.weeklyXpDelta)), clampInt(profile.weeklyXp ?? 0, 0, 10000000))
+        : Math.max(liveWeeklyXp, clampInt(profile.weeklyXp ?? 0, 0, 10000000));
+      const nextChristmasXp = batchDeltas && typeof batchDeltas.christmasXpDelta === 'number'
+        ? Math.max(liveChristmasXp + Math.max(0, Math.trunc(batchDeltas.christmasXpDelta)), clampInt(profile.christmasXp ?? 0, 0, 10000000))
+        : Math.max(liveChristmasXp, clampInt(profile.christmasXp ?? 0, 0, 10000000));
+      const nextPlayed = batchDeltas && typeof batchDeltas.gamesPlayedDelta === 'number'
+        ? Math.max(livePlayed + Math.max(0, Math.trunc(batchDeltas.gamesPlayedDelta)), clampInt(profile.gamesPlayed, 0, 1000000))
+        : Math.max(livePlayed + (gameType === 'xp-claim' || gameType === 'hint-spend' ? 0 : 1), clampInt(profile.gamesPlayed, 0, 1000000));
+      const nextWon = batchDeltas && typeof batchDeltas.gamesWonDelta === 'number'
+        ? Math.max(liveWon + Math.max(0, Math.trunc(batchDeltas.gamesWonDelta)), clampInt(profile.gamesWon, 0, 1000000))
+        : Math.max(liveWon, clampInt(profile.gamesWon, 0, 1000000));
 
       const liveLevels = normalizeGameLevels(live.gameLevels);
       const localLevels = normalizeGameLevels(profile.gameLevels);
@@ -1927,22 +1967,27 @@ export async function recordGoogleProgress(
         liveDailyDate === today && Array.isArray(live.dailyCompleted)
           ? live.dailyCompleted.filter((d): d is string => typeof d === 'string')
           : [];
-      const mergedDaily = Array.from(new Set<string>([...liveDaily, ...profile.dailyCompleted])).slice(0, 10);
+      const localDailyDate = typeof profile.lastDailyDate === 'string' ? profile.lastDailyDate : '';
+      const localDaily = localDailyDate === today || !localDailyDate ? profile.dailyCompleted : [];
+      const mergedDaily = Array.from(new Set<string>([...liveDaily, ...localDaily])).slice(0, 10);
+      const nextLastDailyDate = (localDailyDate || liveDailyDate || (mergedDaily.length > 0 ? today : '')).slice(0, 20);
+      const nextLastWeeklyClaimKey = (profile.lastWeeklyClaimKey || live.lastWeeklyClaimKey || '').slice(0, 24);
+      const nextStreak = Math.max(liveStreak, clampInt(profile.streakDays, 0, 36500));
 
       tx.update(userRef, {
         coins: safeCoins,
         gems: safeGems,
         frostCoins: safeFrost,
-        xp: Math.max(liveXp, clampInt(profile.xp, 0, 10000000)),
-        weeklyXp: Math.max(liveWeeklyXp, clampInt(profile.weeklyXp ?? 0, 0, 10000000)),
-        lastWeeklyClaimKey: (profile.lastWeeklyClaimKey || live.lastWeeklyClaimKey || '').slice(0, 24),
-        christmasXp: Math.max(liveChristmasXp, clampInt(profile.christmasXp ?? 0, 0, 10000000)),
+        xp: nextXp,
+        weeklyXp: nextWeeklyXp,
+        lastWeeklyClaimKey: nextLastWeeklyClaimKey,
+        christmasXp: nextChristmasXp,
         claimedChristmasMilestones: mergedMilestones,
-        streakDays: clampInt(profile.streakDays, 0, 36500),
-        lastDailyDate: (profile.lastDailyDate || liveDailyDate || today).slice(0, 20),
+        streakDays: nextStreak,
+        lastDailyDate: nextLastDailyDate,
         dailyCompleted: mergedDaily,
-        gamesPlayed: Math.max(livePlayed + (gameType === 'xp-claim' ? 0 : 1), clampInt(profile.gamesPlayed, 0, 1000000)),
-        gamesWon: Math.max(liveWon, clampInt(profile.gamesWon, 0, 1000000)),
+        gamesPlayed: nextPlayed,
+        gamesWon: nextWon,
         gameLevels: mergedLevels,
         updatedAt: serverTimestamp(),
       });
@@ -1952,34 +1997,70 @@ export async function recordGoogleProgress(
         coins: safeCoins,
         gems: safeGems,
         frostCoins: safeFrost,
+        xp: nextXp,
+        weeklyXp: nextWeeklyXp,
+        lastWeeklyClaimKey: nextLastWeeklyClaimKey,
+        christmasXp: nextChristmasXp,
         claimedChristmasMilestones: mergedMilestones,
+        streakDays: nextStreak,
+        lastDailyDate: nextLastDailyDate,
         dailyCompleted: mergedDaily,
+        gamesPlayed: nextPlayed,
+        gamesWon: nextWon,
         gameLevels: mergedLevels,
       };
     });
   };
 
   try {
-    let syncedProfile: UserProfile;
-    try {
-      syncedProfile = await runProgressTx();
-    } catch (err) {
-      if (isPermissionDeniedError(err)) {
-        await auth.currentUser.getIdToken(true).catch(() => {});
-        await loadOrCreateGoogleProfile(
-          profile.uid,
-          auth.currentUser.displayName || profile.displayName || 'Player',
-          auth.currentUser.email || profile.email || null,
-          null,
-          auth.currentUser.photoURL,
-        );
-        syncedProfile = await runProgressTx();
-      } else {
-        throw err;
-      }
-    }
+    let remCoins = deltas?.coinsDelta ?? 0;
+    let remGems = deltas?.gemsDelta ?? 0;
+    let remFrost = deltas?.frostCoinsDelta ?? 0;
+    let firstPass = true;
+    let syncedProfile: UserProfile = profile;
 
-    if (gameType !== 'xp-claim') {
+    do {
+      const stepCoins = remCoins > 2000 ? 2000 : remCoins;
+      const stepGems = remGems > 200 ? 200 : remGems;
+      const stepFrost = remFrost > 15 ? 15 : remFrost;
+      const stepDeltas: ProgressDeltaInput | undefined = deltas
+        ? {
+            coinsDelta: stepCoins,
+            gemsDelta: stepGems,
+            frostCoinsDelta: stepFrost,
+            xpDelta: firstPass ? deltas.xpDelta : 0,
+            weeklyXpDelta: firstPass ? deltas.weeklyXpDelta : 0,
+            christmasXpDelta: firstPass ? deltas.christmasXpDelta : 0,
+            gamesPlayedDelta: firstPass ? deltas.gamesPlayedDelta : 0,
+            gamesWonDelta: firstPass ? deltas.gamesWonDelta : 0,
+          }
+        : undefined;
+
+      try {
+        syncedProfile = await runProgressTx(stepDeltas);
+      } catch (err) {
+        if (isPermissionDeniedError(err)) {
+          await auth.currentUser.getIdToken(true).catch(() => {});
+          await loadOrCreateGoogleProfile(
+            profile.uid,
+            auth.currentUser.displayName || profile.displayName || 'Player',
+            auth.currentUser.email || profile.email || null,
+            null,
+            auth.currentUser.photoURL,
+          );
+          syncedProfile = await runProgressTx(stepDeltas);
+        } else {
+          throw err;
+        }
+      }
+
+      remCoins -= stepCoins;
+      remGems -= stepGems;
+      remFrost -= stepFrost;
+      firstPass = false;
+    } while (deltas && (remCoins > 0 || remGems > 0 || remFrost > 0));
+
+    if (gameType !== 'xp-claim' && gameType !== 'hint-spend') {
       await addDoc(collection(db, progressPath), {
         uid: profile.uid,
         gameType: gameType.slice(0, 32),
@@ -1988,10 +2069,11 @@ export async function recordGoogleProgress(
         gemsEarned: clampInt(gemsEarned, 0, 1000),
         dateKey: today,
         createdAt: serverTimestamp(),
-      });
+      }).catch(() => {});
     }
 
     await syncPublicLeaderboard(syncedProfile).catch(() => {});
+    return syncedProfile;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, userPath);
   }
