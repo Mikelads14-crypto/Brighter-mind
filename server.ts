@@ -179,7 +179,8 @@ type GameModeId =
   | 'ludo'
   | 'chess'
   | 'scrabble'
-  | 'monopoly';
+  | 'monopoly'
+  | 'memory-matrix';
 type GameLevels = Record<GameModeId, number>;
 
 const DEFAULT_GAME_LEVELS: GameLevels = {
@@ -198,6 +199,7 @@ const DEFAULT_GAME_LEVELS: GameLevels = {
   chess: 1,
   scrabble: 1,
   monopoly: 1,
+  'memory-matrix': 1,
 };
 
 interface ServerUserRecord {

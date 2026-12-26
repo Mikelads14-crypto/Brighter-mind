@@ -43,7 +43,7 @@
         "gamesWon": { "type": "integer" },
         "gameLevels": {
           "type": "object",
-          "description": "Highest unlocked level (1-1000, up to 1200 for Word Swipe) across all 15 game modes."
+          "description": "Highest unlocked level (1-1000, up to 1200 for Word Swipe) across all 16 game modes."
         },
         "activeTheme": {
           "type": "string",

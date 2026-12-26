@@ -901,6 +901,64 @@ export function generateRunnerLevel(level: number): GeneratedRunnerLevel {
   };
 }
 
+export interface MemoryMatrixRound {
+  kind: 'pattern' | 'sequence';
+  gridSize: number;
+  targets: number[];
+  memorizeMs: number;
+}
+
+export function generateMemoryMatrixLevel(level: number): {
+  level: number;
+  rounds: MemoryMatrixRound[];
+  passTarget: number;
+  difficultyLabel: string;
+  tier: LevelTierInfo;
+} {
+  const clamped = Math.min(1000, Math.max(1, Math.floor(level) || 1));
+  const rng = createRng('memory-matrix', clamped);
+  const tier = getLevelTier(clamped);
+
+  const gridSize = clamped <= 40 ? 3 : clamped <= 160 ? 4 : clamped <= 450 ? 5 : 6;
+  const roundCount = clamped <= 80 ? 3 : clamped <= 320 ? 4 : 5;
+  const difficultyLabel =
+    clamped <= 40 ? 'Spark' : clamped <= 160 ? 'Focus' : clamped <= 450 ? 'Tactician' : 'Grandmaster';
+
+  const maxTargets =
+    gridSize === 3 ? 4 : gridSize === 4 ? 7 : gridSize === 5 ? 9 : 12;
+  const minTargets =
+    gridSize === 3 ? 3 : gridSize === 4 ? 4 : gridSize === 5 ? 6 : 8;
+
+  const rounds: MemoryMatrixRound[] = [];
+  const totalCells = gridSize * gridSize;
+  const indices = Array.from({ length: totalCells }, (_, idx) => idx);
+
+  for (let i = 0; i < roundCount; i++) {
+    const kind: 'pattern' | 'sequence' = clamped >= 8 && i % 2 === 1 ? 'sequence' : 'pattern';
+    const progressRatio = Math.min(1, (clamped + i * 25) / 850);
+    const rawCount = Math.round(minTargets + (maxTargets - minTargets) * progressRatio);
+    const targetCount = Math.min(
+      maxTargets,
+      Math.max(minTargets, kind === 'sequence' ? Math.max(3, rawCount - 1) : rawCount),
+    );
+    const shuffled = shuffleWithRng(indices, rng);
+    const targets = shuffled.slice(0, targetCount);
+    const baseMemorize = kind === 'sequence' ? 2100 + targetCount * 240 : 1900 + targetCount * 200;
+    const speedReduction = Math.min(650, Math.floor(clamped * 0.7));
+    const memorizeMs = Math.max(1500, baseMemorize - speedReduction);
+
+    rounds.push({
+      kind,
+      gridSize,
+      targets,
+      memorizeMs,
+    });
+  }
+
+  const passTarget = roundCount === 3 ? 2 : roundCount === 4 ? 3 : 4;
+  return { level: clamped, rounds, passTarget, difficultyLabel, tier };
+}
+
 export function getLevelModeSummary(mode: GameModeId, level: number): string {
   const tier = getLevelTier(level);
   if (mode === 'word-swipe') {
@@ -913,6 +971,10 @@ export function getLevelModeSummary(mode: GameModeId, level: number): string {
   }
   if (mode === 'color-check') {
     return `${tier.name} · Dynamic Precision`;
+  }
+  if (mode === 'memory-matrix') {
+    const size = level <= 40 ? '3×3' : level <= 160 ? '4×4' : level <= 450 ? '5×5' : '6×6';
+    return `${tier.name} · ${size} Memory Grid`;
   }
   if (mode === 'runner') {
     return 'Endless 3D City Run';

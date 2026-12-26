@@ -115,7 +115,8 @@ interface TrackObstacle {
   mesh: THREE.Group;
   lane: number;
   z: number;
-  kind: 'hurdle' | 'overhead' | 'tall';
+  kind: 'car' | 'hurdle' | 'overhead';
+  speedOffset: number;
   active: boolean;
 }
 
@@ -1242,40 +1243,164 @@ export function BrightRunDash3D({
     }
     scene.add(housesGroup);
 
-    // Live 3D City Traffic Cars cruising on the flanking avenues + parked curbside cars
+    // Shared car geometries & materials for zero-allocation spawning of track cars
+    const carSharedGeos = {
+      shadow: new THREE.PlaneGeometry(1.98, 4.25),
+      chassis: new THREE.BoxGeometry(1.74, 0.54, 3.88),
+      bumper: new THREE.BoxGeometry(1.78, 0.24, 0.16),
+      cabin: new THREE.BoxGeometry(1.48, 0.45, 2.02),
+      roof: new THREE.BoxGeometry(1.42, 0.08, 1.62),
+      taxiSign: new THREE.BoxGeometry(0.46, 0.15, 0.22),
+      mirror: new THREE.BoxGeometry(0.16, 0.1, 0.14),
+      tire: (() => {
+        const g = new THREE.CylinderGeometry(0.31, 0.31, 0.24, 14);
+        g.rotateZ(Math.PI / 2);
+        return g;
+      })(),
+      hub: (() => {
+        const g = new THREE.CylinderGeometry(0.17, 0.17, 0.26, 10);
+        g.rotateZ(Math.PI / 2);
+        return g;
+      })(),
+      light: new THREE.BoxGeometry(0.32, 0.14, 0.08),
+    };
+    const carBodyColors = [0xfacc15, 0xe2e8f0, 0x1e3a8a, 0xdc2626, 0x0f766e, 0x475569, 0x2563eb];
+    const carBodyMats = carBodyColors.map(
+      (hex) =>
+        new THREE.MeshStandardMaterial({
+          color: hex,
+          roughness: 0.26,
+          metalness: 0.62,
+        }),
+    );
+    const carGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      roughness: 0.15,
+      metalness: 0.85,
+    });
+    const carTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.68,
+      metalness: 0.22,
+    });
+    const carTireMat = new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      roughness: 0.88,
+      metalness: 0.06,
+    });
+    const carRimMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.3,
+      metalness: 0.82,
+    });
+    const carHeadMat = new THREE.MeshStandardMaterial({
+      color: 0xfef9c3,
+      emissive: 0xfef08a,
+      emissiveIntensity: 1.7,
+      roughness: 0.2,
+    });
+    const carTailMat = new THREE.MeshStandardMaterial({
+      color: 0xf87171,
+      emissive: 0xef4444,
+      emissiveIntensity: 1.5,
+      roughness: 0.22,
+    });
+    const carShadowMat = new THREE.MeshBasicMaterial({
+      color: 0x020617,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+    });
+
+    function createPooledCarGroup(colorIdx: number): THREE.Group {
+      const car = new THREE.Group();
+      const idx = Math.abs(colorIdx) % carBodyMats.length;
+      const bodyMat = carBodyMats[idx];
+      const isTaxi = idx === 0;
+
+      const shadow = new THREE.Mesh(carSharedGeos.shadow, carShadowMat);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.02;
+      car.add(shadow);
+
+      const chassis = new THREE.Mesh(carSharedGeos.chassis, bodyMat);
+      chassis.position.y = 0.54;
+      chassis.castShadow = true;
+      car.add(chassis);
+
+      const fBumper = new THREE.Mesh(carSharedGeos.bumper, carTrimMat);
+      fBumper.position.set(0, 0.36, -1.96);
+      const rBumper = new THREE.Mesh(carSharedGeos.bumper, carTrimMat);
+      rBumper.position.set(0, 0.36, 1.96);
+      car.add(fBumper, rBumper);
+
+      const cabin = new THREE.Mesh(carSharedGeos.cabin, carGlassMat);
+      cabin.position.set(0, 1.01, 0.14);
+      const roof = new THREE.Mesh(carSharedGeos.roof, bodyMat);
+      roof.position.set(0, 1.26, 0.18);
+      car.add(cabin, roof);
+
+      if (isTaxi) {
+        const sign = new THREE.Mesh(carSharedGeos.taxiSign, carHeadMat);
+        sign.position.set(0, 1.37, -0.08);
+        car.add(sign);
+      }
+
+      for (const side of [-1, 1] as const) {
+        const mirror = new THREE.Mesh(carSharedGeos.mirror, bodyMat);
+        mirror.position.set(side * 0.94, 0.85, -0.56);
+        car.add(mirror);
+      }
+
+      for (const wx of [-0.85, 0.85]) {
+        for (const wz of [-1.22, 1.18]) {
+          const tire = new THREE.Mesh(carSharedGeos.tire, carTireMat);
+          tire.position.set(wx, 0.31, wz);
+          const hub = new THREE.Mesh(carSharedGeos.hub, carRimMat);
+          hub.position.set(wx, 0.31, wz);
+          car.add(tire, hub);
+        }
+      }
+
+      for (const lx of [-0.6, 0.6]) {
+        const head = new THREE.Mesh(carSharedGeos.light, carHeadMat);
+        head.position.set(lx, 0.58, -1.95);
+        const tail = new THREE.Mesh(carSharedGeos.light, carTailMat);
+        tail.position.set(lx, 0.6, 1.95);
+        car.add(head, tail);
+      }
+      return car;
+    }
+
+    // Subtle background side-road cars (4 total) so traffic stays mainly on the active runner road
     const trafficGroup = new THREE.Group();
-    const carPalette = [0xfacc15, 0xe2e8f0, 0x1e3a8a, 0xdc2626, 0x0f766e, 0x475569, 0x3b82f6, 0x7c3aed];
     interface TrafficCar {
       mesh: THREE.Group;
       laneX: number;
-      dirZ: -1 | 1; // -1 = drives forward away (-Z), +1 = oncoming toward camera (+Z)
+      dirZ: -1 | 1;
       speed: number;
       z: number;
     }
     const trafficCars: TrafficCar[] = [];
-    const laneConfigs: Array<{ x: number; dirZ: -1 | 1 }> = [
-      { x: -6.0, dirZ: -1 },
-      { x: -8.1, dirZ: 1 },
-      { x: 6.0, dirZ: -1 },
-      { x: 8.1, dirZ: 1 },
+    const sideLanes: Array<{ x: number; dirZ: -1 | 1; startZ: number }> = [
+      { x: -6.4, dirZ: -1, startZ: -38 },
+      { x: -8.0, dirZ: 1, startZ: -74 },
+      { x: 6.4, dirZ: -1, startZ: -56 },
+      { x: 8.0, dirZ: 1, startZ: -20 },
     ];
-    for (let c = 0; c < 10; c++) {
-      const cfg = laneConfigs[c % laneConfigs.length];
-      const colorHex = carPalette[c % carPalette.length];
-      const carMesh = buildCityCarModel(colorHex, colorHex === 0xfacc15);
-      const startZ = -88 + c * 10.5;
-      carMesh.position.set(cfg.x, 0, startZ);
-      // Forward -Z car faces natural -Z; oncoming +Z car rotates PI to face +Z headlights at camera
+    sideLanes.forEach((cfg, c) => {
+      const carMesh = buildCityCarModel(carBodyColors[(c + 1) % carBodyColors.length], false);
+      carMesh.position.set(cfg.x, 0, cfg.startZ);
       carMesh.rotation.y = cfg.dirZ === 1 ? Math.PI : 0;
       trafficGroup.add(carMesh);
       trafficCars.push({
         mesh: carMesh,
         laneX: cfg.x,
         dirZ: cfg.dirZ,
-        speed: 10.5 + (c % 4) * 2.4,
-        z: startZ,
+        speed: 11 + c * 1.8,
+        z: cfg.startZ,
       });
-    }
+    });
     scene.add(trafficGroup);
 
     const playerRig = buildRunnerModel(activeRunnerId);
@@ -1419,21 +1544,46 @@ export function BrightRunDash3D({
     const obstacles: TrackObstacle[] = [];
     const pickups: TrackPickup[] = [];
 
-    function spawnObstacle(zPos: number) {
-      const lane = Math.floor(Math.random() * 3) - 1;
+    function spawnObstacle(zPos: number, forcedKind?: TrackObstacle['kind'], forcedLane?: number) {
+      // Keep at least one running lane clear around zPos so traffic stays fun & dodgeable
+      const busyLanes = new Set<number>();
+      for (const existing of obstacles) {
+        if (Math.abs(existing.z - zPos) < 12) {
+          busyLanes.add(existing.lane);
+        }
+      }
+      const openLanes = [-1, 0, 1].filter((l) => !busyLanes.has(l));
+      if (openLanes.length <= 1 && forcedLane === undefined) return;
+
+      const lane =
+        forcedLane !== undefined
+          ? forcedLane
+          : openLanes[Math.floor(Math.random() * openLanes.length)];
+
       const roll = Math.random();
       const kind: TrackObstacle['kind'] =
-        roll < 0.44 ? 'hurdle' : roll < 0.74 ? 'overhead' : 'tall';
+        forcedKind ?? (roll < 0.72 ? 'car' : roll < 0.88 ? 'hurdle' : 'overhead');
 
-      const grp = new THREE.Group();
-      if (kind === 'hurdle') {
+      let grp: THREE.Group;
+      let speedOffset = 0;
+
+      if (kind === 'car') {
+        const colorIdx = Math.floor(Math.random() * carBodyMats.length);
+        grp = createPooledCarGroup(colorIdx);
+        const oncoming = Math.random() < 0.74;
+        // Oncoming lane traffic drives toward player (+Z); parked/stopped cars show red taillights
+        grp.rotation.y = oncoming ? Math.PI : 0;
+        speedOffset = oncoming ? 5.5 + Math.random() * 4.5 : 0;
+      } else if (kind === 'hurdle') {
+        grp = new THREE.Group();
         const base = new THREE.Mesh(hurdleGeo, obsDangerMat);
         base.position.y = 0.45;
         base.castShadow = true;
         const stripe = new THREE.Mesh(hurdleStripeGeo, obsStripeMat);
         stripe.position.y = 0.72;
         grp.add(base, stripe);
-      } else if (kind === 'overhead') {
+      } else {
+        grp = new THREE.Group();
         const beam = new THREE.Mesh(beamGeo, obsFlyMat);
         beam.position.y = 1.62;
         beam.castShadow = true;
@@ -1442,19 +1592,17 @@ export function BrightRunDash3D({
         const pR = new THREE.Mesh(postGeo, obsStripeMat);
         pR.position.set(0.82, 1.1, 0);
         grp.add(beam, pL, pR);
-      } else {
-        const mono = new THREE.Mesh(tallGeo, obsTallMat);
-        mono.position.y = 1.18;
-        mono.castShadow = true;
-        const cap = new THREE.Mesh(hurdleStripeGeo, obsDangerMat);
-        cap.position.y = 2.22;
-        grp.add(mono, cap);
       }
 
       grp.position.set(lane * LANE_X, 0, zPos);
       scene.add(grp);
-      obstacles.push({ mesh: grp, lane, z: zPos, kind, active: true });
+      obstacles.push({ mesh: grp, lane, z: zPos, kind, speedOffset, active: true });
     }
+
+    // Populate initial cars ahead on the 3 running lanes right from the start
+    spawnObstacle(-28, 'car', 1);
+    spawnObstacle(-46, 'car', -1);
+    spawnObstacle(-64, 'car', 0);
 
     function spawnPickup(zPos: number) {
       const lane = Math.floor(Math.random() * 3) - 1;
@@ -1844,15 +1992,17 @@ export function BrightRunDash3D({
         for (let i = obstacles.length - 1; i >= 0; i--) {
           const obs = obstacles[i];
           if (!obs.active) continue;
-          obs.z += metersDelta;
+          obs.z += metersDelta + obs.speedOffset * dt;
           obs.mesh.position.z = obs.z;
 
           const dx = Math.abs(g.playerX - obs.lane * LANE_X);
           const dz = Math.abs(obs.z);
+          const hitRadiusX = obs.kind === 'car' ? 1.02 : 0.95;
+          const hitHalfZ = obs.kind === 'car' ? 2.05 : 0.62;
 
-          if (dx < 0.95 && dz < 0.62) {
+          if (dx < hitRadiusX && dz < hitHalfZ) {
             const obsMinY = obs.kind === 'overhead' ? 1.25 : 0;
-            const obsMaxY = obs.kind === 'hurdle' ? 0.95 : 2.35;
+            const obsMaxY = obs.kind === 'hurdle' ? 0.95 : obs.kind === 'car' ? 1.36 : 2.35;
             const overlapsY = playerTopY > obsMinY && playerFootY < obsMaxY;
 
             if (overlapsY) {
@@ -2064,6 +2214,15 @@ export function BrightRunDash3D({
       obsStripeMat.dispose();
       obsTallMat.dispose();
       obsFlyMat.dispose();
+      Object.values(carSharedGeos).forEach((cg) => cg.dispose());
+      carBodyMats.forEach((cm) => cm.dispose());
+      carGlassMat.dispose();
+      carTrimMat.dispose();
+      carTireMat.dispose();
+      carRimMat.dispose();
+      carHeadMat.dispose();
+      carTailMat.dispose();
+      carShadowMat.dispose();
       coinGeo.dispose();
       coinRimGeo.dispose();
       gemTopGeo.dispose();
@@ -2189,7 +2348,7 @@ export function BrightRunDash3D({
             </h2>
             <div className="max-w-md space-y-1.5 text-xs sm:text-sm text-white/85">
               <p>
-                Sprint down the wet-asphalt midnight boulevard beneath realistic stone &amp; glass city buildings, flowing street traffic, and 2027 fireworks as <strong>{activeRunnerObj.name}</strong>! Switch lanes (<strong>A/D or Left/Right</strong>), Jump (<strong>Space/Up</strong>), Slide (<strong>Down/S</strong>), and grab <strong>Magnet</strong> &amp; <strong>Shield</strong> pickups.
+                Dodge oncoming cars &amp; taxis down the wet-asphalt city avenue beneath real skyscrapers and 2027 fireworks as <strong>{activeRunnerObj.name}</strong>! Switch lanes (<strong>A/D or Left/Right</strong>), Jump over cars (<strong>Space/Up</strong>), Slide (<strong>Down/S</strong>), and grab <strong>Magnet</strong> &amp; <strong>Shield</strong> pickups.
               </p>
               <p className="text-amber-300 font-semibold">
                 Character Power — {activeRunnerObj.powerName}: {activeRunnerObj.powerDescription}

@@ -128,6 +128,13 @@ const GAME_CARDS: Array<{
     icon: Eye,
   },
   {
+    id: 'memory-matrix',
+    title: 'Pattern Matrix',
+    subtitle: 'Memorize gold tile patterns & step sequences from 3×3 up to 6×6 grids.',
+    meta: '1,000 Levels · Memory',
+    icon: Brain,
+  },
+  {
     id: 'puzzles',
     title: 'Sliding Puzzles',
     subtitle: 'Arrange numbered tiles into sequential order in fewest moves.',
@@ -174,7 +181,7 @@ const GAME_CARDS: Array<{
     title: 'Grand Quiz Mix',
     subtitle: 'World geography, history, sequences, and geometry trivia.',
     meta: 'Trivia · 6 Rounds',
-    icon: Brain,
+    icon: Trophy,
   },
 ];
 
@@ -433,7 +440,7 @@ export function HomePage() {
             <div>
               <h2 className="font-display text-2xl sm:text-3xl font-extrabold">Game Library</h2>
               <p className="text-xs sm:text-sm opacity-70 mt-0.5">
-                15 full-screen modes spanning word grids, 3D boards, endless city run, and STEM banks.
+                16 full-screen modes spanning word grids, memory matrices, 3D boards, endless city run, and STEM banks.
               </p>
             </div>
             <button

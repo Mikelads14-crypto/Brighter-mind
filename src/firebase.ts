@@ -251,6 +251,7 @@ function normalizeGameLevels(raw: unknown): GameLevels {
     chess: clampInt(src.chess ?? 1, 1, 1000) || 1,
     scrabble: clampInt(src.scrabble ?? 1, 1, 1000) || 1,
     monopoly: clampInt(src.monopoly ?? 1, 1, 1000) || 1,
+    'memory-matrix': clampInt(src['memory-matrix'] ?? 1, 1, 1000) || 1,
   };
 }
 
@@ -393,6 +394,7 @@ const ALL_LEVEL_KEYS = new Set<string>([
   'chess',
   'scrabble',
   'monopoly',
+  'memory-matrix',
 ]);
 
 function isGameLevelsValidForRules(raw: unknown): boolean {

@@ -129,6 +129,7 @@ const DEFAULT_GUEST: UserProfile = {
     chess: 1,
     scrabble: 1,
     monopoly: 1,
+    'memory-matrix': 1,
   },
   activeTheme: 'blue-gold',
   colorMode: 'dark',
@@ -3410,6 +3411,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         'chess',
         'scrabble',
         'monopoly',
+        'memory-matrix',
       ];
       const maxLevelForMode = modeKey === 'word-swipe' ? 1200 : 1000;
       if (params.won && validLevelModes.includes(modeKey)) {

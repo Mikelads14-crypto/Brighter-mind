@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Brain,
   Building2,
   Calculator,
   Check,
@@ -45,6 +46,7 @@ import { LudoGame } from './games/LudoGame';
 import { Monopoly3DGame } from './games/Monopoly3DGame';
 import { Scrabble3DGame } from './games/Scrabble3DGame';
 import { WaterSortGame } from './games/WaterSortGame';
+import { MemoryMatrixGame } from './games/MemoryMatrixGame';
 import { isRealEnglishWord } from '../data/englishWords';
 import { isSoundEnabled, playSound, setSoundEnabled } from '../data/gamesContent';
 import {
@@ -136,6 +138,11 @@ const MODE_LABELS: Record<GameModeId, { title: string; short: string; subtitle: 
     short: 'Quizzes',
     subtitle: 'World knowledge, geometry, and sequence challenges.',
   },
+  'memory-matrix': {
+    title: 'Pattern Matrix',
+    short: 'Pattern Matrix',
+    subtitle: 'Visual working-memory & sequence recall grids scaling from 3×3 to 6×6 across 1,000 levels.',
+  },
 };
 
 const GAME_TUTORIALS: Record<GameModeId, { goal: string; controls: string; tip: string }> = {
@@ -214,6 +221,11 @@ const GAME_TUTORIALS: Record<GameModeId, { goal: string; controls: string; tip: 
     controls: 'Select the right choice out of 4 to reach the stage pass target.',
     tip: 'For sequences, check the step difference first; for polygons, apply (n − 2) × 180°.',
   },
+  'memory-matrix': {
+    goal: 'Memorize glowing gold tiles and exact step sequences, then tap them cleanly from memory.',
+    controls: 'Watch the grid during the memorize phase (or tap Ready Now), then tap matching cells. Use Hint Tile (10 Coins) to flash a target.',
+    tip: 'Group glowing tiles into simple shapes or corner anchors on 5×5 and 6×6 grids!',
+  },
 };
 
 const MODE_ICONS: Record<GameModeId, typeof Grid3X3> = {
@@ -232,6 +244,7 @@ const MODE_ICONS: Record<GameModeId, typeof Grid3X3> = {
   science: FlaskConical,
   vocabulary: BookOpen,
   quizzes: Trophy,
+  'memory-matrix': Brain,
 };
 
 type GameCategory = 'all' | 'word' | 'boards' | 'action' | 'quiz';
@@ -260,6 +273,7 @@ const GAME_CATEGORIES: Record<GameModeId, Exclude<GameCategory, 'all'>> = {
   riddles: 'quiz',
   science: 'quiz',
   quizzes: 'quiz',
+  'memory-matrix': 'action',
 };
 
 const ORDERED_GAME_IDS = Object.keys(MODE_LABELS) as GameModeId[];
@@ -521,7 +535,7 @@ export function SoloGamesView() {
         <header className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-4 pb-4 border-b bm-border-hairline">
             <div>
-              <p className="text-xs font-medium opacity-65">Arcade Directory · 15 Full-Screen Modes</p>
+              <p className="text-xs font-medium opacity-65">Arcade Directory · 16 Full-Screen Modes</p>
               <h1 className="font-display text-3xl sm:text-4xl font-extrabold mt-1">Brighter Mind 2027 Arcade</h1>
             </div>
             <div className="flex items-center gap-4 text-xs font-mono-num font-bold">
@@ -565,7 +579,7 @@ export function SoloGamesView() {
                 type="text"
                 value={launcherSearch}
                 onChange={(e) => setLauncherSearch(e.target.value)}
-                placeholder="Search 15 games..."
+                placeholder="Search 16 games..."
                 aria-label="Search games"
                 className="bm-input w-full min-h-[38px] pl-9 pr-3 text-xs sm:text-sm focus:outline-none"
               />
@@ -1146,6 +1160,13 @@ export function SoloGamesView() {
             level={selectedLevel}
             onComplete={handleFinish}
           />
+        ) : mode === 'memory-matrix' ? (
+          <MemoryMatrixGame
+            key={`mm-${selectedLevel}-${runKey}`}
+            level={selectedLevel}
+            onComplete={handleFinish}
+            onSpendHint={() => spendCoinsForHint(10)}
+          />
         ) : mode === 'runner' ? (
           <BrightRunDash3D
             key={`run-${selectedLevel}-${runKey}`}
@@ -1228,40 +1249,46 @@ interface FoundWordPath {
 
 const FOUND_PALETTES = [
   {
+    line: '#10b981',
     dot: 'bg-emerald-600',
     text: 'text-emerald-800',
     icon: 'text-emerald-600',
-    letterHighlight: 'rounded-lg bg-emerald-100/95 text-emerald-950 font-black ring-1 ring-emerald-300/80',
+    letterHighlight: 'text-emerald-950 font-black',
   },
   {
+    line: '#0ea5e9',
     dot: 'bg-sky-600',
     text: 'text-sky-800',
     icon: 'text-sky-600',
-    letterHighlight: 'rounded-lg bg-sky-100/95 text-sky-950 font-black ring-1 ring-sky-300/80',
+    letterHighlight: 'text-sky-950 font-black',
   },
   {
+    line: '#f59e0b',
     dot: 'bg-amber-600',
     text: 'text-amber-900',
     icon: 'text-amber-600',
-    letterHighlight: 'rounded-lg bg-amber-100/95 text-amber-950 font-black ring-1 ring-amber-300/80',
+    letterHighlight: 'text-amber-950 font-black',
   },
   {
+    line: '#f43f5e',
     dot: 'bg-rose-600',
     text: 'text-rose-800',
     icon: 'text-rose-600',
-    letterHighlight: 'rounded-lg bg-rose-100/95 text-rose-950 font-black ring-1 ring-rose-300/80',
+    letterHighlight: 'text-rose-950 font-black',
   },
   {
+    line: '#6366f1',
     dot: 'bg-indigo-600',
     text: 'text-indigo-800',
     icon: 'text-indigo-600',
-    letterHighlight: 'rounded-lg bg-indigo-100/95 text-indigo-950 font-black ring-1 ring-indigo-300/80',
+    letterHighlight: 'text-indigo-950 font-black',
   },
   {
+    line: '#14b8a6',
     dot: 'bg-teal-600',
     text: 'text-teal-800',
     icon: 'text-teal-600',
-    letterHighlight: 'rounded-lg bg-teal-100/95 text-teal-950 font-black ring-1 ring-teal-300/80',
+    letterHighlight: 'text-teal-950 font-black',
   },
 ];
 
@@ -1291,6 +1318,15 @@ function buildStraightPath(startIdx: number, endIdx: number, gridSize: number): 
   return cells;
 }
 
+function getCellCenterPercent(idx: number, gridSize: number): { x: number; y: number } {
+  const r = Math.floor(idx / gridSize);
+  const c = idx % gridSize;
+  return {
+    x: ((c + 0.5) / gridSize) * 100,
+    y: ((r + 0.5) / gridSize) * 100,
+  };
+}
+
 function WordSwipeGame({
   level,
   onComplete,
@@ -1317,6 +1353,7 @@ function WordSwipeGame({
   const [foundPaths, setFoundPaths] = useState<FoundWordPath[]>([]);
   const [basketWords, setBasketWords] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [dragCursor, setDragCursor] = useState<{ x: number; y: number } | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [hintCell, setHintCell] = useState<number | null>(null);
   const [lastFoundWord, setLastFoundWord] = useState<string | null>(null);
@@ -1345,6 +1382,7 @@ function WordSwipeGame({
     setLastFoundWord(null);
     setFlipped(false);
     setDragging(false);
+    setDragCursor(null);
     dragMovedRef.current = false;
     startTileRef.current = null;
     completedRef.current = false;
@@ -1355,6 +1393,7 @@ function WordSwipeGame({
     if (!dragging) return;
     const onBlur = () => {
       setDragging(false);
+      setDragCursor(null);
       dragMovedRef.current = false;
       startTileRef.current = null;
       if (pathRef.current.length < 3) updatePath([]);
@@ -1364,6 +1403,8 @@ function WordSwipeGame({
   }, [dragging]);
 
   const totalCells = levelData.grid.length;
+  const toVisualCells = (logicalCells: number[]) =>
+    flipped ? logicalCells.map((i) => totalCells - 1 - i) : logicalCells;
 
   const foundWords = useMemo(() => foundPaths.map((fp) => fp.word), [foundPaths]);
 
@@ -1385,6 +1426,7 @@ function WordSwipeGame({
   );
 
   const checkWord = (wordPath: number[]) => {
+    setDragCursor(null);
     if (wordPath.length < 3) {
       updatePath([]);
       setStatusMsg('Connect at least 3 letters in a straight line.');
@@ -1499,6 +1541,16 @@ function WordSwipeGame({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging || startTileRef.current === null) return;
+    const gridEl = gridRef.current;
+    if (gridEl) {
+      const rect = gridEl.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setDragCursor({
+          x: Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)),
+          y: Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)),
+        });
+      }
+    }
     const idx = getTileFromPoint(e.clientX, e.clientY);
     if (idx !== null) {
       if (idx !== startTileRef.current) {
@@ -1519,6 +1571,7 @@ function WordSwipeGame({
     }
     if (dragging) {
       setDragging(false);
+      setDragCursor(null);
       const latestPath = pathRef.current;
       if (dragMovedRef.current) {
         if (latestPath.length >= 3) {
@@ -1548,6 +1601,18 @@ function WordSwipeGame({
     }
   };
 
+  const visualPath = useMemo(
+    () => (flipped ? path.map((i) => totalCells - 1 - i) : path),
+    [flipped, path, totalCells],
+  );
+  const capsuleWidth = (100 / levelData.gridSize) * 0.66;
+  const activeStart =
+    visualPath.length >= 1 ? getCellCenterPercent(visualPath[0], levelData.gridSize) : null;
+  const activeEnd =
+    visualPath.length >= 2
+      ? getCellCenterPercent(visualPath[visualPath.length - 1], levelData.gridSize)
+      : null;
+
   const currentWord = path.map((i) => levelData.grid[i]).join('');
   const letterTextClass =
     levelData.gridSize <= 5
@@ -1564,7 +1629,7 @@ function WordSwipeGame({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
-      {/* Left: Crisp Open Letter Grid (Tile-Highlighted Swipes, No Line & No Circle Boxes) */}
+      {/* Left: Open Letter Grid with Clean Background Capsule Bars (Curved Only at the 2 Ends, Zero Lines Over Letters) */}
       <div className="lg:col-span-7 flex flex-col items-center space-y-2.5 sm:space-y-3.5">
         <div className="w-full max-w-[min(100%,calc(100dvh-250px),520px)] flex flex-wrap items-center justify-between gap-1.5 text-xs sm:text-sm">
           <span className="font-semibold text-slate-700 truncate">
@@ -1603,7 +1668,7 @@ function WordSwipeGame({
           </span>
         </div>
 
-        {/* Interactive Letter Grid — Direct Tile Highlights Only (Zero SVG Line, Zero Circle Boxes) */}
+        {/* Interactive Letter Sheet — Clean Background Capsule Strips Behind Crisp Letters */}
         <div
           ref={boardWrapRef}
           onPointerMove={handlePointerMove}
@@ -1618,9 +1683,65 @@ function WordSwipeGame({
           } rounded-2xl sm:rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/80 touch-none select-none overflow-hidden`}
         >
           <div className="relative w-full aspect-square">
+            {/* Background SVG layer (z-10, strictly BEHIND letters at z-20): single pastel bar curved ONLY at its two ends */}
+            <svg
+              viewBox="0 0 100 100"
+              className="absolute inset-0 w-full h-full pointer-events-none z-10 overflow-visible"
+            >
+              {foundPaths.map((entry) => {
+                const vis = toVisualCells(entry.cells);
+                if (vis.length < 2) return null;
+                const p1 = getCellCenterPercent(vis[0], levelData.gridSize);
+                const p2 = getCellCenterPercent(vis[vis.length - 1], levelData.gridSize);
+                return (
+                  <line
+                    key={entry.word}
+                    x1={p1.x}
+                    y1={p1.y}
+                    x2={p2.x}
+                    y2={p2.y}
+                    stroke={FOUND_PALETTES[entry.paletteIdx].line}
+                    strokeOpacity="0.28"
+                    strokeWidth={capsuleWidth}
+                    strokeLinecap="round"
+                  />
+                );
+              })}
+
+              {activeStart && activeEnd && (
+                <line
+                  x1={activeStart.x}
+                  y1={activeStart.y}
+                  x2={activeEnd.x}
+                  y2={activeEnd.y}
+                  stroke="#3b82f6"
+                  strokeOpacity="0.28"
+                  strokeWidth={capsuleWidth}
+                  strokeLinecap="round"
+                />
+              )}
+
+              {dragging &&
+                activeStart &&
+                !activeEnd &&
+                dragCursor &&
+                Math.hypot(dragCursor.x - activeStart.x, dragCursor.y - activeStart.y) >= 3 && (
+                  <line
+                    x1={activeStart.x}
+                    y1={activeStart.y}
+                    x2={dragCursor.x}
+                    y2={dragCursor.y}
+                    stroke="#3b82f6"
+                    strokeOpacity="0.24"
+                    strokeWidth={capsuleWidth * 0.92}
+                    strokeLinecap="round"
+                  />
+                )}
+            </svg>
+
             <div
               ref={gridRef}
-              className="grid w-full h-full gap-0.5 sm:gap-1 relative z-20"
+              className="grid w-full h-full relative z-20"
               style={{
                 gridTemplateColumns: `repeat(${levelData.gridSize}, minmax(0, 1fr))`,
                 gridTemplateRows: `repeat(${levelData.gridSize}, minmax(0, 1fr))`,
@@ -1634,15 +1755,13 @@ function WordSwipeGame({
                 const isFoundCell = foundPaletteIdx !== undefined;
                 const isHinted = hintCell === idx;
 
-                let tileClass = 'rounded-lg bg-transparent text-slate-900 hover:bg-slate-100/80';
+                let tileClass = 'text-slate-900';
                 if (isSelected) {
-                  tileClass =
-                    'rounded-lg bg-blue-700 text-amber-300 font-black ring-2 ring-amber-400 shadow-sm scale-[1.03]';
+                  tileClass = 'text-blue-900 font-black scale-110';
                 } else if (isFoundCell) {
                   tileClass = FOUND_PALETTES[foundPaletteIdx].letterHighlight;
                 } else if (isHinted) {
-                  tileClass =
-                    'rounded-lg bg-amber-100 text-amber-900 font-black ring-2 ring-amber-500';
+                  tileClass = 'text-amber-600 font-black scale-110';
                 }
 
                 return (
@@ -1657,11 +1776,22 @@ function WordSwipeGame({
                       } catch {
                         // ignore pointer capture error on older browsers
                       }
+                      const gridEl = gridRef.current;
+                      if (gridEl) {
+                        const rect = gridEl.getBoundingClientRect();
+                        if (rect.width > 0 && rect.height > 0) {
+                          setDragCursor({
+                            x: Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)),
+                            y: Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)),
+                          });
+                        }
+                      }
                       const curPath = pathRef.current;
                       if (curPath.length === 1 && curPath[0] !== idx) {
                         const snapped = buildStraightPath(curPath[0], idx, levelData.gridSize);
                         updatePath(snapped);
                         setDragging(false);
+                        setDragCursor(null);
                         dragMovedRef.current = false;
                         startTileRef.current = null;
                         playSound('tap');
@@ -1673,7 +1803,7 @@ function WordSwipeGame({
                       updatePath([idx]);
                       playSound('tap');
                     }}
-                    className={`w-full h-full font-display font-extrabold flex items-center justify-center transition-all duration-75 cursor-pointer select-none ${letterTextClass} ${tileClass}`}
+                    className={`w-full h-full font-display font-extrabold flex items-center justify-center transition-transform duration-75 cursor-pointer select-none bg-transparent ${letterTextClass} ${tileClass}`}
                   >
                     {letter}
                   </button>
@@ -1697,6 +1827,7 @@ function WordSwipeGame({
             onClick={() => {
               setFlipped((f) => !f);
               updatePath([]);
+              setDragCursor(null);
               playSound('tap');
             }}
             className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
@@ -1712,6 +1843,7 @@ function WordSwipeGame({
             type="button"
             onClick={() => {
               updatePath([]);
+              setDragCursor(null);
             }}
             className="min-h-[44px] px-3.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold cursor-pointer"
           >

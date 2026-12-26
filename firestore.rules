@@ -224,7 +224,7 @@ service cloud.firestore {
         && levels.keys().hasAll(['puzzles', 'riddles', 'math', 'science', 'word-swipe', 'vocabulary', 'quizzes', 'unscramble'])
         && levels.keys().hasOnly([
           'puzzles', 'riddles', 'math', 'science', 'word-swipe', 'vocabulary', 'quizzes', 'unscramble',
-          'color-check', 'runner', 'water-sort', 'ludo', 'chess', 'scrabble', 'monopoly'
+          'color-check', 'runner', 'water-sort', 'ludo', 'chess', 'scrabble', 'monopoly', 'memory-matrix'
         ])
         && levels.puzzles is int && levels.puzzles >= 1 && levels.puzzles <= 1000
         && levels.riddles is int && levels.riddles >= 1 && levels.riddles <= 1000
@@ -240,7 +240,8 @@ service cloud.firestore {
         && (!('ludo' in levels) || (levels.ludo is int && levels.ludo >= 1 && levels.ludo <= 1000))
         && (!('chess' in levels) || (levels.chess is int && levels.chess >= 1 && levels.chess <= 1000))
         && (!('scrabble' in levels) || (levels.scrabble is int && levels.scrabble >= 1 && levels.scrabble <= 1000))
-        && (!('monopoly' in levels) || (levels.monopoly is int && levels.monopoly >= 1 && levels.monopoly <= 1000));
+        && (!('monopoly' in levels) || (levels.monopoly is int && levels.monopoly >= 1 && levels.monopoly <= 1000))
+        && (!('memory-matrix' in levels) || (levels['memory-matrix'] is int && levels['memory-matrix'] >= 1 && levels['memory-matrix'] <= 1000));
     }
 
     function isValidUserProfile(data, userId) {

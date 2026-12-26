@@ -151,7 +151,8 @@ export type GameModeId =
   | 'ludo'
   | 'chess'
   | 'scrabble'
-  | 'monopoly';
+  | 'monopoly'
+  | 'memory-matrix';
 
 export type ArenaMode =
   | 'word-scramble'
