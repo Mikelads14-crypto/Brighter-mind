@@ -5,6 +5,195 @@ export function ScenicArtwork({ bgId, className = '' }: { bgId: BackgroundId; cl
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
   switch (bgId) {
+    case 'new-year-2027-gold-blue':
+      return (
+        <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" className={`w-full h-full ${className}`} aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-ny27-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#030a1c" />
+              <stop offset="50%" stopColor="#0b2a66" />
+              <stop offset="82%" stopColor="#144496" />
+              <stop offset="100%" stopColor="#081b40" />
+            </linearGradient>
+            <radialGradient id={`${uid}-ny27-glow`} cx="50%" cy="42%" r="45%">
+              <stop offset="0%" stopColor="#f5c451" stopOpacity="0.28" />
+              <stop offset="55%" stopColor="#3b82f6" stopOpacity="0.14" />
+              <stop offset="100%" stopColor="#030a1c" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id={`${uid}-ny27-burst`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#fef08a" stopOpacity="0.95" />
+              <stop offset="45%" stopColor="#f5c451" stopOpacity="0.45" />
+              <stop offset="100%" stopColor="#f5c451" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="700" fill={`url(#${uid}-ny27-sky)`} />
+          <rect width="1200" height="700" fill={`url(#${uid}-ny27-glow)`} />
+          {/* Golden Fireworks Bursts */}
+          <g opacity="0.88">
+            <circle cx="230" cy="185" r="95" fill={`url(#${uid}-ny27-burst)`} />
+            <circle cx="965" cy="165" r="108" fill={`url(#${uid}-ny27-burst)`} />
+            <circle cx="600" cy="120" r="68" fill={`url(#${uid}-ny27-burst)`} />
+          </g>
+          {[
+            [230, 185, 76, '#fde68a'],
+            [965, 165, 88, '#f5c451'],
+            [600, 120, 52, '#93c5fd'],
+          ].map(([cx, cy, r, col], bIdx) => (
+            <g key={bIdx} stroke={String(col)} strokeWidth="2.2" strokeLinecap="round" opacity="0.72">
+              {Array.from({ length: 12 }, (_, k) => {
+                const a = (k / 12) * Math.PI * 2;
+                const x1 = Number(cx) + Math.cos(a) * (Number(r) * 0.25);
+                const y1 = Number(cy) + Math.sin(a) * (Number(r) * 0.25);
+                const x2 = Number(cx) + Math.cos(a) * Number(r);
+                const y2 = Number(cy) + Math.sin(a) * Number(r);
+                return <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} />;
+              })}
+            </g>
+          ))}
+          {/* Subtle Architectural 2027 Horizon Mark */}
+          <text
+            x="600"
+            y="340"
+            textAnchor="middle"
+            fill="#f5c451"
+            opacity="0.14"
+            fontFamily="'Bricolage Grotesque', sans-serif"
+            fontWeight="800"
+            fontSize="210"
+            letterSpacing="18"
+          >
+            2027
+          </text>
+          {/* Sleek Blue & Gold Modern Skyline */}
+          <g fill="#061634">
+            <rect x="40" y="380" width="75" height="175" />
+            <rect x="130" y="320" width="90" height="235" />
+            <rect x="240" y="405" width="70" height="150" />
+            <rect x="330" y="295" width="84" height="260" />
+            <rect x="440" y="355" width="96" height="200" />
+            <rect x="556" y="250" width="88" height="305" />
+            <polygon points="600,175 612,250 588,250" fill="#f5c451" opacity="0.65" />
+            <rect x="666" y="340" width="92" height="215" />
+            <rect x="780" y="285" width="86" height="270" />
+            <rect x="886" y="370" width="98" height="185" />
+            <rect x="1006" y="310" width="82" height="245" />
+            <rect x="1105" y="390" width="65" height="165" />
+          </g>
+          {/* Gold & Ice-Blue Window Accents */}
+          <g fill="#f5c451" opacity="0.45">
+            <rect x="155" y="345" width="10" height="14" />
+            <rect x="180" y="375" width="10" height="14" />
+            <rect x="355" y="320" width="10" height="16" />
+            <rect x="382" y="360" width="10" height="16" />
+            <rect x="578" y="285" width="12" height="18" />
+            <rect x="606" y="325" width="12" height="18" />
+            <rect x="806" y="315" width="10" height="16" />
+            <rect x="1028" y="340" width="10" height="14" />
+          </g>
+          {/* Waterfront Reflections */}
+          <rect x="0" y="548" width="1200" height="152" fill="#041028" opacity="0.96" />
+          <line x1="0" y1="548" x2="1200" y2="548" stroke="#f5c451" strokeWidth="2" opacity="0.32" />
+          <ellipse cx="600" cy="592" rx="340" ry="11" fill="#f5c451" opacity="0.24" />
+          <ellipse cx="240" cy="624" rx="190" ry="8" fill="#60a5fa" opacity="0.22" />
+          <ellipse cx="960" cy="618" rx="220" ry="9" fill="#f5c451" opacity="0.20" />
+        </svg>
+      );
+    case 'new-year-fireworks-harbor':
+      return (
+        <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" className={`w-full h-full ${className}`} aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-nyh-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#020817" />
+              <stop offset="56%" stopColor="#0e3170" />
+              <stop offset="100%" stopColor="#1e40af" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="700" fill={`url(#${uid}-nyh-sky)`} />
+          {[
+            [290, 175, 110, '#f5c451'],
+            [640, 145, 125, '#fde047'],
+            [930, 210, 95, '#60a5fa'],
+            [470, 260, 68, '#fef08a'],
+          ].map(([cx, cy, r, col], idx) => (
+            <g key={idx}>
+              <circle cx={Number(cx)} cy={Number(cy)} r={Number(r) * 0.65} fill={String(col)} opacity="0.16" />
+              {Array.from({ length: 16 }, (_, k) => {
+                const a = (k / 16) * Math.PI * 2;
+                return (
+                  <line
+                    key={k}
+                    x1={Number(cx) + Math.cos(a) * 14}
+                    y1={Number(cy) + Math.sin(a) * 14}
+                    x2={Number(cx) + Math.cos(a) * Number(r)}
+                    y2={Number(cy) + Math.sin(a) * Number(r)}
+                    stroke={String(col)}
+                    strokeWidth="2.4"
+                    strokeDasharray="6 8"
+                    strokeLinecap="round"
+                    opacity="0.78"
+                  />
+                );
+              })}
+            </g>
+          ))}
+          {/* Illuminated Harbor Arch Bridge */}
+          <path d="M-20 480 Q600 260 1220 480" fill="none" stroke="#93c5fd" strokeWidth="8" opacity="0.52" />
+          <line x1="0" y1="482" x2="1200" y2="482" stroke="#f5c451" strokeWidth="5" opacity="0.75" />
+          <rect x="0" y="485" width="1200" height="215" fill="#04122b" />
+          <ellipse cx="640" cy="555" rx="310" ry="14" fill="#f5c451" opacity="0.28" />
+          <ellipse cx="290" cy="605" rx="180" ry="10" fill="#fde047" opacity="0.22" />
+          <ellipse cx="930" cy="585" rx="190" ry="9" fill="#60a5fa" opacity="0.28" />
+        </svg>
+      );
+    case 'midnight-countdown-2027':
+      return (
+        <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" className={`w-full h-full ${className}`} aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-nyc-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#040b1d" />
+              <stop offset="55%" stopColor="#0f2f6b" />
+              <stop offset="100%" stopColor="#1e3a8a" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="700" fill={`url(#${uid}-nyc-sky)`} />
+          {/* Radiant Countdown Clock Halo */}
+          <circle cx="600" cy="280" r="215" fill="#f5c451" opacity="0.09" />
+          <circle cx="600" cy="280" r="158" fill="none" stroke="#f5c451" strokeWidth="4" opacity="0.55" strokeDasharray="10 14" />
+          <circle cx="600" cy="280" r="126" fill="#071a3b" stroke="#f5c451" strokeWidth="6" opacity="0.92" />
+          <line x1="600" y1="280" x2="600" y2="188" stroke="#fef08a" strokeWidth="8" strokeLinecap="round" />
+          <line x1="600" y1="280" x2="600" y2="205" stroke="#f5c451" strokeWidth="5" strokeLinecap="round" opacity="0.85" />
+          <circle cx="600" cy="280" r="10" fill="#f5c451" />
+          {/* Rising Gold Confetti Sparks */}
+          {[
+            [180, 140], [320, 260], [410, 110], [790, 130], [880, 240], [1030, 160],
+            [250, 410], [950, 390], [150, 310], [1060, 320],
+          ].map(([cx, cy], idx) => (
+            <circle key={idx} cx={cx} cy={cy} r={idx % 2 === 0 ? 5 : 3.5} fill={idx % 3 === 0 ? '#93c5fd' : '#f5c451'} opacity="0.72" />
+          ))}
+          <rect x="0" y="535" width="1200" height="165" fill="#030b1c" />
+        </svg>
+      );
+    case 'aurora-new-year-2027':
+      return (
+        <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" className={`w-full h-full ${className}`} aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}-nya-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#02091c" />
+              <stop offset="60%" stopColor="#0b285e" />
+              <stop offset="100%" stopColor="#173d7c" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="700" fill={`url(#${uid}-nya-sky)`} />
+          <path d="M-60 280 Q280 95 620 225 T1260 115 L1260 320 Q880 245 580 355 T-60 390 Z" fill="#3b82f6" opacity="0.34" />
+          <path d="M-40 215 Q340 70 720 190 T1240 125 L1240 250 Q860 205 560 295 T-40 310 Z" fill="#f5c451" opacity="0.22" />
+          <polygon points="0,505 240,285 470,505" fill="#071936" />
+          <polygon points="330,505 640,220 930,505" fill="#0a234c" />
+          <polygon points="720,505 1010,275 1260,505" fill="#061630" />
+          <polygon points="640,220 715,295 565,295" fill="#dbeafe" opacity="0.72" />
+          <rect x="0" y="505" width="1200" height="195" fill="#030d21" />
+          <ellipse cx="640" cy="590" rx="340" ry="12" fill="#f5c451" opacity="0.18" />
+        </svg>
+      );
     case 'kampala-uganda':
       return (
         <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" className={`w-full h-full ${className}`} aria-hidden="true">

@@ -45,6 +45,8 @@ import {
   CHRISTMAS_MILESTONES,
   FREE_DEFAULT_THEMES,
   HERO_ARTWORK_PATH,
+  PLUS_DEFAULT_THEMES,
+  PRO_DEFAULT_THEMES,
   PURCHASABLE_GAMES,
   THEME_OPTIONS,
   TIER_META,
@@ -73,105 +75,105 @@ const GAME_CARDS: Array<{
     id: 'word-swipe',
     title: 'Word Swipe',
     subtitle: 'Letter grids scaling 5×5 (Lv.1–50) up to 15×15 Tetraficult (Lv.1200) with Flip Board & Bonus Word Basket.',
-    meta: '1,200 Levels · Flip Board · +Coins & XP',
+    meta: '1,200 Levels · Flip Board',
     icon: Grid2x2,
   },
   {
     id: 'runner',
     title: 'BrightRun Dash 3D',
-    subtitle: 'Endless Christmas 3D run past festive holiday houses with Magnets, Shields, 2 Hearts & Mid-Run Auto-Save.',
-    meta: 'Endless 3D · Magnet & Shield · Resume Run',
+    subtitle: 'Realistic 3D city run across illuminated avenues with fireworks, Magnets, Shields, 2 Hearts & Auto-Save.',
+    meta: 'Endless 3D · Resume Run',
     icon: Footprints,
   },
   {
     id: 'water-sort',
     title: 'Water Sort 1000',
-    subtitle: 'Realistic glass flasks with flowing water across 100 Easy, 200 Medium, 300 Hard & 400 Trifficult levels.',
-    meta: '1,000 Levels · Free on Pro & Ultra',
+    subtitle: 'Glass flasks with flowing water across Easy, Medium, Hard & Trifficult levels.',
+    meta: '1,000 Levels · Pro & Ultra',
     icon: Droplets,
   },
   {
     id: 'ludo',
     title: 'Ludo Arena',
-    subtitle: 'Red, Green, Yellow & Blue race — play 1H+3B, 2H+2B, 3H+1B, 4H+0B or online.',
-    meta: '200 Coins · Free on Pro & Ultra',
+    subtitle: 'Red, Green, Yellow & Blue race — 1–4 humans vs bots or live multiplayer.',
+    meta: '200 Coins · Pro & Ultra',
     icon: Dices,
   },
   {
     id: 'chess',
     title: 'Chess 3D',
-    subtitle: 'Interactive Three.js chess board with bot AI, offline move replay, pass-and-play & 2P online Arena.',
-    meta: '3D Board · Offline Replay · Tier Styles',
+    subtitle: 'Interactive Three.js chess with bot AI, offline replay & 2P Arena.',
+    meta: '3D Board · Tier Styles',
     icon: Crown,
   },
   {
     id: 'scrabble',
     title: 'Scrabble 3D',
-    subtitle: '4-player 3D crossword board with live English validation vs bots or online rivals.',
-    meta: '4 Players · Tier Board Styles',
+    subtitle: '4-player 3D crossword board with live English validation vs bots or online.',
+    meta: '4 Players · 3D Board',
     icon: BookOpen,
   },
   {
     id: 'monopoly',
     title: 'Monopoly 3D',
-    subtitle: '4–5 player 3D property empire with bots or mobile/tablet pass-and-play & online.',
-    meta: '5,000 Coins · Free on Ultra',
+    subtitle: '4–5 player 3D property empire with bots or pass-and-play.',
+    meta: '5,000 Coins · Ultra Free',
     icon: Building2,
   },
   {
     id: 'color-check',
     title: 'Color Check',
-    subtitle: 'Dynamic timed Stroop & shade-hue puzzles scaling from 3×3 to 5×5 as levels get tougher.',
-    meta: 'Dynamic Timer · 1,000 Levels · +Coins',
+    subtitle: 'Dynamic timed Stroop & odd-shade hue grids scaling from 3×3 to 5×5.',
+    meta: '1,000 Levels · Timed',
     icon: Eye,
   },
   {
     id: 'puzzles',
     title: 'Sliding Puzzles',
-    subtitle: 'Arrange numbered tiles into perfect order with fewest moves.',
-    meta: 'Logic · Untimed · +45 Coins',
+    subtitle: 'Arrange numbered tiles into sequential order in fewest moves.',
+    meta: 'Logic · Untimed',
     icon: Puzzle,
   },
   {
     id: 'unscramble',
     title: 'Unscramble Words',
     subtitle: 'Reorder scrambled letter tiles using category clues and hints.',
-    meta: 'Wordplay · 5 Rounds · +45 Coins',
+    meta: '6,000-Word Bank',
     icon: Shuffle,
   },
   {
     id: 'math',
     title: 'Math Sprint',
-    subtitle: 'Fast mental arithmetic across addition, multiplication, and division.',
-    meta: 'Numbers · 8 Rounds · +50 Coins',
+    subtitle: 'Mental arithmetic, percentages, and algebra sprint rounds.',
+    meta: '6,000 Questions',
     icon: Calculator,
   },
   {
     id: 'riddles',
     title: 'Riddles',
-    subtitle: 'Classic lateral-thinking riddles with optional coin hints.',
-    meta: 'Brain Teaser · 6 Riddles · +45 Coins',
+    subtitle: 'Lateral-thinking riddles with optional coin hints.',
+    meta: '1,000 Levels',
     icon: HelpCircle,
   },
   {
     id: 'science',
     title: 'Science Lab',
-    subtitle: 'Explore physics, biology, chemistry, and astronomy questions.',
-    meta: 'STEM · 6 Questions · +50 Coins',
+    subtitle: 'Physics, biology, chemistry, and astronomy challenges.',
+    meta: '6,200 Questions',
     icon: FlaskConical,
   },
   {
     id: 'vocabulary',
     title: 'Vocabulary',
-    subtitle: '6,200-question bank spanning academic definitions, synonyms, antonyms, classical roots & domain terms.',
-    meta: '6,200 Questions · 1,000 Levels · +45 Coins',
+    subtitle: 'Definitions, synonyms, antonyms, Greek/Latin roots & domain pairs.',
+    meta: '6,200 Questions',
     icon: Sparkles,
   },
   {
     id: 'quizzes',
     title: 'Grand Quiz Mix',
-    subtitle: 'World geography, history, logic sequences, and general trivia.',
-    meta: 'Trivia · 6 Questions · +50 Coins',
+    subtitle: 'World geography, history, sequences, and geometry trivia.',
+    meta: 'Trivia · 6 Rounds',
     icon: Brain,
   },
 ];
@@ -198,18 +200,25 @@ export function HomePage() {
     previewBackgroundId,
     setPreviewBackgroundId,
   } = useApp();
+
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [failedAttractions, setFailedAttractions] = useState<Record<string, boolean>>({});
   const [themeFeedback, setThemeFeedback] = useState<string | null>(null);
   const [bgFeedback, setBgFeedback] = useState<string | null>(null);
-  const unlockedThemes = isSuperAdmin
-    ? THEME_OPTIONS
-    : THEME_OPTIONS.filter(
-        (themeOpt) =>
-          user.unlockedThemes.includes(themeOpt.id) || FREE_DEFAULT_THEMES.includes(themeOpt.id),
-      );
+
+  const unlockedThemes =
+    isSuperAdmin || effectiveTier === 'ultra'
+      ? THEME_OPTIONS
+      : THEME_OPTIONS.filter(
+          (themeOpt) =>
+            user.unlockedThemes.includes(themeOpt.id) ||
+            FREE_DEFAULT_THEMES.includes(themeOpt.id) ||
+            (effectiveTier === 'plus' && PLUS_DEFAULT_THEMES.includes(themeOpt.id)) ||
+            (effectiveTier === 'pro' && PRO_DEFAULT_THEMES.includes(themeOpt.id)),
+        );
+
   const activeThemeName =
-    THEME_OPTIONS.find((themeOpt) => themeOpt.id === user.activeTheme)?.name || 'Royal Purple & Yellow';
+    THEME_OPTIONS.find((themeOpt) => themeOpt.id === user.activeTheme)?.name || 'Royal Blue & Gold (2027)';
 
   const completedCount = user.dailyCompleted.length;
   const totalDaily = dailyChallenges.length;
@@ -225,400 +234,511 @@ export function HomePage() {
           : '';
 
   const weeklyXp = user.weeklyXp ?? 0;
+  const weeklyPct = Math.min(100, Math.round((weeklyXp / 300) * 100));
   const christmasXp = user.christmasXp ?? 0;
   const nextMilestone =
     CHRISTMAS_MILESTONES.find((m) => christmasXp < m.xpTarget) ||
     CHRISTMAS_MILESTONES[CHRISTMAS_MILESTONES.length - 1];
+  const seasonPct = Math.min(100, Math.round((christmasXp / Math.max(1, nextMilestone.xpTarget)) * 100));
+
+  const spotlightCards = GAME_CARDS.slice(0, 2);
+  const indexCards = GAME_CARDS.slice(2);
 
   return (
     <div className="space-y-8 pb-8">
-      {/* Hero Split */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-7 bm-card rounded-3xl p-6 sm:p-9 flex flex-col justify-between space-y-6">
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-xs font-medium tracking-wide opacity-85">
-                {user.authProvider !== 'guest' && (
-                  <PlayerAvatar
-                    profilePicture={user.profilePicture}
-                    displayName={user.displayName}
-                    size="sm"
-                  />
-                )}
-                <span>
-                  {user.authProvider === 'guest'
-                    ? 'Guest Mode · Sign in with Google to save progress'
-                    : `Signed in as ${user.displayName} · Level ${level}`}
-                  {effectiveTier !== 'free' ? ` · ${tierInfo.label}` : ''}
-                  {!isOnline ? ' · Offline Ready' : ''}
-                </span>
-              </div>
+      {/* 1. Slim Unboxed Utility Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2.5 min-w-0 opacity-85">
+          {user.authProvider !== 'guest' && (
+            <PlayerAvatar
+              profilePicture={user.profilePicture}
+              displayName={user.displayName}
+              size="xs"
+            />
+          )}
+          <span className="truncate font-medium">
+            {user.authProvider === 'guest'
+              ? 'Guest Mode · Sign in to save across devices'
+              : `${user.displayName} · Level ${level}`}
+            {effectiveTier !== 'free' ? ` · ${tierInfo.label}` : ''}
+            {!isOnline ? ' · Offline Ready' : ''}
+          </span>
+        </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {/* Language Switcher */}
-                <label className="bm-well px-2.5 py-1 rounded-xl inline-flex items-center gap-1.5 text-xs">
-                  <Globe className="w-3.5 h-3.5 opacity-80" />
-                  <select
-                    aria-label={t('languageLabel')}
-                    value={language}
-                    onChange={(e) => setLanguage(e.target.value as LanguageCode)}
-                    className="bg-transparent font-semibold outline-none cursor-pointer"
-                  >
-                    {LANGUAGE_OPTIONS.map((opt) => (
-                      <option key={opt.code} value={opt.code} className="bg-slate-900 text-white">
-                        {opt.nativeName}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="bm-well px-2.5 h-8 inline-flex items-center gap-1.5 text-xs">
+            <Globe className="w-3.5 h-3.5 opacity-75" />
+            <select
+              aria-label={t('languageLabel')}
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+              className="bg-transparent font-semibold outline-none cursor-pointer"
+            >
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.code} value={opt.code} className="bg-slate-900 text-white">
+                  {opt.nativeName}
+                </option>
+              ))}
+            </select>
+          </label>
 
-                <div
-                  className="bm-well p-1 rounded-xl inline-flex items-center gap-1"
-                  role="group"
-                  aria-label="Dark or Light Mode"
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleColorMode('light')}
-                    aria-label="Switch to Light Mode"
-                    className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
-                      user.colorMode === 'light' ? 'bm-btn-accent' : 'opacity-75 hover:opacity-100'
-                    }`}
-                  >
-                    <Sun className="w-3.5 h-3.5" />
-                    <span>Light</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleColorMode('dark')}
-                    aria-label="Switch to Dark Mode"
-                    className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
-                      user.colorMode !== 'light' ? 'bm-btn-accent' : 'opacity-75 hover:opacity-100'
-                    }`}
-                  >
-                    <Moon className="w-3.5 h-3.5" />
-                    <span>Dark</span>
-                  </button>
-                </div>
-              </div>
-            </div>
+          <button
+            type="button"
+            onClick={() => toggleColorMode(user.colorMode === 'light' ? 'dark' : 'light')}
+            className="bm-control h-8 px-2.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer lg:hidden"
+            aria-label="Toggle Light or Dark Mode"
+          >
+            {user.colorMode === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+            <span>{user.colorMode === 'light' ? 'Dark' : 'Light'}</span>
+          </button>
 
+          <button
+            type="button"
+            onClick={openTutorial}
+            className="bm-control h-8 px-2.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5" style={{ color: 'var(--bm-accent)' }} />
+            <span>Tutorial</span>
+          </button>
+
+          <PWAInstallButton />
+        </div>
+      </div>
+
+      {/* 2. Full-Bleed Panoramic 2027 Feature Stage + Integrated Bottom Ledger */}
+      <section className="bm-card-solid overflow-hidden relative">
+        <div className="relative min-h-[290px] sm:min-h-[340px] flex flex-col justify-end">
+          {!heroImgFailed ? (
+            <img
+              src={HERO_ARTWORK_PATH}
+              alt="Modern royal blue glass skyline reflected over calm twilight water with golden horizon lights"
+              referrerPolicy="no-referrer"
+              onError={() => setHeroImgFailed(true)}
+              className={`absolute inset-0 w-full h-full object-cover object-right ${heroBackdropClass}`}
+            />
+          ) : (
+            <div
+              className="absolute inset-0"
+              style={{ background: 'linear-gradient(135deg, #040d1f 0%, #0f2e6e 60%, #1d4ed8 100%)' }}
+            />
+          )}
+          {/* Measured left-to-right + bottom contrast scrim so the right skyline shines clearly */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(96deg, rgba(4, 13, 31, 0.90) 0%, rgba(5, 19, 46, 0.68) 44%, rgba(4, 13, 31, 0.14) 100%), linear-gradient(180deg, rgba(4, 13, 31, 0.06) 0%, rgba(4, 13, 31, 0.78) 100%)',
+            }}
+          />
+
+          <div className="relative z-10 p-6 sm:p-9 lg:p-11 max-w-2xl space-y-4 text-white">
+            <p className="text-xs font-mono-num tracking-wide text-amber-300 font-semibold">
+              Brighter Mind 2027 · {completedCount} of {totalDaily} daily quests done
+            </p>
             <h1
-              className="font-display text-3xl sm:text-5xl font-extrabold leading-[1.08] tracking-tight"
+              className="font-display text-3xl sm:text-5xl font-extrabold leading-[1.04] tracking-tight"
               style={{ textWrap: 'balance' }}
             >
               {t('heroTitle')}
             </h1>
-            <p className="text-sm sm:text-base leading-relaxed opacity-85 max-w-xl">
+            <p className="text-sm sm:text-base text-blue-100/85 leading-relaxed max-w-xl">
               {t('heroSubtitle')}
             </p>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => launchGame('word-swipe')}
-              className="bm-btn-accent min-h-[48px] px-6 py-3 rounded-xl font-bold text-sm inline-flex items-center gap-2 hover:brightness-105 active:scale-[0.98] transition cursor-pointer whitespace-nowrap"
-            >
-              <span>{t('playWordSwipe')}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('shop')}
-              className="bm-control min-h-[48px] px-5 py-3 rounded-xl font-semibold text-sm inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap"
-            >
-              <ShoppingBag className="w-4 h-4" />
-              <span>{t('openShop')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('friends')}
-              className="bm-control min-h-[48px] px-5 py-3 rounded-xl font-semibold text-sm inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap"
-            >
-              <Users className="w-4 h-4" />
-              <span>{t('navFriends')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('arena')}
-              className="bm-control min-h-[48px] px-5 py-3 rounded-xl font-semibold text-sm inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap"
-            >
-              <Swords className="w-4 h-4" />
-              <span>{t('enterArena')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={openTutorial}
-              className="bm-control min-h-[48px] px-4 py-3 rounded-xl font-semibold text-sm inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap"
-            >
-              <HelpCircle className="w-4 h-4" style={{ color: 'var(--bm-accent)' }} />
-              <span>First-Timer Tutorial</span>
-            </button>
-            <PWAInstallButton />
-            {user.authProvider === 'guest' && isOnline && (
+            <div className="flex flex-wrap items-center gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setActiveTab('login')}
-                className="min-h-[48px] px-3 py-3 rounded-xl font-medium text-sm opacity-90 hover:opacity-100 underline underline-offset-4 transition cursor-pointer whitespace-nowrap"
+                onClick={() => launchGame('word-swipe')}
+                className="bm-btn-accent min-h-[44px] px-6 text-sm font-bold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
-                Save Track with Google
+                <span>{t('playWordSwipe')}</span>
+                <ArrowRight className="w-4 h-4" />
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => setActiveTab('games')}
+                className="min-h-[44px] px-5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap"
+              >
+                <span>Open Arcade</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('arena')}
+                className="min-h-[44px] px-3 text-sm font-semibold text-white/90 hover:text-amber-300 underline underline-offset-4 transition cursor-pointer whitespace-nowrap"
+              >
+                {t('enterArena')}
+              </button>
+              {user.authProvider === 'guest' && isOnline && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('login')}
+                  className="min-h-[44px] px-3 text-sm font-medium text-amber-200 hover:text-white underline underline-offset-4 transition cursor-pointer whitespace-nowrap"
+                >
+                  Sign In to Sync
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="lg:col-span-5 bm-card rounded-3xl overflow-hidden min-h-[240px] relative">
-          {!heroImgFailed ? (
-            <img
-              src={HERO_ARTWORK_PATH}
-              alt="Golden puzzle cubes, letter tiles, brass compass, and gems on a royal purple table"
-              referrerPolicy="no-referrer"
-              onError={() => setHeroImgFailed(true)}
-              className={`w-full h-full lg:h-full object-cover ${heroBackdropClass}`}
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center p-8 bg-gradient-to-br from-purple-900/60 to-amber-500/20">
-              <Puzzle className="w-16 h-16 opacity-80" />
-            </div>
-          )}
-          <div
-            className="absolute inset-x-0 bottom-0 p-5 flex items-end justify-between gap-4 text-white"
-            style={{
-              background: 'linear-gradient(180deg, transparent 0%, rgba(10, 6, 22, 0.88) 100%)',
-            }}
-          >
+        {/* Integrated Single-Row Architectural Ledger (replaces 2026's 4 floating stat cards) */}
+        <div
+          className="grid grid-cols-2 md:grid-cols-4 border-t bm-border-hairline"
+          style={{ backgroundColor: 'var(--bm-surface-alt)' }}
+        >
+          <div className="px-5 py-4 border-r border-b md:border-b-0 bm-border-hairline flex items-center justify-between gap-2">
             <div>
-              <p className="text-xs opacity-80">Today’s Streak</p>
-              <p className="font-display text-lg font-bold">
-                {completedCount} of {totalDaily} Daily Quests
+              <p className="text-[11px] opacity-65">Coins</p>
+              <p className="font-mono-num text-xl font-bold mt-0.5">{user.coins.toLocaleString()}</p>
+            </div>
+            <Coins className="w-5 h-5 shrink-0" style={{ color: 'var(--bm-coin-color)' }} />
+          </div>
+          <div className="px-5 py-4 md:border-r border-b md:border-b-0 bm-border-hairline flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] opacity-65">Gems · Frost</p>
+              <p className="font-mono-num text-xl font-bold mt-0.5 flex items-center gap-2">
+                <span>{user.gems}</span>
+                <span className="text-xs font-semibold opacity-80 inline-flex items-center gap-1">
+                  <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--bm-frost-color)' }} />
+                  {user.frostCoins ?? 0}
+                </span>
+              </p>
+            </div>
+            <Gem className="w-5 h-5 shrink-0" style={{ color: 'var(--bm-gem-color)' }} />
+          </div>
+          <div className="px-5 py-4 border-r bm-border-hairline flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] opacity-65">Daily Streak</p>
+              <p className="font-mono-num text-xl font-bold mt-0.5">{user.streakDays}d</p>
+            </div>
+            <Flame className="w-5 h-5 shrink-0 text-orange-500" />
+          </div>
+          <div className="px-5 py-4 flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] opacity-65">XP · Wins</p>
+              <p className="font-mono-num text-xl font-bold mt-0.5">
+                {user.xp} <span className="text-xs font-normal opacity-65">/ {user.gamesWon}W</span>
+              </p>
+            </div>
+            <Trophy className="w-5 h-5 shrink-0" style={{ color: 'var(--bm-accent)' }} />
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Asymmetric 8 : 4 Editorial Workspace Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* LEFT COLUMN (8 cols): 2-Up Flagships + Architectural Ruled 01–13 Game Index */}
+        <div className="lg:col-span-8 space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b bm-border-hairline">
+            <div>
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold">Game Library</h2>
+              <p className="text-xs sm:text-sm opacity-70 mt-0.5">
+                15 full-screen modes spanning word grids, 3D boards, endless city run, and STEM banks.
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setActiveTab('daily')}
-              className="bm-btn-accent px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer min-h-[40px]"
+              onClick={() => setActiveTab('games')}
+              className="text-xs font-bold underline underline-offset-4 cursor-pointer hover:opacity-80"
+              style={{ color: 'var(--bm-accent)' }}
             >
-              View Daily
+              Open Directory
             </button>
           </div>
-        </div>
-      </section>
 
-      {/* Gameplay Audio & Music Bar */}
-      <MusicBar />
-
-      {/* Dynamic Quick Theme Bar */}
-      <section className="bm-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Palette className="w-4 h-4 shrink-0" style={{ color: 'var(--bm-accent)' }} />
-          <span className="text-xs sm:text-sm font-bold truncate">
-            Live Theme: {activeThemeName}
-          </span>
-          {themeFeedback && (
-            <span className="text-xs font-semibold" style={{ color: 'var(--bm-accent)' }}>
-              · {themeFeedback}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-          {unlockedThemes.slice(0, 10).map((themeOpt) => {
-            const active = user.activeTheme === themeOpt.id;
-            return (
-              <button
-                key={`top-${themeOpt.id}`}
-                type="button"
-                title={themeOpt.name}
-                aria-label={`Switch theme to ${themeOpt.name}`}
-                onClick={async () => {
-                  const res = await selectOrUnlockTheme(themeOpt.id);
-                  if (res.ok) {
-                    setThemeFeedback(themeOpt.name);
-                    setTimeout(() => setThemeFeedback(null), 2200);
-                  } else {
-                    setThemeFeedback(res.error || 'Could not switch theme.');
-                    setTimeout(() => setThemeFeedback(null), 2600);
-                  }
-                }}
-                className={`w-8 h-8 rounded-lg border-2 shrink-0 transition cursor-pointer inline-flex items-center justify-center ${
-                  active ? 'scale-105 shadow-md' : 'opacity-80 hover:opacity-100'
-                }`}
-                style={{
-                  borderColor: active ? 'var(--bm-text)' : 'var(--bm-hairline)',
-                  background: `linear-gradient(135deg, ${themeOpt.swatches[0]}, ${themeOpt.swatches[1]}, ${themeOpt.swatches[2]})`,
-                }}
-              >
-                {active && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setActiveTab('profile')}
-            className="bm-control min-h-[34px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            All {THEME_OPTIONS.length}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('shop')}
-            className="bm-control min-h-[34px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Scenes ({BACKGROUND_OPTIONS.length})
-          </button>
-        </div>
-      </section>
-
-      {/* 4-Column Stat Strip */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bm-card rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs opacity-75">Coins</p>
-            <p className="font-mono-num text-2xl font-bold mt-0.5">{user.coins}</p>
-          </div>
-          <Coins className="w-6 h-6 shrink-0" style={{ color: 'var(--bm-coin-color)' }} />
-        </div>
-        <div className="bm-card rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs opacity-75">Gems · Frost</p>
-            <p className="font-mono-num text-2xl font-bold mt-0.5 flex items-center gap-2">
-              <span>{user.gems}</span>
-              <span className="text-sm font-semibold opacity-80 inline-flex items-center gap-1">
-                <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--bm-frost-color)' }} />
-                {user.frostCoins ?? 0}
-              </span>
-            </p>
-          </div>
-          <Gem className="w-6 h-6 shrink-0" style={{ color: 'var(--bm-gem-color)' }} />
-        </div>
-        <div className="bm-card rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs opacity-75">Daily Streak</p>
-            <p className="font-mono-num text-2xl font-bold mt-0.5">{user.streakDays}d</p>
-          </div>
-          <Flame className="w-6 h-6 shrink-0 text-orange-500" />
-        </div>
-        <div className="bm-card rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs opacity-75">Total XP · Wins</p>
-            <p className="font-mono-num text-2xl font-bold mt-0.5">
-              {user.xp} <span className="text-sm font-normal opacity-75">/ {user.gamesWon}W</span>
-            </p>
-          </div>
-          <Trophy className="w-6 h-6 shrink-0" style={{ color: 'var(--bm-accent)' }} />
-        </div>
-      </section>
-
-      {/* Weekly XP & Christmas Season XP Quick Strip */}
-      <section className="bm-card rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-5 text-xs sm:text-sm">
-          <span className="inline-flex items-center gap-2 font-semibold">
-            <Award className="w-4 h-4" style={{ color: 'var(--bm-coin-color)' }} />
-            <span>
-              {t('weeklyXpTitle')}: <strong className="font-mono-num">{weeklyXp}/300 XP</strong>
-            </span>
-          </span>
-          <span className="inline-flex items-center gap-2 font-semibold">
-            <Snowflake className="w-4 h-4" style={{ color: 'var(--bm-frost-color)' }} />
-            <span>
-              {t('christmasXpTitle')}:{' '}
-              <strong className="font-mono-num">
-                {christmasXp}/{nextMilestone.xpTarget} XP
-              </strong>{' '}
-              ({nextMilestone.title})
-            </span>
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('daily')}
-          className="bm-btn-accent min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
-        >
-          View Seasonal Rewards
-        </button>
-      </section>
-
-      {/* Game Modes Grid */}
-      <section className="space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold">Play Any Category (15 Modes)</h2>
-            <p className="text-sm opacity-80 mt-1">
-              Earn coins, gems, and Frost Coins across 1,000 sequential levels — plus 3D Chess, Scrabble, Ludo, Water Sort, and Monopoly.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('games')}
-            className="text-sm font-semibold underline underline-offset-4 hover:opacity-80 cursor-pointer min-h-[40px] px-2"
-          >
-            Open Game Arcade
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {GAME_CARDS.map((card) => {
-            const Icon = card.icon;
-            const currentLv = user.gameLevels?.[card.id] ?? 1;
-            const unlocked = canUseGame(card.id);
-            const purchaseRule = PURCHASABLE_GAMES.find((g) => g.id === card.id);
-            return (
-              <button
-                key={card.id}
-                type="button"
-                onClick={() => launchGame(card.id)}
-                className="bm-card rounded-2xl p-5 text-left flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition duration-200 cursor-pointer group"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="bm-control w-10 h-10 rounded-xl flex items-center justify-center">
-                      <Icon className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
+          {/* 2-Up Flagship Launch Tiles */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {spotlightCards.map((card, idx) => {
+              const Icon = card.icon;
+              const currentLv = user.gameLevels?.[card.id] ?? 1;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => launchGame(card.id)}
+                  className="bm-card bm-rule-gold p-5 text-left flex flex-col justify-between gap-4 cursor-pointer group hover:bg-[var(--bm-control-bg)] transition"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <p className="text-[11px] font-mono-num opacity-65">
+                        Spotlight 0{idx + 1} · {card.id === 'runner' ? 'Endless 3D' : `Lv.${currentLv}/1,200`}
+                      </p>
+                      <h3 className="font-display text-xl font-extrabold">{card.title}</h3>
                     </div>
-                    {!unlocked && purchaseRule ? (
-                      <span className="font-mono-num text-xs font-bold inline-flex items-center gap-1 text-amber-300">
-                        <Lock className="w-3.5 h-3.5" />
-                        {purchaseRule.priceCoins.toLocaleString()}c
-                      </span>
-                    ) : card.id === 'runner' ? (
-                      <span className="font-mono-num text-xs opacity-75">
-                        Endless · 2 Hearts
-                      </span>
-                    ) : (
-                      <span className="font-mono-num text-xs opacity-75">
-                        Lv.{currentLv} / {card.id === 'word-swipe' ? '1,200' : '1,000'}
-                      </span>
-                    )}
+                    <Icon className="w-5 h-5 shrink-0 mt-1" style={{ color: 'var(--bm-accent)' }} />
                   </div>
-                  <h3 className="font-display text-lg font-bold">{card.title}</h3>
-                  <p className="text-xs sm:text-sm opacity-80 leading-relaxed">{card.subtitle}</p>
-                </div>
-                <p className="text-xs opacity-70 pt-2 border-t bm-border-hairline">{card.meta}</p>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+                  <p className="text-xs opacity-75 leading-relaxed">{card.subtitle}</p>
+                  <span
+                    className="text-xs font-bold inline-flex items-center gap-1.5 group-hover:translate-x-0.5 transition-transform"
+                    style={{ color: 'var(--bm-accent)' }}
+                  >
+                    <span>{card.id === 'runner' ? 'Start 3D Run' : `Play Lv.${currentLv}`}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-      {/* World Tourist Attractions · Kampala & Landmarks Showcase */}
-      <section className="space-y-4">
+          {/* Architectural Ruled Game Directory Index (replaces 2026's 4×4 puffy card grid) */}
+          <div className="bm-card overflow-hidden">
+            <div className="divide-y bm-border-hairline">
+              {indexCards.map((card, idx) => {
+                const Icon = card.icon;
+                const currentLv = user.gameLevels?.[card.id] ?? 1;
+                const unlocked = canUseGame(card.id);
+                const purchaseRule = PURCHASABLE_GAMES.find((g) => g.id === card.id);
+                const num = String(idx + 3).padStart(2, '0');
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={() => launchGame(card.id)}
+                    className="w-full px-4 sm:px-5 py-3.5 text-left flex items-center justify-between gap-4 cursor-pointer transition hover:bg-[var(--bm-control-bg)] group"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="font-mono-num text-xs opacity-45 w-5 shrink-0">{num}</span>
+                      <Icon className="w-4 h-4 shrink-0" style={{ color: 'var(--bm-accent)' }} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-display text-sm sm:text-[15px] font-bold truncate">
+                            {card.title}
+                          </span>
+                          <span className="hidden sm:inline text-[11px] opacity-55">· {card.meta}</span>
+                        </div>
+                        <p className="text-xs opacity-65 truncate mt-0.5">{card.subtitle}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      {!unlocked && purchaseRule ? (
+                        <span className="font-mono-num text-xs font-bold inline-flex items-center gap-1" style={{ color: 'var(--bm-coin-color)' }}>
+                          <Lock className="w-3.5 h-3.5" />
+                          {purchaseRule.priceCoins.toLocaleString()}c
+                        </span>
+                      ) : (
+                        <span className="font-mono-num text-xs opacity-70 hidden sm:inline">
+                          Lv.{currentLv}
+                        </span>
+                      )}
+                      <ArrowRight
+                        className="w-4 h-4 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-transform"
+                        style={{ color: 'var(--bm-accent)' }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN (4 cols): Whitespace-separated Architectural Side Modules */}
+        <aside className="lg:col-span-4 space-y-7">
+          {/* Daily Quests Compact List */}
+          <section className="pt-4 bm-rule-top space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-extrabold">{t('dailyQuests')}</h2>
+              <span className="font-mono-num text-xs font-bold opacity-75">
+                {completedCount}/{totalDaily}
+              </span>
+            </div>
+            <div className="divide-y bm-border-hairline border-t bm-border-hairline">
+              {dailyChallenges.map((ch) => {
+                const done = user.dailyCompleted.includes(ch.id);
+                return (
+                  <div key={ch.id} className="py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-semibold truncate flex items-center gap-1.5">
+                        {done && (
+                          <CheckCircle2
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: 'var(--bm-success-color)' }}
+                          />
+                        )}
+                        <span className="truncate">{ch.title}</span>
+                      </p>
+                      <p className="text-[11px] opacity-65 mt-0.5 truncate">
+                        +{ch.rewardCoins}c · +{ch.rewardGems}g
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => launchGame(ch.gameType, ch.id)}
+                      className={`h-8 px-3 text-xs font-bold shrink-0 cursor-pointer transition ${
+                        done ? 'bm-control' : 'bm-btn-accent'
+                      }`}
+                    >
+                      {done ? 'Replay' : 'Play'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* New Year 2027 Missions Progress */}
+          <section className="pt-4 bm-rule-top space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-extrabold">2027 Missions</h2>
+              <button
+                type="button"
+                onClick={() => setActiveTab('daily')}
+                className="text-xs font-semibold underline underline-offset-4 cursor-pointer"
+                style={{ color: 'var(--bm-accent)' }}
+              >
+                View All
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <Award className="w-3.5 h-3.5" style={{ color: 'var(--bm-coin-color)' }} />
+                    {t('weeklyXpTitle')}
+                  </span>
+                  <span className="font-mono-num font-bold">{weeklyXp}/300</span>
+                </div>
+                <div className="h-1.5 w-full rounded-sm overflow-hidden" style={{ backgroundColor: 'var(--bm-control-bg)' }}>
+                  <div
+                    className="h-full transition-all duration-300"
+                    style={{ width: `${weeklyPct}%`, backgroundColor: 'var(--bm-coin-color)' }}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--bm-frost-color)' }} />
+                    {t('christmasXpTitle')}
+                  </span>
+                  <span className="font-mono-num font-bold">
+                    {christmasXp}/{nextMilestone.xpTarget}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-sm overflow-hidden" style={{ backgroundColor: 'var(--bm-control-bg)' }}>
+                  <div
+                    className="h-full transition-all duration-300"
+                    style={{ width: `${seasonPct}%`, backgroundColor: 'var(--bm-frost-color)' }}
+                  />
+                </div>
+                <p className="text-[11px] opacity-65">Next milestone: {nextMilestone.title}</p>
+              </div>
+            </div>
+          </section>
+
+          {/* Soundtrack Tracklist Module */}
+          <section className="pt-4 bm-rule-top">
+            <MusicBar />
+          </section>
+
+          {/* Quick Theme Switcher */}
+          <section className="pt-4 bm-rule-top space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-extrabold inline-flex items-center gap-1.5">
+                <Palette className="w-4 h-4" style={{ color: 'var(--bm-accent)' }} />
+                <span>Theme</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveTab('shop')}
+                className="text-xs font-semibold underline underline-offset-4 cursor-pointer"
+                style={{ color: 'var(--bm-accent)' }}
+              >
+                All {THEME_OPTIONS.length}
+              </button>
+            </div>
+            <p className="text-xs opacity-70 truncate">Active: {activeThemeName}</p>
+            <div className="grid grid-cols-6 gap-2">
+              {unlockedThemes.slice(0, 12).map((themeOpt) => {
+                const active = user.activeTheme === themeOpt.id;
+                return (
+                  <button
+                    key={`rail-${themeOpt.id}`}
+                    type="button"
+                    title={themeOpt.name}
+                    aria-label={`Switch theme to ${themeOpt.name}`}
+                    onClick={async () => {
+                      const res = await selectOrUnlockTheme(themeOpt.id);
+                      setThemeFeedback(res.ok ? themeOpt.name : res.error || 'Could not switch theme.');
+                      setTimeout(() => setThemeFeedback(null), 2200);
+                    }}
+                    className={`aspect-square rounded-md border-2 transition cursor-pointer inline-flex items-center justify-center ${
+                      active ? 'scale-105' : 'opacity-80 hover:opacity-100'
+                    }`}
+                    style={{
+                      borderColor: active ? 'var(--bm-text)' : 'var(--bm-hairline)',
+                      background: `linear-gradient(135deg, ${themeOpt.swatches[0]}, ${themeOpt.swatches[1]}, ${themeOpt.swatches[2]})`,
+                    }}
+                  >
+                    {active && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
+                  </button>
+                );
+              })}
+            </div>
+            {themeFeedback && (
+              <p className="text-xs font-semibold" style={{ color: 'var(--bm-accent)' }}>
+                {themeFeedback}
+              </p>
+            )}
+          </section>
+
+          {/* Compact Arena Callout */}
+          <section className="pt-4 bm-rule-top space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-extrabold">Live Arena</h2>
+              {isOnline && (
+                <span className="font-mono-num text-[11px] font-semibold opacity-80">
+                  {onlinePlayers.length} online
+                </span>
+              )}
+            </div>
+            <p className="text-xs opacity-70 leading-relaxed">
+              {isOnline
+                ? `Challenge friends in 2P Chess 3D, 4P Scrabble 3D & Ludo, or 4–5P Monopoly 3D.`
+                : 'Offline mode active — challenge bots anytime across every board mode.'}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('arena')}
+                className="bm-btn-accent flex-1 h-9 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Swords className="w-3.5 h-3.5" />
+                <span>{t('enterArena')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('shop')}
+                className="bm-control h-9 px-3 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>Shop</span>
+              </button>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      {/* 4. Wide Architectural Filmstrip — Kampala & World Landmarks */}
+      <section className="space-y-4 pt-6 bm-rule-top">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-semibold opacity-80">
-              <MapPin className="w-4 h-4" style={{ color: 'var(--bm-accent)' }} />
-              <span>Featured Tourist Attractions · Kampala Free Starter</span>
-            </div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold">
+            <p className="text-xs font-medium opacity-70 inline-flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5" style={{ color: 'var(--bm-accent)' }} />
+              <span>Tourist Attractions · Kampala Free Starter</span>
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold">
               Kampala &amp; World Landmarks
             </h2>
-            <p className="text-xs sm:text-sm opacity-80">
-              Preview or equip famous destinations including Kampala Hills &amp; Mosque (Uganda), Taj Mahal, Paris, Giza, Venice &amp; Victoria Falls.
-            </p>
           </div>
           <button
             type="button"
             onClick={() => setActiveTab('shop')}
-            className="bm-control min-h-[40px] px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="text-xs font-bold underline underline-offset-4 cursor-pointer hover:opacity-80 inline-flex items-center gap-1"
+            style={{ color: 'var(--bm-accent)' }}
           >
             <span>Explore All {BACKGROUND_OPTIONS.length} Scenes</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -626,12 +746,12 @@ export function HomePage() {
         </div>
 
         {bgFeedback && (
-          <div role="status" className="bm-card-solid rounded-xl px-4 py-2.5 text-xs font-semibold">
+          <div role="status" className="bm-card-solid px-4 py-2.5 text-xs font-semibold">
             {bgFeedback}
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {FEATURED_ATTRACTIONS.map((bgId) => {
             const bg = BACKGROUND_OPTIONS.find((item) => item.id === bgId);
             if (!bg) return null;
@@ -640,223 +760,75 @@ export function HomePage() {
             const active = user.activeBackground === bg.id;
             const previewing = previewBackgroundId === bg.id;
             return (
-              <div
-                key={`featured-${bg.id}`}
-                className="bm-card rounded-2xl overflow-hidden flex flex-col justify-between"
-              >
-                <div
-                  className="h-32 relative overflow-hidden"
-                  style={{ background: bg.fallbackGradient }}
-                >
-                  {bg.imagePath && !failedAttractions[bg.id] ? (
-                    <img
-                      src={bg.imagePath}
-                      alt={bg.name}
-                      onError={() =>
-                        setFailedAttractions((prev) => ({ ...prev, [bg.id]: true }))
-                      }
-                      className={`w-full h-full object-cover ${heroBackdropClass}`}
-                    />
-                  ) : (
-                    <ScenicArtwork bgId={bg.id} />
-                  )}
-                  <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-slate-950/80 text-white text-[11px] font-semibold">
-                    {isFree ? 'Free Starter' : `${bg.priceCoins}c`}
-                  </span>
-                  {active && (
-                    <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-slate-950/85 text-emerald-300 text-[11px] font-semibold inline-flex items-center gap-1">
-                      <Check className="w-3 h-3" /> Active
-                    </span>
-                  )}
-                </div>
-
-                <div className="p-3.5 space-y-3 flex-1 flex flex-col justify-between">
+              <div key={`featured-${bg.id}`} className="flex flex-col justify-between gap-3">
+                <div className="space-y-2.5">
+                  <div
+                    className="aspect-[16/10] relative overflow-hidden rounded-lg border bm-border-hairline group"
+                    style={{ background: bg.fallbackGradient }}
+                  >
+                    {bg.imagePath && !failedAttractions[bg.id] ? (
+                      <img
+                        src={bg.imagePath}
+                        alt={bg.name}
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedAttractions((prev) => ({ ...prev, [bg.id]: true }))
+                        }
+                        className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04] ${heroBackdropClass}`}
+                      />
+                    ) : (
+                      <ScenicArtwork bgId={bg.id} />
+                    )}
+                    <div
+                      className="absolute inset-x-0 bottom-0 px-3 py-2 flex items-center justify-between text-[11px] font-semibold text-white"
+                      style={{ background: 'linear-gradient(180deg, transparent 0%, rgba(4, 13, 31, 0.85) 100%)' }}
+                    >
+                      <span>{isFree ? 'Free Starter' : `${bg.priceCoins}c`}</span>
+                      {active && (
+                        <span className="text-emerald-300 inline-flex items-center gap-1">
+                          <Check className="w-3 h-3" /> Active
+                        </span>
+                      )}
+                    </div>
+                  </div>
                   <div>
                     <h3 className="font-display text-sm font-bold leading-snug">{bg.name}</h3>
-                    <p className="text-[11px] opacity-75 mt-0.5 line-clamp-2">{bg.subtitle}</p>
+                    <p className="text-xs opacity-65 mt-0.5 line-clamp-1">{bg.subtitle}</p>
                   </div>
+                </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewBackgroundId(previewing ? null : bg.id)}
-                      className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition ${
-                        previewing ? 'bm-btn-accent' : 'bm-control'
-                      }`}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>{previewing ? 'Stop' : 'Preview'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const res = await selectOrUnlockBackground(bg.id, 'coins');
-                        setBgFeedback(
-                          res.ok
-                            ? `Scene equipped: ${bg.name}`
-                            : res.error || 'Could not apply scene.',
-                        );
-                        setTimeout(() => setBgFeedback(null), 2600);
-                      }}
-                      className={`min-h-[38px] flex-1 px-3 rounded-xl text-xs font-bold cursor-pointer transition ${
-                        active ? 'bm-control' : 'bm-btn-accent hover:brightness-105'
-                      }`}
-                    >
-                      {active ? 'Equipped' : unlocked ? 'Equip' : `Unlock ${bg.priceCoins}c`}
-                    </button>
-                  </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewBackgroundId(previewing ? null : bg.id)}
+                    className={`h-8 px-2.5 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
+                      previewing ? 'bm-btn-accent' : 'bm-control'
+                    }`}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{previewing ? 'Stop' : 'Preview'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await selectOrUnlockBackground(bg.id, 'coins');
+                      setBgFeedback(
+                        res.ok
+                          ? `Scene equipped: ${bg.name}`
+                          : res.error || 'Could not apply scene.',
+                      );
+                      setTimeout(() => setBgFeedback(null), 2600);
+                    }}
+                    className={`h-8 flex-1 px-3 text-xs font-bold cursor-pointer transition ${
+                      active ? 'bm-control' : 'bm-btn-accent'
+                    }`}
+                  >
+                    {active ? 'Equipped' : unlocked ? 'Equip' : `Unlock ${bg.priceCoins}c`}
+                  </button>
                 </div>
               </div>
             );
           })}
-        </div>
-      </section>
-
-      {/* Daily Challenges & Online Arena Row */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 bm-card rounded-3xl p-6 sm:p-7 space-y-5">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="font-display text-xl sm:text-2xl font-bold">{t('dailyQuests')}</h2>
-              <p className="text-xs sm:text-sm opacity-80 mt-0.5">
-                Complete today’s quests for bonus coins, gems, and streak progress.
-              </p>
-            </div>
-            <span className="font-mono-num text-sm font-bold">
-              {completedCount}/{totalDaily}
-            </span>
-          </div>
-
-          <div className="bm-divide-hairline">
-            {dailyChallenges.map((ch) => {
-              const done = user.dailyCompleted.includes(ch.id);
-              return (
-                <div key={ch.id} className="py-3.5 flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      {done && (
-                        <CheckCircle2
-                          className="w-4 h-4 shrink-0"
-                          style={{ color: 'var(--bm-success-color)' }}
-                        />
-                      )}
-                      <p className="font-semibold text-sm truncate">{ch.title}</p>
-                    </div>
-                    <p className="text-xs opacity-75 mt-0.5 truncate">
-                      {ch.previewHint} · +{ch.rewardCoins} Coins · +{ch.rewardGems} Gems
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => launchGame(ch.gameType, ch.id)}
-                    className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition ${
-                      done ? 'bm-control' : 'bm-btn-accent hover:brightness-105'
-                    }`}
-                  >
-                    {done ? 'Replay' : 'Play'}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="lg:col-span-5 bm-card rounded-3xl p-6 sm:p-7 flex flex-col justify-between space-y-6">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="bm-control w-11 h-11 rounded-2xl flex items-center justify-center">
-                <Users className="w-5 h-5" style={{ color: 'var(--bm-accent)' }} />
-              </div>
-              {isOnline && (
-                <span className="bm-well px-3 py-1.5 rounded-xl text-xs font-mono-num font-bold inline-flex items-center gap-1.5">
-                  <span style={{ color: 'var(--bm-success-color)' }}>●</span>
-                  <span>{onlinePlayers.length} Online</span>
-                </span>
-              )}
-            </div>
-            <h2 className="font-display text-xl sm:text-2xl font-bold">
-              Connect Online & 3D Board Arena
-            </h2>
-            <p className="text-sm opacity-80 leading-relaxed">
-              {isOnline
-                ? `Join 2-player Chess 3D, 4-player Scrabble 3D & Ludo, 4–5 player Monopoly 3D, or speed duels — backed by ${BACKGROUND_OPTIONS.length} scenic backdrops.`
-                : 'Live multiplayer pauses automatically when offline — play Practice vs Bot or solo modes anytime.'}
-            </p>
-            {isOnline && onlinePlayers.length > 0 && (
-              <p className="text-xs opacity-75 truncate">
-                Active now:{' '}
-                {onlinePlayers
-                  .slice(0, 3)
-                  .map((p) => p.displayName)
-                  .join(', ')}
-                {onlinePlayers.length > 3 ? ` +${onlinePlayers.length - 3} more` : ''}
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-3 pt-2 border-t bm-border-hairline">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs opacity-85">
-                <span className="inline-flex items-center gap-1.5 font-semibold min-w-0">
-                  <Palette className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Theme: {activeThemeName}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('profile')}
-                  className="text-xs font-semibold underline underline-offset-4 cursor-pointer hover:opacity-100 shrink-0"
-                >
-                  All {THEME_OPTIONS.length} Themes
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {unlockedThemes.map((themeOpt) => {
-                  const active = user.activeTheme === themeOpt.id;
-                  return (
-                    <button
-                      key={themeOpt.id}
-                      type="button"
-                      title={themeOpt.name}
-                      aria-label={`Switch theme to ${themeOpt.name}`}
-                      onClick={async () => {
-                        const res = await selectOrUnlockTheme(themeOpt.id);
-                        if (res.ok) {
-                          setThemeFeedback(`Theme: ${themeOpt.name}`);
-                          setTimeout(() => setThemeFeedback(null), 2200);
-                        } else {
-                          setThemeFeedback(res.error || 'Could not switch theme.');
-                          setTimeout(() => setThemeFeedback(null), 2600);
-                        }
-                      }}
-                      className={`w-9 h-9 rounded-lg border-2 transition cursor-pointer inline-flex items-center justify-center ${
-                        active ? 'scale-105 shadow-sm' : 'opacity-80 hover:opacity-100'
-                      }`}
-                      style={{
-                        borderColor: active ? 'var(--bm-text)' : 'var(--bm-hairline)',
-                        background: `linear-gradient(135deg, ${themeOpt.swatches[1]}, ${themeOpt.swatches[2]})`,
-                      }}
-                    >
-                      {active && <Check className="w-4 h-4 text-white drop-shadow" />}
-                    </button>
-                  );
-                })}
-              </div>
-              {themeFeedback && (
-                <p className="text-xs font-semibold" style={{ color: 'var(--bm-accent)' }}>
-                  {themeFeedback}
-                </p>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('arena')}
-              className="bm-btn-accent w-full min-h-[46px] px-5 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <span>{isOnline ? t('enterArena') : 'Arena (Practice Offline)'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
         </div>
       </section>
     </div>

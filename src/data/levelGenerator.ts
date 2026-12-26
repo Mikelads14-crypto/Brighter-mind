@@ -915,7 +915,7 @@ export function getLevelModeSummary(mode: GameModeId, level: number): string {
     return `${tier.name} · Dynamic Precision`;
   }
   if (mode === 'runner') {
-    return 'Endless Christmas 3D';
+    return 'Endless 3D City Run';
   }
   if (mode === 'water-sort') {
     const bracket =

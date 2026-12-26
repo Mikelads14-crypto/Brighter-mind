@@ -6,7 +6,6 @@ import type {
   SubscriptionTier,
   ThemeId,
 } from '../types/app';
-import heroPuzzleArenaImg from '../assets/images/hero_puzzle_arena_1796563701646.jpg';
 import bgPurpleGoldImg from '../assets/images/bg_purple_gold_1796563699806.jpg';
 import bgFrostGlacierImg from '../assets/images/bg_frost_glacier_1796583641948.jpg';
 import bgHalloweenManorImg from '../assets/images/bg_halloween_manor_1796583641124.jpg';
@@ -27,6 +26,12 @@ import bgPyramidsGizaImg from '../assets/images/bg_pyramids_giza_1796900219181.j
 import bgLondonBigBenImg from '../assets/images/bg_london_big_ben_1796900219044.jpg';
 import bgVeniceCanalsImg from '../assets/images/bg_venice_canals_1796900218302.jpg';
 import bgNewYorkSkylineImg from '../assets/images/bg_new_york_skyline_1796900219354.jpg';
+import hero2027RoyalBlueImg from '../assets/images/hero_2027_royal_blue_1798315167613.jpg';
+import bgNewYear2027GoldBlueImg from '../assets/images/bg_new_year_2027_gold_blue_1798315168228.jpg';
+import bg2027FireworksHarborImg from '../assets/images/bg_2027_fireworks_harbor_1798315167763.jpg';
+import bgMidnightCountdown2027Img from '../assets/images/bg_midnight_countdown_2027_1798315169515.jpg';
+import bgAuroraNewYear2027Img from '../assets/images/bg_aurora_new_year_2027_1798315169278.jpg';
+import bgVictoriaFallsRealImg from '../assets/images/bg_victoria_falls_real_1798315171315.jpg';
 import bgGrandCanyonImg from '../assets/images/bg_grand_canyon_1796900221409.jpg';
 
 export type ThemeCategory = 'Frost & Winter' | 'Space & Neon' | 'Nature & Earth' | 'Royal & Classic';
@@ -193,11 +198,11 @@ export interface ChristmasMilestone {
 }
 
 export const CHRISTMAS_MILESTONES: ChristmasMilestone[] = [
-  { xpTarget: 200, title: 'Snowflake Starter', rewardCoins: 150, rewardGems: 10, rewardFrostCoins: 0 },
-  { xpTarget: 600, title: 'Sleigh Sprinter', rewardCoins: 300, rewardGems: 20, rewardFrostCoins: 1 },
-  { xpTarget: 1200, title: 'Evergreen Tactician', rewardCoins: 500, rewardGems: 35, rewardFrostCoins: 1 },
-  { xpTarget: 2200, title: 'Aurora Grandmaster', rewardCoins: 850, rewardGems: 55, rewardFrostCoins: 2 },
-  { xpTarget: 3500, title: 'Frost Star Champion', rewardCoins: 1400, rewardGems: 90, rewardFrostCoins: 3 },
+  { xpTarget: 200, title: 'Midnight Spark 2027', rewardCoins: 150, rewardGems: 10, rewardFrostCoins: 0 },
+  { xpTarget: 600, title: 'Blue Horizon Sprinter', rewardCoins: 300, rewardGems: 20, rewardFrostCoins: 1 },
+  { xpTarget: 1200, title: 'Golden Resolution', rewardCoins: 500, rewardGems: 35, rewardFrostCoins: 1 },
+  { xpTarget: 2200, title: 'Countdown Grandmaster', rewardCoins: 850, rewardGems: 55, rewardFrostCoins: 2 },
+  { xpTarget: 3500, title: 'Brighter Mind 2027 Champion', rewardCoins: 1400, rewardGems: 90, rewardFrostCoins: 3 },
 ];
 
 export type RunnerPowerId =
@@ -263,8 +268,8 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     dailyGems: 0,
     dailyFrostCoins: 0,
     monthlyFrostCoins: 0,
-    themesIncluded: 4,
-    summary: '4 Starter Themes · Unlock items & board styles with Coins, Gems, or Frost Coins',
+    themesIncluded: 5,
+    summary: '5 Starter Themes · Unlock items & board styles with Coins, Gems, or Frost Coins',
   },
   plus: {
     id: 'plus',
@@ -274,8 +279,8 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     dailyGems: 50,
     dailyFrostCoins: 10,
     monthlyFrostCoins: 2,
-    themesIncluded: 8,
-    summary: '8 Themes · 1K Backgrounds · Half Chess/Scrabble styles · +500 Coins, +50 Gems & +4–10 Frost daily',
+    themesIncluded: 9,
+    summary: '20% of Themes (9/42) · 1K Backgrounds · Half Chess/Scrabble styles · +500 Coins, +50 Gems & +10 Frost daily',
   },
   pro: {
     id: 'pro',
@@ -285,8 +290,8 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     dailyGems: 0,
     dailyFrostCoins: 25,
     monthlyFrostCoins: 0,
-    themesIncluded: 4,
-    summary: '4K Backgrounds · Water Sort & Ludo FREE · 4 Board Styles · +10,000 Coin Welcome · +25 Frost daily',
+    themesIncluded: 34,
+    summary: '80% of Themes (34/42) · 4K Backgrounds · Water Sort & Ludo FREE · 4 Board Styles · +25 Frost daily',
   },
   ultra: {
     id: 'ultra',
@@ -294,21 +299,24 @@ export const TIER_META: Record<SubscriptionTier, TierMetaInfo> = {
     backdropLabel: '5K',
     dailyCoins: 0,
     dailyGems: 0,
-    dailyFrostCoins: 100,
+    dailyFrostCoins: 50,
     monthlyFrostCoins: 0,
-    themesIncluded: 41,
-    summary: '5K Ultra Backgrounds · Water Sort, Ludo, Monopoly & ALL Styles FREE · +10,000 Coins · +100 Frost daily',
+    themesIncluded: 42,
+    summary: '100% of Themes (42/42) · 5K Ultra Backgrounds · Water Sort, Ludo, Monopoly & ALL Styles FREE · +50 Frost daily',
   },
 };
 
 export const FREE_DEFAULT_THEMES: ThemeId[] = [
+  'blue-gold',
   'purple-gold',
   'ocean-blue',
   'emerald-aurora',
   'lavender-cloud',
 ];
 
+// 20% of 42 themes (9 themes)
 export const PLUS_DEFAULT_THEMES: ThemeId[] = [
+  'blue-gold',
   'purple-gold',
   'frost',
   'ocean-blue',
@@ -319,13 +327,61 @@ export const PLUS_DEFAULT_THEMES: ThemeId[] = [
   'sahara-dusk',
 ];
 
-export const HERO_ARTWORK_PATH = heroPuzzleArenaImg;
+// 80% of 42 themes (34 themes) — includes all Plus themes + 25 premium themes
+export const PRO_DEFAULT_THEMES: ThemeId[] = [
+  'blue-gold',
+  'purple-gold',
+  'frost',
+  'halloween',
+  'christmas',
+  'ocean-blue',
+  'sunset-amber',
+  'emerald-aurora',
+  'cyber-cherry',
+  'sahara-dusk',
+  'lavender-cloud',
+  'midnight-carbon',
+  'arctic-mint',
+  'royal-sapphire',
+  'crimson-velvet',
+  'solar-eclipse',
+  'matcha-zen',
+  'cobalt-volt',
+  'rose-quartz',
+  'volcanic-ash',
+  'northern-violet',
+  'golden-ivory',
+  'deep-amethyst',
+  'coral-lagoon',
+  'nordic-slate',
+  'synthwave-dusk',
+  'forest-moss',
+  'honeycomb-gold',
+  'cherry-blossom',
+  'starlight-indigo',
+  'bronze-steampunk',
+  'glacier-cyan',
+  'plum-berry',
+  'turquoise-mirage',
+];
+
+export const HERO_ARTWORK_PATH = hero2027RoyalBlueImg;
 
 export const THEME_OPTIONS: ThemeOption[] = [
   {
+    id: 'blue-gold',
+    name: 'Royal Blue & Gold (2027)',
+    subtitle: 'Brighter Mind 2027 signature sapphire blue with clean champagne gold accents',
+    category: 'Royal & Classic',
+    swatches: ['#06132b', '#123a7d', '#f5c451'],
+    priceCoins: 0,
+    priceGems: 0,
+    priceFrostCoins: 0,
+  },
+  {
     id: 'purple-gold',
     name: 'Royal Purple & Yellow',
-    subtitle: 'Signature BrightMind violet and sunlit gold',
+    subtitle: 'Classic 2026 violet and sunlit gold',
     category: 'Royal & Classic',
     swatches: ['#17092b', '#4f1d86', '#facc15'],
     priceCoins: 0,
@@ -742,12 +798,60 @@ export const THEME_OPTIONS: ThemeOption[] = [
   },
 ];
 
-// 44 Scenic Backgrounds across Signature, Seasonal, Tourist Attractions, and Cosmic
+// 48 Scenic Backgrounds across Signature, New Year 2027, Seasonal, Tourist Attractions, and Cosmic
 export const BACKGROUND_OPTIONS: BackgroundOption[] = [
+  {
+    id: 'new-year-2027-gold-blue',
+    name: 'New Year 2027 · Blue & Gold',
+    subtitle: 'Signature 2027 royal blue skyline glowing with golden fireworks',
+    category: 'Signature',
+    imagePath: bgNewYear2027GoldBlueImg,
+    fallbackGradient: 'linear-gradient(135deg, #030a1c 0%, #0b2a66 56%, #144496 100%)',
+    priceCoins: 0,
+    priceGems: 0,
+    priceFrostCoins: 0,
+    hasStarEffect: true,
+  },
+  {
+    id: 'new-year-fireworks-harbor',
+    name: '2027 Fireworks Harbor',
+    subtitle: 'Champagne gold bursts shimmering over a midnight blue harbor bridge',
+    category: 'Seasonal',
+    imagePath: bg2027FireworksHarborImg,
+    fallbackGradient: 'linear-gradient(135deg, #020817 0%, #0e3170 55%, #1e40af 100%)',
+    priceCoins: 120,
+    priceGems: 5,
+    priceFrostCoins: 3,
+    hasStarEffect: true,
+  },
+  {
+    id: 'midnight-countdown-2027',
+    name: 'Midnight Countdown 2027',
+    subtitle: 'Radiant golden countdown plaza and celebration reflections at midnight',
+    category: 'Seasonal',
+    imagePath: bgMidnightCountdown2027Img,
+    fallbackGradient: 'linear-gradient(135deg, #040b1d 0%, #0f2f6b 56%, #1e3a8a 100%)',
+    priceCoins: 140,
+    priceGems: 6,
+    priceFrostCoins: 3,
+    hasStarEffect: true,
+  },
+  {
+    id: 'aurora-new-year-2027',
+    name: 'Aurora Dawn 2027',
+    subtitle: 'Sapphire and gold aurora ribbons drifting across snow-lit peaks',
+    category: 'Seasonal',
+    imagePath: bgAuroraNewYear2027Img,
+    fallbackGradient: 'linear-gradient(135deg, #02091c 0%, #0b285e 56%, #173d7c 100%)',
+    priceCoins: 160,
+    priceGems: 7,
+    priceFrostCoins: 4,
+    hasStarEffect: true,
+  },
   {
     id: 'purple-gold-geo',
     name: 'Royal Geometric Mosaic',
-    subtitle: 'Gold lattice over deep purple velvet',
+    subtitle: 'Classic gold lattice over deep purple velvet',
     category: 'Signature',
     imagePath: bgPurpleGoldImg,
     fallbackGradient: 'linear-gradient(135deg, #17092b 0%, #341160 55%, #4f1d86 100%)',
@@ -1239,7 +1343,7 @@ export const BACKGROUND_OPTIONS: BackgroundOption[] = [
     name: 'Victoria Falls · Zambia & Zimbabwe',
     subtitle: 'Mosi-oa-Tunya thunderous waterfall mist glowing under emerald rainforest rainbows',
     category: 'Tourist Attraction',
-    imagePath: null,
+    imagePath: bgVictoriaFallsRealImg,
     fallbackGradient:
       'radial-gradient(circle at 52% 28%, rgba(250, 204, 21, 0.35) 0%, transparent 45%), linear-gradient(175deg, #064e3b 0%, #0e7490 52%, #082f49 100%)',
     priceCoins: 155,

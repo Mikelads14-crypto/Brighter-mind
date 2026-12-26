@@ -62,9 +62,9 @@ const TUTORIAL_SLIDES: TutorialSlide[] = [
     eyebrow: 'Step 3 of 6 · 3D Runner & Board Classics',
     title: 'BrightRun Dash 3D, Chess 3D, Scrabble & Water Sort',
     summary:
-      'Jump straight into 3D endless running past holiday cottages or challenge smart AI and friends on interactive 3D boards.',
+      'Jump straight into realistic 3D running through neon-lit avenues or challenge smart AI and friends on interactive 3D boards.',
     highlights: [
-      'BrightRun Dash 3D: Endless track with 2 hearts, Magnet & Shield pickups, and mid-run auto-resume.',
+      'BrightRun Dash 3D: Realistic endless track with 2 hearts, Magnet & Shield pickups, and mid-run auto-resume.',
       'Chess 3D, Scrabble 3D, Ludo & Monopoly 3D: Play solo vs bots or locally in pass-and-play.',
       'Water Sort 1000: Realistic pouring flasks across 1,000 levels from Easy to Trifficult.',
     ],
@@ -82,7 +82,7 @@ const TUTORIAL_SLIDES: TutorialSlide[] = [
     highlights: [
       'Coins unlock everyday themes, hints, and starter board styles.',
       'Gems & rare Frost Coins unlock premier 3D Runners and cosmic skylines.',
-      'Plus, Pro & Ultra tiers earn daily Frost Coin stipends plus Christmas bonus drops.',
+      'Daily Frost Coins: Ultra gets 50/day, Pro gets 25/day, and Plus gets 10/day.',
     ],
     icon: Snowflake,
     ctaLabel: 'Check Daily Quests',
@@ -90,14 +90,14 @@ const TUTORIAL_SLIDES: TutorialSlide[] = [
   },
   {
     id: 'attractions-themes',
-    eyebrow: 'Step 5 of 6 · Kampala, Landmarks & Live Themes',
+    eyebrow: 'Step 5 of 6 · New Year 2027, Kampala & Landmarks',
     title: `Explore ${BACKGROUND_OPTIONS.length} Attractions & ${THEME_OPTIONS.length} Dynamic Themes`,
     summary:
-      'Personalize the entire app backdrop with real-world landmarks like Kampala, Victoria Falls, Taj Mahal, Pyramids of Giza, Venice, and Northern Lights.',
+      'Personalize the entire app backdrop with New Year 2027 blue-and-gold fireworks plus Kampala, Victoria Falls, Taj Mahal, Pyramids of Giza, Venice, and Northern Lights.',
     highlights: [
-      'Kampala, Uganda (Pearl of Africa) is unlocked FREE for every explorer from day one.',
+      'New Year 2027 · Blue & Gold and Kampala, Uganda are unlocked FREE from day one.',
       'Tap Preview on any landmark card in Shop or Profile to test it live before equipping.',
-      'Mix any scenic attraction with 41 Dark/Light dynamic themes cleanly.',
+      'Mix any scenic attraction with 42 Dark/Light dynamic themes cleanly.',
     ],
     icon: MapPin,
     ctaLabel: 'Explore Kampala & Scenes',

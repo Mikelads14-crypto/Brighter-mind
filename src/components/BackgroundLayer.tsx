@@ -85,7 +85,8 @@ export function BackgroundLayer({ lightweight = false }: { lightweight?: boolean
 
   const isDefaultPurpleBackdrop = bgOption.id === 'purple-gold-geo';
   const isCleanGradient = bgOption.id === 'clean-surface';
-  const useThemeGradientWash = isDefaultPurpleBackdrop && user.activeTheme !== 'purple-gold';
+  const useThemeGradientWash =
+    isDefaultPurpleBackdrop && user.activeTheme !== 'purple-gold' && user.activeTheme !== 'blue-gold';
   const hasScenicScene = !isDefaultPurpleBackdrop && !isCleanGradient;
 
   if (lightweight) {
@@ -114,11 +115,12 @@ export function BackgroundLayer({ lightweight = false }: { lightweight?: boolean
           src={bgOption.imagePath}
           alt=""
           decoding="async"
+          referrerPolicy="no-referrer"
           onError={() => setFailedPath(bgOption.imagePath)}
           className={`w-full h-full object-cover transition-all duration-700 ${backdropClass}`}
           style={
             useThemeGradientWash
-              ? { opacity: isLight ? 0.08 : 0.18 }
+              ? { opacity: isLight ? 0.14 : 0.24 }
               : undefined
           }
         />
@@ -128,24 +130,59 @@ export function BackgroundLayer({ lightweight = false }: { lightweight?: boolean
         </div>
       ) : null}
 
-      {/* Active Theme Gradient Layer — rich on theme-surface modes, ultra-subtle rim tint on scenic landmarks */}
+      {/* Active Theme Atmospheric Color-Grade — visibly transforms every photo backdrop to match the chosen theme */}
       {!isCleanGradient && (
-        <div
-          className="absolute inset-0 transition-all duration-500"
-          style={{
-            background: 'var(--bm-gradient)',
-            opacity: useThemeGradientWash ? 0.86 : hasScenicScene ? (isLight ? 0.08 : 0.11) : isLight ? 0.14 : 0.20,
-          }}
-        />
+        <>
+          <div
+            className="absolute inset-0 transition-all duration-500"
+            style={{
+              background: 'var(--bm-gradient)',
+              opacity: useThemeGradientWash
+                ? 0.86
+                : showImage
+                  ? isLight
+                    ? 0.34
+                    : 0.30
+                  : hasScenicScene
+                    ? isLight
+                      ? 0.28
+                      : 0.26
+                    : 0.82,
+            }}
+          />
+          {showImage && (
+            <div
+              className="absolute inset-0 transition-all duration-500"
+              style={{
+                background: 'var(--bm-gradient)',
+                mixBlendMode: 'soft-light',
+                opacity: isLight ? 0.58 : 0.72,
+              }}
+            />
+          )}
+        </>
       )}
 
-      {/* Dynamic Theme Ambient Glow Orbs (accent + secondary) */}
+      {/* Directional Skylight & Dynamic Theme Ambient Depth (accent + secondary) */}
       <div
         className="absolute inset-0 transition-all duration-500"
         style={{
-          background:
-            'radial-gradient(circle at 14% 16%, color-mix(in srgb, var(--bm-accent) 26%, transparent) 0%, transparent 44%), radial-gradient(circle at 86% 78%, color-mix(in srgb, var(--bm-secondary) 24%, transparent) 0%, transparent 46%)',
-          opacity: hasScenicScene ? (isLight ? 0.28 : 0.36) : isLight ? 0.72 : 0.90,
+          background: isLight
+            ? 'radial-gradient(ellipse at 18% 12%, rgba(255,255,255,0.48) 0%, transparent 48%), radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--bm-accent) 28%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 82%, color-mix(in srgb, var(--bm-secondary) 24%, transparent) 0%, transparent 50%)'
+            : 'radial-gradient(ellipse at 20% 0%, rgba(255,255,255,0.08) 0%, transparent 42%), radial-gradient(circle at 14% 16%, color-mix(in srgb, var(--bm-accent) 34%, transparent) 0%, transparent 46%), radial-gradient(circle at 86% 78%, color-mix(in srgb, var(--bm-secondary) 28%, transparent) 0%, transparent 48%)',
+          opacity: showImage ? (isLight ? 0.56 : 0.58) : hasScenicScene ? (isLight ? 0.52 : 0.56) : isLight ? 0.78 : 0.92,
+        }}
+      />
+
+      {/* Subtle Photographic Micro-Grain (zero-network inline SVG data URI) */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          backgroundImage:
+            "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E\")",
+          backgroundRepeat: 'repeat',
+          opacity: isLight ? 0.025 : 0.032,
+          mixBlendMode: isLight ? 'multiply' : 'overlay',
         }}
       />
 

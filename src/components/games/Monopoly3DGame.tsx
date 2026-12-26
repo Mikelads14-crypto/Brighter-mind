@@ -138,25 +138,49 @@ function createTileLabelTexture(
   anisotropy = 4,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, 256, 256);
+    // Warm crisp ivory cardstock face
+    ctx.fillStyle = '#fcfcfd';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Subtle inner tint for special spaces
+    if (tile.kind === 'go') {
+      ctx.fillStyle = '#ecfdf5';
+      ctx.fillRect(0, 0, 512, 512);
+    } else if (tile.kind === 'gotojail') {
+      ctx.fillStyle = '#fef2f2';
+      ctx.fillRect(0, 0, 512, 512);
+    } else if (tile.kind === 'parking') {
+      ctx.fillStyle = '#f0fdf4';
+      ctx.fillRect(0, 0, 512, 512);
+    } else if (tile.kind === 'chance') {
+      ctx.fillStyle = '#fefce8';
+      ctx.fillRect(0, 0, 512, 512);
+    } else if (tile.kind === 'chest') {
+      ctx.fillStyle = '#f0f9ff';
+      ctx.fillRect(0, 0, 512, 512);
+    }
 
     // Header band
     ctx.fillStyle = tile.colorHex;
-    ctx.fillRect(0, 0, 256, 62);
+    ctx.fillRect(0, 0, 512, 126);
 
-    // Crisp dark border (highlighted with owner color if owned)
-    ctx.strokeStyle = ownerColor || '#0f172a';
-    ctx.lineWidth = ownerColor ? 14 : 6;
-    ctx.strokeRect(ownerColor ? 7 : 3, ownerColor ? 7 : 3, ownerColor ? 242 : 250, ownerColor ? 242 : 250);
+    // Subtle glossy bottom divider line on header
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(0, 122, 512, 6);
+
+    // Crisp outer frame (vivid owner color when purchased)
+    ctx.strokeStyle = ownerColor || '#1e293b';
+    ctx.lineWidth = ownerColor ? 26 : 12;
+    const inset = ownerColor ? 13 : 6;
+    ctx.strokeRect(inset, inset, 512 - inset * 2, 512 - inset * 2);
 
     // Kind label in header band
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 24px sans-serif';
+    ctx.font = '800 44px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const headerTag =
@@ -167,48 +191,71 @@ function createTileLabelTexture(
           : tile.kind === 'tax'
             ? 'PAY TAX'
             : tile.kind === 'chest'
-              ? 'CHEST CARD'
+              ? 'CHEST'
               : tile.kind === 'chance'
-                ? 'CHANCE CARD'
+                ? 'CHANCE'
                 : tile.kind === 'jail'
-                  ? 'JAIL'
+                  ? 'JUST VISITING'
                   : tile.kind === 'gotojail'
                     ? 'GO TO JAIL'
                     : tile.kind === 'parking'
                       ? 'FREE PARK'
                       : 'PROPERTY';
-    ctx.fillText(headerTag, 128, 32);
+    ctx.fillText(headerTag, 256, 66);
 
-    // Tile Name (large, crisp black text)
+    // Tile Name (large, ultra-readable dark ink)
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 31px sans-serif';
-    ctx.fillText(tile.name.slice(0, 12), 128, 124);
+    ctx.font = '900 62px system-ui, sans-serif';
+    ctx.fillText(tile.name.slice(0, 12), 256, 224);
 
-    // Price or Rent line
+    // Clear Price + Rent or Special Symbol
     if (tile.price > 0) {
-      ctx.font = 'bold 34px monospace';
+      ctx.font = '900 72px ui-monospace, monospace';
       ctx.fillStyle = '#0f766e';
-      ctx.fillText(`$${tile.price}`, 128, 182);
+      ctx.fillText(`$${tile.price}`, 256, 316);
+
+      const currentRent = tile.rent * (1 + houseCount);
+      ctx.font = '700 38px ui-monospace, monospace';
+      ctx.fillStyle = '#475569';
+      ctx.fillText(`RENT $${currentRent}`, 256, 382);
     } else if (tile.kind === 'tax') {
-      ctx.font = 'bold 32px monospace';
+      ctx.font = '900 74px ui-monospace, monospace';
       ctx.fillStyle = '#b91c1c';
-      ctx.fillText(`-$${tile.rent}`, 128, 182);
+      ctx.fillText(`-$${tile.rent}`, 256, 326);
     } else if (tile.kind === 'go') {
-      ctx.font = 'bold 42px sans-serif';
+      ctx.font = '900 88px system-ui, sans-serif';
       ctx.fillStyle = '#15803d';
-      ctx.fillText('GO →', 128, 182);
+      ctx.fillText('GO →', 256, 336);
+    } else if (tile.kind === 'chance') {
+      ctx.font = '900 96px system-ui, sans-serif';
+      ctx.fillStyle = '#a16207';
+      ctx.fillText('?', 256, 336);
+    } else if (tile.kind === 'chest') {
+      ctx.font = '900 70px system-ui, sans-serif';
+      ctx.fillStyle = '#0369a1';
+      ctx.fillText('★ BONUS', 256, 334);
+    } else if (tile.kind === 'jail' || tile.kind === 'gotojail') {
+      ctx.strokeStyle = tile.kind === 'gotojail' ? '#b91c1c' : '#ea580c';
+      ctx.lineWidth = 10;
+      for (let i = 0; i < 4; i++) {
+        const bx = 186 + i * 46;
+        ctx.beginPath();
+        ctx.moveTo(bx, 286);
+        ctx.lineTo(bx, 404);
+        ctx.stroke();
+      }
     }
 
-    // Owner badge on bottom strip
+    // Owner badge strip at bottom
     if (ownerColor && ownerLabel) {
       ctx.fillStyle = ownerColor;
-      ctx.fillRect(18, 212, 220, 30);
+      ctx.fillRect(28, 418, 456, 66);
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 20px sans-serif';
+      ctx.font = '900 38px system-ui, sans-serif';
       ctx.fillText(
-        houseCount > 0 ? `${ownerLabel} · ${houseCount}H` : `OWNED: ${ownerLabel}`,
-        128,
-        227,
+        houseCount > 0 ? `${ownerLabel} · ${houseCount} HOUSE${houseCount > 1 ? 'S' : ''}` : `OWNED · ${ownerLabel}`,
+        256,
+        452,
       );
     }
   }
@@ -220,28 +267,29 @@ function createTileLabelTexture(
 
 function createDieFaceTexture(value: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = 160;
+  canvas.height = 160;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    // Ivory rounded-feel face
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(3, 3, 122, 122);
+    ctx.fillRect(0, 0, 160, 160);
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 152, 152);
 
     const pipCoords: Record<number, Array<[number, number]>> = {
-      1: [[64, 64]],
-      2: [[36, 36], [92, 92]],
-      3: [[36, 36], [64, 64], [92, 92]],
-      4: [[36, 36], [92, 36], [36, 92], [92, 92]],
-      5: [[36, 36], [92, 36], [64, 64], [36, 92], [92, 92]],
-      6: [[36, 32], [92, 32], [36, 64], [92, 64], [36, 96], [92, 96]],
+      1: [[80, 80]],
+      2: [[44, 44], [116, 116]],
+      3: [[44, 44], [80, 80], [116, 116]],
+      4: [[44, 44], [116, 44], [44, 116], [116, 116]],
+      5: [[44, 44], [116, 44], [80, 80], [44, 116], [116, 116]],
+      6: [[44, 38], [116, 38], [44, 80], [116, 80], [44, 122], [116, 122]],
     };
     ctx.fillStyle = value === 1 ? '#dc2626' : '#0f172a';
     for (const [x, y] of pipCoords[value] || pipCoords[1]) {
       ctx.beginPath();
-      ctx.arc(x, y, 12, 0, Math.PI * 2);
+      ctx.arc(x, y, value === 1 ? 19 : 15, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -250,33 +298,93 @@ function createDieFaceTexture(value: number): THREE.CanvasTexture {
   return tex;
 }
 
+function getStandardSixDieFaces(topValue: number): [number, number, number, number, number, number] {
+  // Opposite faces sum to 7. BoxGeometry order: +X, -X, +Y(top), -Y(bottom), +Z, -Z
+  const top = Math.max(1, Math.min(6, topValue));
+  const bottom = 7 - top;
+  const sideMap: Record<number, [number, number, number, number]> = {
+    1: [2, 5, 3, 4],
+    2: [6, 1, 3, 4],
+    3: [2, 5, 6, 1],
+    4: [2, 5, 1, 6],
+    5: [1, 6, 3, 4],
+    6: [5, 2, 3, 4],
+  };
+  const [px, nx, pz, nz] = sideMap[top];
+  return [px, nx, top, bottom, pz, nz];
+}
+
 function createCenterFeltTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#0f5132';
+    const grad = ctx.createRadialGradient(256, 256, 30, 256, 256, 340);
+    grad.addColorStop(0, '#0f766e');
+    grad.addColorStop(0.55, '#065f46');
+    grad.addColorStop(1, '#043d2e');
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = '#34d399';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(24, 24, 464, 464);
 
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(88, 108, 336, 76);
+    // Subtle woven felt grain
+    ctx.fillStyle = 'rgba(255,255,255,0.03)';
+    for (let y = 0; y < 512; y += 6) {
+      ctx.fillRect(0, y, 512, 1);
+    }
+
+    // Double gold inlay border
+    ctx.strokeStyle = '#f5c451';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(20, 20, 472, 472);
+    ctx.strokeStyle = 'rgba(245,196,81,0.45)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(36, 36, 440, 440);
+
+    // Center crest band
+    ctx.fillStyle = 'rgba(2, 44, 34, 0.72)';
+    ctx.strokeStyle = '#f5c451';
+    ctx.lineWidth = 4;
+    ctx.fillRect(66, 98, 380, 92);
+    ctx.strokeRect(66, 98, 380, 92);
 
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 40px sans-serif';
+    ctx.font = '900 44px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('MONOPOLY', 256, 146);
 
-    ctx.fillStyle = '#d1fae5';
-    ctx.font = 'bold 20px sans-serif';
-    ctx.fillText('PASS GO · COLLECT $200', 256, 382);
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
+    ctx.font = '700 22px system-ui, sans-serif';
+    ctx.fillText('2027 EDITION · TAP ANY TILE', 256, 368);
+    ctx.fillStyle = '#a7f3d0';
+    ctx.font = '700 18px system-ui, sans-serif';
+    ctx.fillText('PASS GO · COLLECT $200', 256, 404);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createWalnutTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#4a2c1b';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 60; i++) {
+      const y = (i / 60) * 256;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(28,15,8,0.22)' : 'rgba(120,76,44,0.16)';
+      ctx.fillRect(0, y, 256, 3 + (i % 3));
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
   return tex;
 }
 
@@ -590,64 +698,112 @@ export function Monopoly3DGame({
     const h = Math.max(280, container.clientHeight || 500);
     renderer.setSize(w, h);
     renderer.setPixelRatio(
-      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, window.innerWidth < 768 ? 1.5 : 2),
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, window.innerWidth < 768 ? 1.75 : 2),
     );
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.15;
+    if (!isSoftwareGl) {
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0f172a');
+    scene.background = new THREE.Color('#0c192c');
 
-    const camera = new THREE.PerspectiveCamera(42, w / h, 0.2, 60);
-    if (viewMode === '3d-top') {
-      camera.position.set(0, 11.4, 1.3);
-      camera.lookAt(0, 0, 0);
-    } else {
-      camera.position.set(0, 8.7, 7.1);
-      camera.lookAt(0, 0, 0.25);
-    }
+    const camera = new THREE.PerspectiveCamera(40, w / h, 0.2, 80);
+    const positionCamera = (width: number, height: number) => {
+      const aspect = width / Math.max(1, height);
+      const narrowPull = aspect < 1 ? Math.min(1.85, 1.05 / Math.max(0.55, aspect)) : aspect < 1.25 ? 1.14 : 1;
+      camera.aspect = aspect;
+      if (viewMode === '3d-top') {
+        camera.position.set(0, 12.2 * narrowPull, 1.1 * narrowPull);
+        camera.lookAt(0, 0, 0);
+      } else {
+        camera.position.set(0, 9.2 * narrowPull, 7.6 * narrowPull);
+        camera.lookAt(0, 0, 0.2);
+      }
+      camera.updateProjectionMatrix();
+    };
+    positionCamera(w, h);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
     pmrem.dispose();
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.1));
-    const dir = new THREE.DirectionalLight(0xfffbeb, 2.0);
-    dir.position.set(5, 13, 7);
-    const rim = new THREE.DirectionalLight(0xe0f2fe, 0.9);
-    rim.position.set(-6, 9, -6);
+    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 1.15));
+    const dir = new THREE.DirectionalLight(0xfffbeb, 2.2);
+    dir.position.set(6, 15, 8);
+    if (!isSoftwareGl) {
+      dir.castShadow = true;
+      dir.shadow.mapSize.set(1024, 1024);
+      dir.shadow.camera.near = 2;
+      dir.shadow.camera.far = 32;
+      dir.shadow.camera.left = -6;
+      dir.shadow.camera.right = 6;
+      dir.shadow.camera.top = 6;
+      dir.shadow.camera.bottom = -6;
+      dir.shadow.bias = -0.0005;
+    }
+    const rim = new THREE.DirectionalLight(0xe0f2fe, 0.95);
+    rim.position.set(-7, 10, -7);
     scene.add(dir, rim);
 
     const boardGroup = new THREE.Group();
     const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const centerFeltTex = createCenterFeltTexture();
     centerFeltTex.anisotropy = maxAnisotropy;
+    const walnutTex = createWalnutTexture();
+    walnutTex.anisotropy = maxAnisotropy;
+
+    // Beveled walnut outer cabinet + brass trim inlay
+    const outerFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(9.05, 0.44, 9.05),
+      new THREE.MeshStandardMaterial({ map: walnutTex, roughness: 0.42, metalness: 0.08 }),
+    );
+    outerFrame.position.y = -0.32;
+    outerFrame.receiveShadow = true;
+    boardGroup.add(outerFrame);
+
+    const goldTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(8.12, 0.06, 8.12),
+      new THREE.MeshStandardMaterial({ color: 0xd4a948, roughness: 0.25, metalness: 0.85 }),
+    );
+    goldTrim.position.y = -0.08;
+    boardGroup.add(goldTrim);
 
     const centerBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(8.5, 0.36, 8.5),
-      new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.65 }),
+      new THREE.BoxGeometry(8.02, 0.24, 8.02),
+      new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.75 }),
     );
-    centerBoard.position.y = -0.2;
+    centerBoard.position.y = -0.14;
+    centerBoard.receiveShadow = true;
     boardGroup.add(centerBoard);
 
     const centerFeltTop = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.2, 5.2),
-      new THREE.MeshBasicMaterial({ map: centerFeltTex }),
+      new THREE.PlaneGeometry(5.38, 5.38),
+      new THREE.MeshStandardMaterial({ map: centerFeltTex, roughness: 0.9 }),
     );
     centerFeltTop.rotation.x = -Math.PI / 2;
-    centerFeltTop.position.y = -0.01;
+    centerFeltTop.position.y = -0.005;
+    centerFeltTop.receiveShadow = true;
     boardGroup.add(centerFeltTop);
 
     const tileGeo = new THREE.BoxGeometry(1.06, 0.14, 1.06);
     const houseBaseGeo = new THREE.BoxGeometry(0.24, 0.18, 0.24);
-    const houseRoofGeo = new THREE.ConeGeometry(0.2, 0.15, 4);
-    const houseMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.25 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 });
-    const texturesToDispose: THREE.CanvasTexture[] = [centerFeltTex];
+    const houseRoofGeo = new THREE.ConeGeometry(0.2, 0.16, 4);
+    const houseMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.28 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.32 });
+    const selectHighlightGeo = new THREE.RingGeometry(0.56, 0.64, 4);
+    selectHighlightGeo.rotateX(-Math.PI / 2);
+    selectHighlightGeo.rotateY(Math.PI / 4);
+    const selectHighlightMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+    const texturesToDispose: THREE.CanvasTexture[] = [centerFeltTex, walnutTex];
+    const clickableMeshes: THREE.Mesh[] = [];
 
     for (const tile of BOARD_TILES) {
       const [tx, tz] = getTileCoord3D(tile.id);
@@ -664,7 +820,7 @@ export function Monopoly3DGame({
       );
       texturesToDispose.push(tex);
       const sideMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 });
-      const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3 });
+      const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.28 });
       const tMesh = new THREE.Mesh(tileGeo, [
         sideMat,
         sideMat,
@@ -674,40 +830,56 @@ export function Monopoly3DGame({
         sideMat,
       ]);
       tMesh.position.set(tx * 1.1, 0.04, tz * 1.1);
+      tMesh.receiveShadow = true;
+      tMesh.userData = { tileId: tile.id };
+      clickableMeshes.push(tMesh);
       boardGroup.add(tMesh);
 
       if (owner) {
         const ring = new THREE.Mesh(
-          new THREE.BoxGeometry(1.12, 0.07, 1.12),
+          new THREE.BoxGeometry(1.13, 0.06, 1.13),
           new THREE.MeshStandardMaterial({
             color: new THREE.Color(owner.color),
             emissive: new THREE.Color(owner.color),
-            emissiveIntensity: 0.35,
+            emissiveIntensity: 0.28,
+            roughness: 0.35,
           }),
         );
-        ring.position.set(tx * 1.1, -0.02, tz * 1.1);
+        ring.position.set(tx * 1.1, -0.01, tz * 1.1);
         boardGroup.add(ring);
+      }
+
+      if (selectedTileId === tile.id || (selectedTileId === null && state.awaitingBuy === tile.id)) {
+        const selRing = new THREE.Mesh(selectHighlightGeo, selectHighlightMat);
+        selRing.position.set(tx * 1.1, 0.125, tz * 1.1);
+        selRing.scale.set(1.26, 1.26, 1.26);
+        boardGroup.add(selRing);
       }
 
       for (let hi = 0; hi < hCount; hi++) {
         const hx = tx * 1.1 - 0.28 + hi * 0.28;
-        const hz = tz * 1.1 - 0.32;
+        const hz = tz * 1.1 - 0.33;
         const hBase = new THREE.Mesh(houseBaseGeo, houseMat);
         hBase.position.set(hx, 0.2, hz);
+        hBase.castShadow = !isSoftwareGl;
         const hRoof = new THREE.Mesh(houseRoofGeo, roofMat);
         hRoof.rotation.y = Math.PI / 4;
         hRoof.position.set(hx, 0.36, hz);
+        hRoof.castShadow = !isSoftwareGl;
         boardGroup.add(hBase, hRoof);
       }
     }
 
-    // 3D Player Pawns with white collar + active turn gold ring
-    const tokenGeo = new THREE.ConeGeometry(0.21, 0.56, 16);
-    const tokenHeadGeo = new THREE.SphereGeometry(0.15, 14, 12);
-    const collarGeo = new THREE.TorusGeometry(0.22, 0.04, 10, 20);
+    // 3D Player Pawns with metallic pedestal collar + contact shadow + active gold ring
+    const tokenGeo = new THREE.ConeGeometry(0.21, 0.56, 18);
+    const tokenHeadGeo = new THREE.SphereGeometry(0.15, 16, 14);
+    const collarGeo = new THREE.TorusGeometry(0.22, 0.042, 10, 22);
     collarGeo.rotateX(Math.PI / 2);
-    const collarMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
-    const activeHaloGeo = new THREE.RingGeometry(0.25, 0.35, 22);
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.3 });
+    const shadowDiscGeo = new THREE.CircleGeometry(0.27, 18);
+    shadowDiscGeo.rotateX(-Math.PI / 2);
+    const shadowDiscMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.28 });
+    const activeHaloGeo = new THREE.RingGeometry(0.27, 0.36, 24);
     activeHaloGeo.rotateX(-Math.PI / 2);
     const activeHaloMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
@@ -720,67 +892,84 @@ export function Monopoly3DGame({
       const wz = pz * 1.1 + offsetZ;
       const mat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(p.color),
-        roughness: 0.22,
-        metalness: 0.25,
+        roughness: 0.2,
+        metalness: 0.22,
         emissive: new THREE.Color(p.color),
-        emissiveIntensity: idx === state.turnIdx ? 0.3 : 0.08,
+        emissiveIntensity: idx === state.turnIdx ? 0.24 : 0.06,
       });
+      const disc = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
+      disc.position.set(wx, 0.116, wz);
       const collar = new THREE.Mesh(collarGeo, collarMat);
       collar.position.set(wx, 0.14, wz);
+      collar.castShadow = !isSoftwareGl;
       const body = new THREE.Mesh(tokenGeo, mat);
       body.position.set(wx, 0.42, wz);
+      body.castShadow = !isSoftwareGl;
       const head = new THREE.Mesh(tokenHeadGeo, mat);
       head.position.set(wx, 0.75, wz);
-      boardGroup.add(collar, body, head);
+      head.castShadow = !isSoftwareGl;
+      boardGroup.add(disc, collar, body, head);
 
       if (idx === state.turnIdx && state.winnerId === null) {
         const halo = new THREE.Mesh(activeHaloGeo, activeHaloMat);
-        halo.position.set(wx, 0.13, wz);
+        halo.position.set(wx, 0.122, wz);
         boardGroup.add(halo);
       }
     });
 
-    // Two Real 3D Dice with visible pips matching state.dice
-    const dieGeo = new THREE.BoxGeometry(0.66, 0.66, 0.66);
-    const dieSideMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.2 });
-    const d1TopTex = createDieFaceTexture(state.dice[0]);
-    const d2TopTex = createDieFaceTexture(state.dice[1]);
-    d1TopTex.anisotropy = maxAnisotropy;
-    d2TopTex.anisotropy = maxAnisotropy;
-    texturesToDispose.push(d1TopTex, d2TopTex);
+    // Full 6-sided textured 3D Dice matching state.dice
+    const dieGeo = new THREE.BoxGeometry(0.72, 0.72, 0.72);
+    const buildDieMaterials = (topVal: number) => {
+      const vals = getStandardSixDieFaces(topVal);
+      return vals.map((v) => {
+        const tex = createDieFaceTexture(v);
+        tex.anisotropy = maxAnisotropy;
+        texturesToDispose.push(tex);
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.24, metalness: 0.04 });
+      });
+    };
 
-    const d1 = new THREE.Mesh(dieGeo, [
-      dieSideMat,
-      dieSideMat,
-      new THREE.MeshBasicMaterial({ map: d1TopTex }),
-      dieSideMat,
-      dieSideMat,
-      dieSideMat,
-    ]);
-    d1.position.set(-0.6, 0.34, 0.1);
-    d1.rotation.y = 0.2;
+    const d1 = new THREE.Mesh(dieGeo, buildDieMaterials(state.dice[0]));
+    d1.position.set(-0.62, 0.36, 0.16);
+    d1.rotation.y = 0.26;
+    d1.castShadow = !isSoftwareGl;
+    d1.receiveShadow = true;
 
-    const d2 = new THREE.Mesh(dieGeo, [
-      dieSideMat,
-      dieSideMat,
-      new THREE.MeshBasicMaterial({ map: d2TopTex }),
-      dieSideMat,
-      dieSideMat,
-      dieSideMat,
-    ]);
-    d2.position.set(0.6, 0.34, -0.08);
-    d2.rotation.y = -0.25;
+    const d2 = new THREE.Mesh(dieGeo, buildDieMaterials(state.dice[1]));
+    d2.position.set(0.62, 0.36, -0.06);
+    d2.rotation.y = -0.28;
+    d2.castShadow = !isSoftwareGl;
+    d2.receiveShadow = true;
     boardGroup.add(d1, d2);
 
     scene.add(boardGroup);
     renderer.render(scene, camera);
 
+    // 3D raycast tile click/tap so players can inspect any property directly on the 3D board
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const onPointerDown = (e: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0) {
+        const hitId = hits[0].object.userData?.tileId;
+        if (typeof hitId === 'number') {
+          setSelectedTileId(hitId);
+          playSound('tap');
+        }
+      }
+    };
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+
     const onResize = () => {
       if (!container) return;
       const nw = Math.max(240, container.clientWidth);
       const nh = Math.max(280, container.clientHeight);
-      camera.aspect = nw / nh;
-      camera.updateProjectionMatrix();
+      positionCamera(nw, nh);
       renderer.setSize(nw, nh);
       renderer.render(scene, camera);
     };
@@ -788,25 +977,29 @@ export function Monopoly3DGame({
 
     return () => {
       window.removeEventListener('resize', onResize);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       disposeObject3D(boardGroup);
       tileGeo.dispose();
       houseBaseGeo.dispose();
       houseRoofGeo.dispose();
       houseMat.dispose();
       roofMat.dispose();
+      selectHighlightGeo.dispose();
+      selectHighlightMat.dispose();
       tokenGeo.dispose();
       tokenHeadGeo.dispose();
       collarGeo.dispose();
       collarMat.dispose();
+      shadowDiscGeo.dispose();
+      shadowDiscMat.dispose();
       activeHaloGeo.dispose();
       activeHaloMat.dispose();
       dieGeo.dispose();
-      dieSideMat.dispose();
       texturesToDispose.forEach((t) => t.dispose());
       envTex.dispose();
       renderer.dispose();
     };
-  }, [showing2D, state, viewMode]);
+  }, [selectedTileId, showing2D, state, viewMode]);
 
   const handleReset = (nextPreset: MonopolyPreset = preset) => {
     setRewarded(false);
@@ -839,7 +1032,10 @@ export function Monopoly3DGame({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-xs font-black text-emerald-400">
+          <span
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-xs font-black"
+            style={{ color: 'var(--bm-success-color)' }}
+          >
             <Building2 className="w-3.5 h-3.5" />
             Monopoly (4–5 Players)
           </span>
@@ -855,18 +1051,18 @@ export function Monopoly3DGame({
               }}
               className="bm-input min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
             >
-              <option value="1h3b" className="bg-slate-900 text-white">1 Human + 3 Bots (4P)</option>
-              <option value="1h4b" className="bg-slate-900 text-white">1 Human + 4 Bots (5P)</option>
-              <option value="2h2b" disabled={!isTouchPhoneOrTablet} className="bg-slate-900 text-white">
+              <option value="1h3b">1 Human + 3 Bots (4P)</option>
+              <option value="1h4b">1 Human + 4 Bots (5P)</option>
+              <option value="2h2b" disabled={!isTouchPhoneOrTablet}>
                 2 Humans + 2 Bots {!isTouchPhoneOrTablet ? '(Phone/Tablet Only)' : ''}
               </option>
-              <option value="3h1b" disabled={!isTouchPhoneOrTablet} className="bg-slate-900 text-white">
+              <option value="3h1b" disabled={!isTouchPhoneOrTablet}>
                 3 Humans + 1 Bot {!isTouchPhoneOrTablet ? '(Phone/Tablet Only)' : ''}
               </option>
-              <option value="3h2b" disabled={!isTouchPhoneOrTablet} className="bg-slate-900 text-white">
+              <option value="3h2b" disabled={!isTouchPhoneOrTablet}>
                 3 Humans + 2 Bots {!isTouchPhoneOrTablet ? '(Phone/Tablet Only)' : ''}
               </option>
-              <option value="4h0b" disabled={!isTouchPhoneOrTablet} className="bg-slate-900 text-white">
+              <option value="4h0b" disabled={!isTouchPhoneOrTablet}>
                 4 Humans + 0 Bots {!isTouchPhoneOrTablet ? '(Phone/Tablet Only)' : ''}
               </option>
             </select>
@@ -924,8 +1120,8 @@ export function Monopoly3DGame({
       </div>
 
       {!isTouchPhoneOrTablet && !isOnline && (
-        <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-300 flex items-center gap-2">
-          <Smartphone className="w-4 h-4 shrink-0" />
+        <div className="bm-well rounded-xl px-3.5 py-2 text-xs flex items-center gap-2 opacity-90">
+          <Smartphone className="w-4 h-4 shrink-0" style={{ color: 'var(--bm-coin-color)' }} />
           <span>
             Multi-human local pass-and-play is available on Phones & Tablets. On desktop, play 4–5 Player matches vs Bots or Live Online Arena.
           </span>
@@ -1093,8 +1289,47 @@ export function Monopoly3DGame({
           </div>
         </div>
       ) : (
-        <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-xl">
-          <div ref={mountRef} className="w-full h-[50dvh] min-h-[280px] max-h-[560px] sm:h-[58dvh] touch-none [&_canvas]:max-w-full" />
+        <div className="space-y-2.5">
+          <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-xl">
+            <div ref={mountRef} className="w-full h-[50dvh] min-h-[280px] max-h-[560px] sm:h-[58dvh] touch-none cursor-pointer [&_canvas]:max-w-full" />
+          </div>
+
+          {/* Crisp Selected Tile Deed Inspector Bar (Zero overlay over WebGL canvas) */}
+          <div className="bm-card rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className="w-3.5 h-8 rounded shrink-0"
+                style={{ backgroundColor: activeInspectTile.colorHex }}
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="font-display font-extrabold text-sm truncate">
+                  {activeInspectTile.name}
+                  {activeInspectTile.price > 0 ? ` · $${activeInspectTile.price}` : ''}
+                </p>
+                <p className="opacity-75 truncate">
+                  {activeInspectTile.price > 0
+                    ? `Rent $${activeInspectTile.rent * (1 + (state.houses[activeInspectTile.id] || 0))} · House $${activeInspectTile.houseCost || '—'} · Houses: ${state.houses[activeInspectTile.id] || 0}/3`
+                    : activeInspectTile.kind === 'tax'
+                      ? `Tax: -$${activeInspectTile.rent}`
+                      : activeInspectTile.kind === 'go'
+                        ? 'Pass or land to collect +$200'
+                        : 'Tap any 3D board tile to inspect its deed'}
+                </p>
+              </div>
+            </div>
+            <span className="font-bold shrink-0">
+              {activeInspectOwner ? (
+                <span style={{ color: activeInspectOwner.color }}>
+                  Owner: {activeInspectOwner.name}
+                </span>
+              ) : activeInspectTile.price > 0 ? (
+                <span style={{ color: 'var(--bm-success-color)' }}>Available</span>
+              ) : (
+                <span className="opacity-65">Special</span>
+              )}
+            </span>
+          </div>
         </div>
       )}
 

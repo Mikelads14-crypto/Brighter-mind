@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, CheckCircle2, Lock, Mail, User } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 import { useApp } from '../context/AppContext';
 
 export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
@@ -36,6 +37,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' }) {
     <div className="max-w-5xl mx-auto py-6 sm:py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
       <div className="lg:col-span-5 bm-card rounded-3xl p-5 sm:p-9 flex flex-col justify-between space-y-6">
         <div className="space-y-4">
+          <BrandLogo className="mb-1" />
           <p className="text-xs font-medium tracking-wide opacity-80">
             {isSignUp ? 'Create Account · Free Starter Bonus' : 'Welcome Back · Sync Progress'}
           </p>

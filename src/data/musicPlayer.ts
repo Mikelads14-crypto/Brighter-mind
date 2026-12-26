@@ -10,39 +10,18 @@ export interface MusicTrackMeta {
 
 export const MUSIC_TRACKS: MusicTrackMeta[] = [
   {
+    id: 'aint-over',
+    title: "Ain't Over until it's over",
+    badge: '2027 Anthem',
+    subtitle: 'Featured Brighter Mind 2027 soundtrack',
+    src: '/assets/aistudio/Pavement_Empire_3a7f70fb.mp3',
+  },
+  {
     id: 'stuck-in-loop',
     title: 'Stuck in the Loop',
-    badge: 'Top Pick',
+    badge: 'Studio',
     subtitle: 'High-energy synth-pop studio track',
     src: '/assets/aistudio/The_Silent_Door_b34bd6bb.mp3',
-  },
-  {
-    id: 'saltwater-sleigh',
-    title: 'Saltwater Sleigh',
-    badge: 'Seasonal',
-    subtitle: 'Breezy coastal winter instrumental',
-    src: '/assets/aistudio/Saltwater_Sleigh_ee9d1d6e.mp3',
-  },
-  {
-    id: 'jingle-bells',
-    title: 'Jingle Bells',
-    badge: 'Festive',
-    subtitle: 'Bright celesta & sleigh chime arrangement',
-    src: null,
-  },
-  {
-    id: 'merry-christmas',
-    title: 'Merry Christmas',
-    badge: 'Festive',
-    subtitle: 'Warm holiday bell & brass waltz loop',
-    src: null,
-  },
-  {
-    id: 'joy-to-the-world',
-    title: 'Joy to the World',
-    badge: 'Festive',
-    subtitle: 'Uplifting festive carol synth chimes',
-    src: null,
   },
 ];
 
@@ -55,6 +34,19 @@ function midiToFreq(midi: number): number {
 type MelodyStep = [number, number];
 
 const MELODIES: Record<MusicTrackId, { bpm: number; wave: OscillatorType; notes: MelodyStep[] }> = {
+  'aint-over': {
+    bpm: 118,
+    wave: 'triangle',
+    notes: [
+      [64, 0.5], [67, 0.5], [71, 0.5], [74, 0.5],
+      [76, 1], [74, 0.5], [71, 0.5],
+      [69, 0.5], [72, 0.5], [76, 0.5], [79, 0.5],
+      [76, 1], [74, 1],
+      [62, 0.5], [67, 0.5], [71, 0.5], [74, 0.5],
+      [76, 1], [79, 1],
+      [74, 0.5], [71, 0.5], [69, 1], [71, 1],
+    ],
+  },
   'stuck-in-loop': {
     bpm: 124,
     wave: 'sawtooth',
@@ -69,62 +61,13 @@ const MELODIES: Record<MusicTrackId, { bpm: number; wave: OscillatorType; notes:
       [76, 1], [72, 1],
     ],
   },
-  'saltwater-sleigh': {
-    bpm: 112,
-    wave: 'triangle',
-    notes: [
-      [72, 1], [76, 0.5], [79, 0.5], [84, 1.5], [83, 0.5],
-      [81, 1], [79, 1], [76, 2],
-      [74, 1], [77, 0.5], [81, 0.5], [79, 1.5], [76, 0.5],
-      [74, 1], [71, 1], [72, 2],
-      [79, 0.75], [81, 0.25], [83, 1], [84, 1], [79, 1],
-      [77, 1], [76, 1], [74, 2],
-    ],
-  },
-  'jingle-bells': {
-    bpm: 132,
-    wave: 'triangle',
-    notes: [
-      [76, 1], [76, 1], [76, 2],
-      [76, 1], [76, 1], [76, 2],
-      [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4],
-      [77, 1], [77, 1], [77, 1.5], [77, 0.5],
-      [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5],
-      [76, 1], [74, 1], [74, 1], [76, 1], [74, 2], [79, 2],
-    ],
-  },
-  'merry-christmas': {
-    bpm: 126,
-    wave: 'triangle',
-    notes: [
-      [67, 1],
-      [72, 1], [72, 0.5], [74, 0.5], [72, 0.5], [71, 0.5],
-      [69, 1], [69, 1], [69, 1],
-      [74, 1], [74, 0.5], [76, 0.5], [74, 0.5], [72, 0.5],
-      [71, 1], [67, 1], [67, 1],
-      [76, 1], [76, 0.5], [77, 0.5], [76, 0.5], [74, 0.5],
-      [72, 1], [69, 1], [67, 0.5], [67, 0.5],
-      [69, 1], [74, 1], [71, 1], [72, 3],
-    ],
-  },
-  'joy-to-the-world': {
-    bpm: 118,
-    wave: 'triangle',
-    notes: [
-      [84, 1.5], [83, 0.75], [81, 0.25], [79, 1.5], [77, 0.5],
-      [76, 1], [74, 1], [72, 1.5], [79, 0.5],
-      [81, 1.5], [81, 0.5], [83, 1.5], [83, 0.5], [84, 2.5],
-      [84, 0.5], [84, 0.5], [83, 0.5], [81, 0.5], [79, 0.5],
-      [79, 0.75], [77, 0.25], [76, 1], [74, 1], [72, 2],
-    ],
-  },
 };
 
 class MusicEngine {
   private audioEl: HTMLAudioElement | null = null;
   private ctx: AudioContext | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private currentTrack: MusicTrackId = 'stuck-in-loop';
+  private currentTrack: MusicTrackId = 'aint-over';
   private playing = false;
   private volume = 0.45;
   private stepIdx = 0;

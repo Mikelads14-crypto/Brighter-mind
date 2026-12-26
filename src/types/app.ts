@@ -5,11 +5,8 @@ export type SubscriptionTier = 'free' | 'plus' | 'pro' | 'ultra';
 export type LanguageCode = 'en' | 'es' | 'fr' | 'de' | 'pt' | 'ar';
 
 export type MusicTrackId =
-  | 'stuck-in-loop'
-  | 'saltwater-sleigh'
-  | 'jingle-bells'
-  | 'merry-christmas'
-  | 'joy-to-the-world';
+  | 'aint-over'
+  | 'stuck-in-loop';
 
 export type BoardStyleId =
   | 'classic-wood'
@@ -22,6 +19,7 @@ export type BoardStyleId =
 export type PurchasableGameId = 'water-sort' | 'ludo' | 'monopoly';
 
 export type ThemeId =
+  | 'blue-gold'
   | 'purple-gold'
   | 'frost'
   | 'halloween'
@@ -65,6 +63,10 @@ export type ThemeId =
   | 'nebula-ultraviolet';
 
 export type BackgroundId =
+  | 'new-year-2027-gold-blue'
+  | 'new-year-fireworks-harbor'
+  | 'midnight-countdown-2027'
+  | 'aurora-new-year-2027'
   | 'purple-gold-geo'
   | 'frost-glacier'
   | 'halloween-manor'

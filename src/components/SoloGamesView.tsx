@@ -26,6 +26,7 @@ import {
   Puzzle,
   RotateCcw,
   RotateCw,
+  Search,
   Shuffle,
   Snowflake,
   Sparkles,
@@ -73,7 +74,7 @@ const MODE_LABELS: Record<GameModeId, { title: string; short: string; subtitle: 
   runner: {
     title: 'BrightRun Dash 3D',
     short: '3D Runner',
-    subtitle: 'Endless Christmas 3D dash — 2 hearts, decorated holiday village, Magnet & Shield pickups, and automatic unfinished-run resume.',
+    subtitle: 'Realistic Endless 2027 City Run — 2 hearts, illuminated skyline, wet asphalt boulevard, fireworks, Magnet & Shield pickups, and auto-resume.',
   },
   'water-sort': {
     title: 'Water Sort 1000',
@@ -149,7 +150,7 @@ const GAME_TUTORIALS: Record<GameModeId, { goal: string; controls: string; tip: 
     tip: 'Grid size grows from 3×3 to 5×5 with tighter timers as levels climb — focus on edge tiles first.',
   },
   runner: {
-    goal: 'Sprint endlessly past decorated Christmas cottages, dodge barriers, and collect Coins, Gems & rare Frost Coins.',
+    goal: 'Sprint endlessly down the illuminated 2027 city boulevard, dodge barriers, and collect Coins, Gems & rare Frost Coins.',
     controls: 'Use Arrow Keys / A & D or swipe Left/Right to change lanes, Space / Up / swipe Up to jump, and Down to slide.',
     tip: 'You have 2 hearts plus Magnet & Shield pickups — leave anytime mid-run and resume cleanly right where you stopped.',
   },
@@ -233,6 +234,36 @@ const MODE_ICONS: Record<GameModeId, typeof Grid3X3> = {
   quizzes: Trophy,
 };
 
+type GameCategory = 'all' | 'word' | 'boards' | 'action' | 'quiz';
+
+const GAME_CATEGORY_OPTIONS: { id: GameCategory; label: string }[] = [
+  { id: 'all', label: 'All Games' },
+  { id: 'word', label: 'Word' },
+  { id: 'boards', label: '3D Boards' },
+  { id: 'action', label: 'Action & Logic' },
+  { id: 'quiz', label: 'Quiz & STEM' },
+];
+
+const GAME_CATEGORIES: Record<GameModeId, Exclude<GameCategory, 'all'>> = {
+  'word-swipe': 'word',
+  unscramble: 'word',
+  vocabulary: 'word',
+  chess: 'boards',
+  ludo: 'boards',
+  scrabble: 'boards',
+  monopoly: 'boards',
+  runner: 'action',
+  'water-sort': 'action',
+  'color-check': 'action',
+  puzzles: 'action',
+  math: 'quiz',
+  riddles: 'quiz',
+  science: 'quiz',
+  quizzes: 'quiz',
+};
+
+const ORDERED_GAME_IDS = Object.keys(MODE_LABELS) as GameModeId[];
+
 export function SoloGamesView() {
   const {
     activeGameMode,
@@ -253,6 +284,8 @@ export function SoloGamesView() {
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const [showGameDrawer, setShowGameDrawer] = useState(false);
   const [showPresets, setShowPresets] = useState(false);
+  const [launcherCategory, setLauncherCategory] = useState<GameCategory>('all');
+  const [launcherSearch, setLauncherSearch] = useState('');
   const fullscreenShellRef = useRef<HTMLDivElement | null>(null);
   const maxModeLevel = mode === 'word-swipe' ? 1200 : 1000;
   const unlockedLevel = user.gameLevels?.[mode] ?? 1;
@@ -459,82 +492,193 @@ export function SoloGamesView() {
     ? PURCHASABLE_GAMES.find((g) => g.id === mode) || null
     : null;
 
+  const currentGameIdx = ORDERED_GAME_IDS.indexOf(mode);
+  const prevGameId = ORDERED_GAME_IDS[(currentGameIdx - 1 + ORDERED_GAME_IDS.length) % ORDERED_GAME_IDS.length];
+  const nextGameId = ORDERED_GAME_IDS[(currentGameIdx + 1) % ORDERED_GAME_IDS.length];
+
   // Fast mobile-first Arcade Launcher Grid when no specific game is active
   if (!activeGameMode) {
-    return (
-      <div className="space-y-4 sm:space-y-6 pb-8">
-        <div className="bm-card rounded-2xl p-4 sm:p-6 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold">Game Arcade</h1>
-            <p className="text-xs sm:text-sm opacity-80 mt-0.5">
-              Tap any game to play in full screen — optimized for phones, tablets, and desktop.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono-num font-semibold">
-            <span className="bm-well px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1">
-              <Coins className="w-3.5 h-3.5" style={{ color: 'var(--bm-coin-color)' }} />
-              {user.coins.toLocaleString()}
-            </span>
-            <span className="bm-well px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1">
-              <Gem className="w-3.5 h-3.5" style={{ color: 'var(--bm-gem-color)' }} />
-              {user.gems.toLocaleString()}
-            </span>
-            <span className="bm-well px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1">
-              <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--bm-frost-color)' }} />
-              {user.frostCoins.toLocaleString()}
-            </span>
-          </div>
-        </div>
+    const q = launcherSearch.trim().toLowerCase();
+    const filteredGames = ORDERED_GAME_IDS.filter((id) => {
+      if (launcherCategory !== 'all' && GAME_CATEGORIES[id] !== launcherCategory) return false;
+      if (!q) return true;
+      return (
+        MODE_LABELS[id].title.toLowerCase().includes(q) ||
+        MODE_LABELS[id].short.toLowerCase().includes(q) ||
+        MODE_LABELS[id].subtitle.toLowerCase().includes(q)
+      );
+    });
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-          {(Object.keys(MODE_LABELS) as GameModeId[]).map((id) => {
-            const Icon = MODE_ICONS[id];
-            const locked = !canUseGame(id);
-            const purchaseRule = PURCHASABLE_GAMES.find((g) => g.id === id);
-            const lv = user.gameLevels?.[id] ?? 1;
-            const maxLv = id === 'word-swipe' ? 1200 : 1000;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => launchGame(id, null)}
-                className="bm-card rounded-2xl p-3.5 sm:p-5 text-left flex flex-col justify-between gap-3 cursor-pointer active:scale-[0.98] transition"
-              >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <div className="bm-control w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0">
-                      <Icon className="w-4 h-4 sm:w-5 sm:h-5" style={{ color: 'var(--bm-accent)' }} />
+    const flagshipIds: GameModeId[] = ['word-swipe', 'runner'];
+    const showFlagship = launcherCategory === 'all' && !q;
+    const directoryGames = showFlagship
+      ? filteredGames.filter((id) => !flagshipIds.includes(id))
+      : filteredGames;
+
+    return (
+      <div className="space-y-6 pb-8">
+        {/* Clean Editorial Header + Underline Filter Bar */}
+        <header className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-4 pb-4 border-b bm-border-hairline">
+            <div>
+              <p className="text-xs font-medium opacity-65">Arcade Directory · 15 Full-Screen Modes</p>
+              <h1 className="font-display text-3xl sm:text-4xl font-extrabold mt-1">Brighter Mind 2027 Arcade</h1>
+            </div>
+            <div className="flex items-center gap-4 text-xs font-mono-num font-bold">
+              <span className="inline-flex items-center gap-1.5">
+                <Coins className="w-3.5 h-3.5" style={{ color: 'var(--bm-coin-color)' }} />
+                {user.coins.toLocaleString()}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Gem className="w-3.5 h-3.5" style={{ color: 'var(--bm-gem-color)' }} />
+                {user.gems.toLocaleString()}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--bm-frost-color)' }} />
+                {user.frostCoins.toLocaleString()}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-5 overflow-x-auto pb-1 sm:pb-0 bm-scroll-touch border-b sm:border-b-0 bm-border-hairline">
+              {GAME_CATEGORY_OPTIONS.map((cat) => {
+                const active = launcherCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setLauncherCategory(cat.id)}
+                    className={`pb-2 text-xs sm:text-sm whitespace-nowrap shrink-0 cursor-pointer transition border-b-2 ${
+                      active ? 'font-bold' : 'font-medium opacity-65 hover:opacity-100 border-transparent'
+                    }`}
+                    style={active ? { borderColor: 'var(--bm-accent)', color: 'var(--bm-text)' } : undefined}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="relative w-full sm:w-64 shrink-0">
+              <Search className="w-4 h-4 opacity-55 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={launcherSearch}
+                onChange={(e) => setLauncherSearch(e.target.value)}
+                placeholder="Search 15 games..."
+                aria-label="Search games"
+                className="bm-input w-full min-h-[38px] pl-9 pr-3 text-xs sm:text-sm focus:outline-none"
+              />
+            </div>
+          </div>
+        </header>
+
+        {/* Flagship 2-Up Feature Row */}
+        {showFlagship && (
+          <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {flagshipIds.map((id, idx) => {
+              const Icon = MODE_ICONS[id];
+              const lv = user.gameLevels?.[id] ?? 1;
+              const maxLv = id === 'word-swipe' ? 1200 : 1000;
+              return (
+                <button
+                  key={`flag-${id}`}
+                  type="button"
+                  onClick={() => launchGame(id, null)}
+                  className="bm-card-solid bm-rule-gold p-5 sm:p-6 text-left flex flex-col justify-between gap-5 cursor-pointer group hover:brightness-105 transition"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-1.5 min-w-0">
+                      <p className="text-[11px] font-mono-num opacity-65">
+                        Featured 0{idx + 1} · {id === 'runner' ? 'Realistic 3D City Run' : `Lv.${lv} of ${maxLv}`}
+                      </p>
+                      <h2 className="font-display text-2xl font-extrabold leading-tight">
+                        {MODE_LABELS[id].title}
+                      </h2>
+                      <p className="text-xs sm:text-sm opacity-75 leading-relaxed line-clamp-2 max-w-md">
+                        {MODE_LABELS[id].subtitle}
+                      </p>
                     </div>
-                    {locked && purchaseRule ? (
-                      <span className="font-mono-num text-[11px] font-bold inline-flex items-center gap-0.5 text-amber-300">
-                        <Lock className="w-3 h-3" />
-                        {purchaseRule.priceCoins.toLocaleString()}c
-                      </span>
-                    ) : id === 'runner' ? (
-                      <span className="font-mono-num text-[11px] opacity-80 font-semibold">
-                        Endless
-                      </span>
-                    ) : (
-                      <span className="font-mono-num text-[11px] opacity-80 font-semibold">
-                        Lv.{lv}/{maxLv}
-                      </span>
-                    )}
+                    <Icon className="w-6 h-6 shrink-0 mt-1" style={{ color: 'var(--bm-accent)' }} />
                   </div>
-                  <h2 className="font-display text-sm sm:text-base font-bold leading-tight">
-                    {MODE_LABELS[id].title}
-                  </h2>
-                  <p className="hidden sm:block text-xs opacity-75 leading-relaxed line-clamp-2">
-                    {MODE_LABELS[id].subtitle}
-                  </p>
-                </div>
-                <span className="text-[11px] font-bold inline-flex items-center gap-1 pt-2 border-t bm-border-hairline" style={{ color: 'var(--bm-accent)' }}>
-                  <Maximize2 className="w-3 h-3" />
-                  <span>{locked ? 'View & Unlock' : 'Play Full Screen'}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span
+                    className="text-xs font-bold inline-flex items-center gap-1.5 group-hover:translate-x-0.5 transition-transform"
+                    style={{ color: 'var(--bm-accent)' }}
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span>{id === 'runner' ? 'Start 3D Run' : lv > 1 ? `Resume Level ${lv}` : 'Play Full Screen'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </button>
+              );
+            })}
+          </section>
+        )}
+
+        {/* Clean Ruled Directory List / 2-Column Grid */}
+        {directoryGames.length === 0 && !showFlagship ? (
+          <div className="bm-card p-8 text-center space-y-3">
+            <p className="font-display text-base font-bold">No matching games found</p>
+            <button
+              type="button"
+              onClick={() => {
+                setLauncherCategory('all');
+                setLauncherSearch('');
+              }}
+              className="bm-btn-accent min-h-[40px] px-4 text-xs font-bold cursor-pointer"
+            >
+              Show All Games
+            </button>
+          </div>
+        ) : (
+          <section className="bm-card overflow-hidden">
+            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 bm-border-hairline">
+              {directoryGames.map((id, idx) => {
+                const Icon = MODE_ICONS[id];
+                const locked = !canUseGame(id);
+                const purchaseRule = PURCHASABLE_GAMES.find((g) => g.id === id);
+                const lv = user.gameLevels?.[id] ?? 1;
+                const maxLv = id === 'word-swipe' ? 1200 : 1000;
+                const num = String(idx + (showFlagship ? 3 : 1)).padStart(2, '0');
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => launchGame(id, null)}
+                    className="p-4 sm:px-5 sm:py-4 text-left flex items-center justify-between gap-4 border-b bm-border-hairline md:odd:border-r cursor-pointer transition hover:bg-[var(--bm-control-bg)] group"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="font-mono-num text-xs opacity-50 w-5 shrink-0">{num}</span>
+                      <Icon className="w-4 h-4 shrink-0" style={{ color: 'var(--bm-accent)' }} />
+                      <div className="min-w-0">
+                        <h3 className="font-display text-sm sm:text-base font-bold leading-snug truncate">
+                          {MODE_LABELS[id].title}
+                        </h3>
+                        <p className="text-xs opacity-65 truncate mt-0.5">
+                          {locked && purchaseRule
+                            ? `Locked · ${purchaseRule.priceCoins.toLocaleString()} coins`
+                            : id === 'runner'
+                              ? 'Endless · 2 Hearts · Realistic 2027 City'
+                              : `Level ${lv} / ${maxLv} · ${GAME_CATEGORY_OPTIONS.find((c) => c.id === GAME_CATEGORIES[id])?.label || 'Game'}`}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold" style={{ color: 'var(--bm-accent)' }}>
+                      {locked ? (
+                        <Lock className="w-3.5 h-3.5" />
+                      ) : (
+                        <>
+                          <span className="hidden sm:inline">{lv > 1 && id !== 'runner' ? 'Resume' : 'Play'}</span>
+                          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                        </>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
     );
   }
@@ -676,38 +820,65 @@ export function SoloGamesView() {
         </div>
       </header>
 
-      {/* Collapsible Switch-Game Strip */}
+      {/* Collapsible Switch-Game Strip with Quick Prev / Next */}
       {showGameDrawer && (
         <div
-          className={`shrink-0 px-2.5 sm:px-4 py-2 border-b overflow-x-auto flex items-center gap-1.5 ${
+          className={`shrink-0 px-2.5 sm:px-4 py-2 border-b space-y-2 ${
             isWordSwipe ? 'bg-slate-100 border-slate-200' : 'bm-well border-white/10'
           }`}
         >
-          {(Object.keys(MODE_LABELS) as GameModeId[]).map((id) => {
-            const locked = !canUseGame(id);
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  switchMode(id);
-                  setShowGameDrawer(false);
-                }}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer transition ${
-                  mode === id
-                    ? isWordSwipe
-                      ? 'bg-slate-900 text-white'
-                      : 'bm-btn-accent'
-                    : isWordSwipe
-                      ? 'bg-white text-slate-800 border border-slate-200'
-                      : 'bm-control'
-                }`}
-              >
-                {locked && <Lock className="w-3 h-3 opacity-80" />}
-                <span>{MODE_LABELS[id].short}</span>
-              </button>
-            );
-          })}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => switchMode(prevGameId)}
+              className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition ${
+                isWordSwipe ? 'bg-white text-slate-800 border border-slate-200' : 'bm-control'
+              }`}
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span className="truncate max-w-[120px]">{MODE_LABELS[prevGameId].short}</span>
+            </button>
+            <span className={`text-[11px] font-semibold ${isWordSwipe ? 'text-slate-500' : 'opacity-70'}`}>
+              Switch Game
+            </span>
+            <button
+              type="button"
+              onClick={() => switchMode(nextGameId)}
+              className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition ${
+                isWordSwipe ? 'bg-white text-slate-800 border border-slate-200' : 'bm-control'
+              }`}
+            >
+              <span className="truncate max-w-[120px]">{MODE_LABELS[nextGameId].short}</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="overflow-x-auto flex items-center gap-1.5 pb-0.5 bm-scroll-touch">
+            {ORDERED_GAME_IDS.map((id) => {
+              const locked = !canUseGame(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    switchMode(id);
+                    setShowGameDrawer(false);
+                  }}
+                  className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer transition ${
+                    mode === id
+                      ? isWordSwipe
+                        ? 'bg-blue-700 text-white ring-2 ring-amber-400'
+                        : 'bm-btn-accent'
+                      : isWordSwipe
+                        ? 'bg-white text-slate-800 border border-slate-200'
+                        : 'bm-control'
+                  }`}
+                >
+                  {locked && <Lock className="w-3 h-3 opacity-80" />}
+                  <span>{MODE_LABELS[id].short}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -817,7 +988,7 @@ export function SoloGamesView() {
                     className={`min-h-[34px] px-2.5 rounded-lg text-xs font-mono-num inline-flex items-center gap-1 transition ${
                       selectedLevel === lv
                         ? isWordSwipe
-                          ? 'bg-violet-600 text-white font-bold cursor-pointer'
+                          ? 'bg-blue-700 text-white font-bold cursor-pointer'
                           : 'bm-btn-accent font-bold cursor-pointer'
                         : locked
                           ? 'opacity-40 cursor-not-allowed border border-current/20'
@@ -886,7 +1057,7 @@ export function SoloGamesView() {
             <h2 className="font-display text-3xl font-extrabold">{summary.label}</h2>
             <p
               className={`font-mono-num text-4xl font-bold ${
-                isWordSwipe ? 'text-violet-700' : ''
+                isWordSwipe ? 'text-blue-700' : ''
               }`}
               style={!isWordSwipe ? { color: 'var(--bm-accent)' } : undefined}
             >
@@ -914,7 +1085,7 @@ export function SoloGamesView() {
                   onClick={() => applyLevel(summary.playedLevel + 1, true)}
                   className={`min-h-[48px] px-7 py-3 rounded-xl font-bold text-sm inline-flex items-center gap-2 cursor-pointer ${
                     isWordSwipe
-                      ? 'bg-violet-600 text-white hover:bg-violet-700'
+                      ? 'bg-blue-700 text-white hover:bg-blue-800'
                       : 'bm-btn-accent'
                   }`}
                 >
@@ -1057,46 +1228,40 @@ interface FoundWordPath {
 
 const FOUND_PALETTES = [
   {
-    stroke: '#059669',
     dot: 'bg-emerald-600',
     text: 'text-emerald-800',
     icon: 'text-emerald-600',
-    letterHighlight: 'bg-emerald-500/20 text-emerald-950 font-black rounded-full',
+    letterHighlight: 'rounded-lg bg-emerald-100/95 text-emerald-950 font-black ring-1 ring-emerald-300/80',
   },
   {
-    stroke: '#0284c7',
     dot: 'bg-sky-600',
     text: 'text-sky-800',
     icon: 'text-sky-600',
-    letterHighlight: 'bg-sky-500/20 text-sky-950 font-black rounded-full',
+    letterHighlight: 'rounded-lg bg-sky-100/95 text-sky-950 font-black ring-1 ring-sky-300/80',
   },
   {
-    stroke: '#d97706',
     dot: 'bg-amber-600',
     text: 'text-amber-900',
     icon: 'text-amber-600',
-    letterHighlight: 'bg-amber-500/25 text-amber-950 font-black rounded-full',
+    letterHighlight: 'rounded-lg bg-amber-100/95 text-amber-950 font-black ring-1 ring-amber-300/80',
   },
   {
-    stroke: '#e11d48',
     dot: 'bg-rose-600',
     text: 'text-rose-800',
     icon: 'text-rose-600',
-    letterHighlight: 'bg-rose-500/20 text-rose-950 font-black rounded-full',
+    letterHighlight: 'rounded-lg bg-rose-100/95 text-rose-950 font-black ring-1 ring-rose-300/80',
   },
   {
-    stroke: '#4f46e5',
     dot: 'bg-indigo-600',
     text: 'text-indigo-800',
     icon: 'text-indigo-600',
-    letterHighlight: 'bg-indigo-500/20 text-indigo-950 font-black rounded-full',
+    letterHighlight: 'rounded-lg bg-indigo-100/95 text-indigo-950 font-black ring-1 ring-indigo-300/80',
   },
   {
-    stroke: '#0d9488',
     dot: 'bg-teal-600',
     text: 'text-teal-800',
     icon: 'text-teal-600',
-    letterHighlight: 'bg-teal-500/20 text-teal-950 font-black rounded-full',
+    letterHighlight: 'rounded-lg bg-teal-100/95 text-teal-950 font-black ring-1 ring-teal-300/80',
   },
 ];
 
@@ -1124,18 +1289,6 @@ function buildStraightPath(startIdx: number, endIdx: number, gridSize: number): 
     cells.push(r * gridSize + c);
   }
   return cells;
-}
-
-function cellsToSvgPoints(cells: number[], gridSize: number): string {
-  return cells
-    .map((idx) => {
-      const r = Math.floor(idx / gridSize);
-      const c = idx % gridSize;
-      const x = ((c + 0.5) / gridSize) * 100;
-      const y = ((r + 0.5) / gridSize) * 100;
-      return `${x},${y}`;
-    })
-    .join(' ');
 }
 
 function WordSwipeGame({
@@ -1174,20 +1327,43 @@ function WordSwipeGame({
   const completedRef = useRef(false);
   const dragMovedRef = useRef(false);
   const startTileRef = useRef<number | null>(null);
+  const pathRef = useRef<number[]>([]);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const boardWrapRef = useRef<HTMLDivElement | null>(null);
+
+  const updatePath = (next: number[]) => {
+    pathRef.current = next;
+    setPath(next);
+  };
 
   useEffect(() => {
+    pathRef.current = [];
     setPath([]);
     setFoundPaths([]);
     setBasketWords([]);
     setHintCell(null);
     setLastFoundWord(null);
     setFlipped(false);
+    setDragging(false);
+    dragMovedRef.current = false;
+    startTileRef.current = null;
     completedRef.current = false;
   }, [levelData]);
 
+  // Safety cleanup if pointer is released outside window or tab loses focus during a drag
+  useEffect(() => {
+    if (!dragging) return;
+    const onBlur = () => {
+      setDragging(false);
+      dragMovedRef.current = false;
+      startTileRef.current = null;
+      if (pathRef.current.length < 3) updatePath([]);
+    };
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, [dragging]);
+
   const totalCells = levelData.grid.length;
-  const toVisualCells = (logicalCells: number[]) =>
-    flipped ? logicalCells.map((i) => totalCells - 1 - i) : logicalCells;
 
   const foundWords = useMemo(() => foundPaths.map((fp) => fp.word), [foundPaths]);
 
@@ -1210,7 +1386,7 @@ function WordSwipeGame({
 
   const checkWord = (wordPath: number[]) => {
     if (wordPath.length < 3) {
-      setPath([]);
+      updatePath([]);
       setStatusMsg('Connect at least 3 letters in a straight line.');
       return;
     }
@@ -1222,7 +1398,7 @@ function WordSwipeGame({
         ? backward
         : null;
 
-    setPath([]);
+    updatePath([]);
     if (!matched) {
       const extraWord = isRealEnglishWord(forward)
         ? forward
@@ -1287,18 +1463,73 @@ function WordSwipeGame({
     }
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging || startTileRef.current === null) return;
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    const tileAttr = el?.getAttribute('data-tile-index');
+  const getTileFromPoint = (clientX: number, clientY: number): number | null => {
+    const gridEl = gridRef.current;
+    if (gridEl) {
+      const rect = gridEl.getBoundingClientRect();
+      if (
+        rect.width > 0 &&
+        rect.height > 0 &&
+        clientX >= rect.left &&
+        clientX <= rect.right &&
+        clientY >= rect.top &&
+        clientY <= rect.bottom
+      ) {
+        const col = Math.min(
+          levelData.gridSize - 1,
+          Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * levelData.gridSize)),
+        );
+        const row = Math.min(
+          levelData.gridSize - 1,
+          Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * levelData.gridSize)),
+        );
+        const visIdx = row * levelData.gridSize + col;
+        return flipped ? totalCells - 1 - visIdx : visIdx;
+      }
+    }
+    const el = document.elementFromPoint(clientX, clientY);
+    const tileBtn = el?.closest?.('[data-tile-index]') as HTMLElement | null;
+    const tileAttr = tileBtn?.getAttribute('data-tile-index');
     if (tileAttr !== null && tileAttr !== undefined) {
       const idx = Number(tileAttr);
-      if (Number.isInteger(idx)) {
-        if (idx !== startTileRef.current) {
-          dragMovedRef.current = true;
-        }
-        setPath(buildStraightPath(startTileRef.current, idx, levelData.gridSize));
+      if (Number.isInteger(idx)) return idx;
+    }
+    return null;
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragging || startTileRef.current === null) return;
+    const idx = getTileFromPoint(e.clientX, e.clientY);
+    if (idx !== null) {
+      if (idx !== startTileRef.current) {
+        dragMovedRef.current = true;
       }
+      const next = buildStraightPath(startTileRef.current, idx, levelData.gridSize);
+      updatePath(next);
+    }
+  };
+
+  const finishDrag = (e?: React.PointerEvent<HTMLDivElement>) => {
+    if (e && boardWrapRef.current?.hasPointerCapture?.(e.pointerId)) {
+      try {
+        boardWrapRef.current.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore release error
+      }
+    }
+    if (dragging) {
+      setDragging(false);
+      const latestPath = pathRef.current;
+      if (dragMovedRef.current) {
+        if (latestPath.length >= 3) {
+          checkWord(latestPath);
+        } else {
+          // Clear sticky short swipe so letters never remain stuck selected
+          updatePath([]);
+        }
+      }
+      dragMovedRef.current = false;
+      startTileRef.current = null;
     }
   };
 
@@ -1317,15 +1548,6 @@ function WordSwipeGame({
     }
   };
 
-  const svgPoints = useMemo(
-    () =>
-      cellsToSvgPoints(
-        flipped ? path.map((i) => totalCells - 1 - i) : path,
-        levelData.gridSize,
-      ),
-    [flipped, levelData.gridSize, path, totalCells],
-  );
-
   const currentWord = path.map((i) => levelData.grid[i]).join('');
   const letterTextClass =
     levelData.gridSize <= 5
@@ -1342,12 +1564,12 @@ function WordSwipeGame({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
-      {/* Left: Boxless Open Letter Canvas (Progressive 5x5..15x15, No Timer) */}
+      {/* Left: Crisp Open Letter Grid (Tile-Highlighted Swipes, No Line & No Circle Boxes) */}
       <div className="lg:col-span-7 flex flex-col items-center space-y-2.5 sm:space-y-3.5">
         <div className="w-full max-w-[min(100%,calc(100dvh-250px),520px)] flex flex-wrap items-center justify-between gap-1.5 text-xs sm:text-sm">
           <span className="font-semibold text-slate-700 truncate">
             {levelData.gridSize}×{levelData.gridSize} ·{' '}
-            <strong className="text-violet-700">{levelData.topicName}</strong>
+            <strong className="text-blue-700">{levelData.topicName}</strong>
             {flipped ? ' · Flipped' : ''}
           </span>
           <span className="font-mono-num text-xs font-semibold text-slate-500">
@@ -1371,9 +1593,9 @@ function WordSwipeGame({
           </div>
         )}
 
-        {/* Open Live Word Readout (No Box Border) */}
+        {/* Open Live Word Readout */}
         <div className="w-full max-w-[min(100%,calc(100dvh-250px),520px)] min-h-[34px] px-1.5 py-1 border-b border-slate-200 flex items-center justify-between">
-          <span className="font-display text-lg sm:text-2xl font-extrabold tracking-[0.16em] text-violet-700 truncate">
+          <span className="font-display text-lg sm:text-2xl font-extrabold tracking-[0.16em] text-blue-700 truncate">
             {currentWord || 'SWIPE LETTERS'}
           </span>
           <span className="font-mono-num text-xs font-semibold text-slate-500 shrink-0 ml-2">
@@ -1381,140 +1603,92 @@ function WordSwipeGame({
           </span>
         </div>
 
-        {/* Interactive Open Letter Sheet — ZERO boxes around individual letters */}
+        {/* Interactive Letter Grid — Direct Tile Highlights Only (Zero SVG Line, Zero Circle Boxes) */}
         <div
+          ref={boardWrapRef}
           onPointerMove={handlePointerMove}
-          onPointerUp={() => {
-            if (dragging) {
-              setDragging(false);
-              if (dragMovedRef.current && path.length >= 3) {
-                checkWord(path);
-              }
-              dragMovedRef.current = false;
-              startTileRef.current = null;
-            }
-          }}
-          onPointerLeave={() => {
-            if (dragging) {
-              setDragging(false);
-              if (dragMovedRef.current && path.length >= 3) {
-                checkWord(path);
-              }
-              dragMovedRef.current = false;
-              startTileRef.current = null;
-            }
-          }}
+          onPointerUp={finishDrag}
+          onPointerCancel={finishDrag}
           className={`relative w-full max-w-[min(100%,calc(100dvh-250px),520px)] ${
             levelData.gridSize >= 14
-              ? 'p-1 sm:p-2.5'
+              ? 'p-1.5 sm:p-2.5'
               : levelData.gridSize >= 10
-                ? 'p-1.5 sm:p-3'
-                : 'p-2 sm:p-4'
-          } rounded-2xl sm:rounded-3xl bg-white shadow-sm touch-none select-none overflow-hidden`}
+                ? 'p-2 sm:p-3'
+                : 'p-2.5 sm:p-4'
+          } rounded-2xl sm:rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/80 touch-none select-none overflow-hidden`}
         >
-          {/* SVG Layer for Continuous Colored Strokes Through Found & Active Words */}
-          <svg
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            className={`absolute pointer-events-none z-10 ${
-              levelData.gridSize >= 14
-                ? 'inset-1.5 sm:inset-3 w-[calc(100%-0.75rem)] sm:w-[calc(100%-1.5rem)] h-[calc(100%-0.75rem)] sm:h-[calc(100%-1.5rem)]'
-                : levelData.gridSize >= 10
-                  ? 'inset-2 sm:inset-3.5 w-[calc(100%-1rem)] sm:w-[calc(100%-1.75rem)] h-[calc(100%-1rem)] sm:h-[calc(100%-1.75rem)]'
-                  : 'inset-3 sm:inset-4 w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] h-[calc(100%-1.5rem)] sm:h-[calc(100%-2rem)]'
-            }`}
-          >
-            {foundPaths.map((entry) => (
-              <polyline
-                key={entry.word}
-                fill="none"
-                stroke={FOUND_PALETTES[entry.paletteIdx].stroke}
-                strokeOpacity="0.32"
-                strokeWidth={Math.max(2.6, 40 / levelData.gridSize)}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={cellsToSvgPoints(toVisualCells(entry.cells), levelData.gridSize)}
-              />
-            ))}
-            {path.length >= 2 && (
-              <polyline
-                fill="none"
-                stroke="#7c3aed"
-                strokeOpacity="0.45"
-                strokeWidth={Math.max(2.4, 34 / levelData.gridSize)}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={svgPoints}
-              />
-            )}
-          </svg>
+          <div className="relative w-full aspect-square">
+            <div
+              ref={gridRef}
+              className="grid w-full h-full gap-0.5 sm:gap-1 relative z-20"
+              style={{
+                gridTemplateColumns: `repeat(${levelData.gridSize}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${levelData.gridSize}, minmax(0, 1fr))`,
+              }}
+            >
+              {Array.from({ length: totalCells }, (_, visIdx) => {
+                const idx = flipped ? totalCells - 1 - visIdx : visIdx;
+                const letter = levelData.grid[idx];
+                const isSelected = path.includes(idx);
+                const foundPaletteIdx = cellPaletteMap.get(idx);
+                const isFoundCell = foundPaletteIdx !== undefined;
+                const isHinted = hintCell === idx;
 
-          <div
-            className={`grid relative z-20 ${
-              levelData.gridSize >= 14
-                ? 'gap-[1px] sm:gap-0.5'
-                : levelData.gridSize >= 10
-                  ? 'gap-0.5 sm:gap-1'
-                  : 'gap-1'
-            }`}
-            style={{
-              gridTemplateColumns: `repeat(${levelData.gridSize}, minmax(0, 1fr))`,
-            }}
-          >
-            {Array.from({ length: totalCells }, (_, visIdx) => {
-              const idx = flipped ? totalCells - 1 - visIdx : visIdx;
-              const letter = levelData.grid[idx];
-              const isSelected = path.includes(idx);
-              const foundPaletteIdx = cellPaletteMap.get(idx);
-              const isFoundCell = foundPaletteIdx !== undefined;
-              const isHinted = hintCell === idx;
+                let tileClass = 'rounded-lg bg-transparent text-slate-900 hover:bg-slate-100/80';
+                if (isSelected) {
+                  tileClass =
+                    'rounded-lg bg-blue-700 text-amber-300 font-black ring-2 ring-amber-400 shadow-sm scale-[1.03]';
+                } else if (isFoundCell) {
+                  tileClass = FOUND_PALETTES[foundPaletteIdx].letterHighlight;
+                } else if (isHinted) {
+                  tileClass =
+                    'rounded-lg bg-amber-100 text-amber-900 font-black ring-2 ring-amber-500';
+                }
 
-              let tileClass = 'text-slate-900 hover:bg-slate-100 rounded-full';
-              if (isSelected) {
-                tileClass = 'bg-violet-600 text-white rounded-full shadow-md scale-105';
-              } else if (isFoundCell) {
-                tileClass = FOUND_PALETTES[foundPaletteIdx].letterHighlight;
-              } else if (isHinted) {
-                tileClass = 'bg-amber-200 text-amber-950 rounded-full ring-2 ring-amber-500';
-              }
-
-              return (
-                <button
-                  key={`${visIdx}-${idx}`}
-                  type="button"
-                  data-tile-index={idx}
-                  onPointerDown={(e) => {
-                    e.currentTarget.releasePointerCapture?.(e.pointerId);
-                    if (path.length === 1 && path[0] !== idx) {
-                      const snapped = buildStraightPath(path[0], idx, levelData.gridSize);
-                      setPath(snapped);
-                      setDragging(false);
+                return (
+                  <button
+                    key={`${visIdx}-${idx}`}
+                    type="button"
+                    data-tile-index={idx}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      try {
+                        boardWrapRef.current?.setPointerCapture?.(e.pointerId);
+                      } catch {
+                        // ignore pointer capture error on older browsers
+                      }
+                      const curPath = pathRef.current;
+                      if (curPath.length === 1 && curPath[0] !== idx) {
+                        const snapped = buildStraightPath(curPath[0], idx, levelData.gridSize);
+                        updatePath(snapped);
+                        setDragging(false);
+                        dragMovedRef.current = false;
+                        startTileRef.current = null;
+                        playSound('tap');
+                        return;
+                      }
+                      setDragging(true);
                       dragMovedRef.current = false;
-                      startTileRef.current = null;
+                      startTileRef.current = idx;
+                      updatePath([idx]);
                       playSound('tap');
-                      return;
-                    }
-                    setDragging(true);
-                    dragMovedRef.current = false;
-                    startTileRef.current = idx;
-                    setPath([idx]);
-                    playSound('tap');
-                  }}
-                  className={`aspect-square font-display font-extrabold flex items-center justify-center transition duration-150 cursor-pointer select-none ${letterTextClass} ${tileClass}`}
-                >
-                  {letter}
-                </button>
-              );
-            })}
+                    }}
+                    className={`w-full h-full font-display font-extrabold flex items-center justify-center transition-all duration-75 cursor-pointer select-none ${letterTextClass} ${tileClass}`}
+                  >
+                    {letter}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full max-w-[min(100%,calc(100dvh-250px),520px)]">
           <button
             type="button"
-            onClick={() => checkWord(path)}
+            onClick={() => checkWord(pathRef.current)}
             disabled={path.length < 3}
-            className="flex-1 min-h-[44px] rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm cursor-pointer disabled:opacity-45"
+            className="flex-1 min-h-[44px] rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-sm cursor-pointer disabled:opacity-45"
           >
             Submit Word
           </button>
@@ -1522,12 +1696,12 @@ function WordSwipeGame({
             type="button"
             onClick={() => {
               setFlipped((f) => !f);
-              setPath([]);
+              updatePath([]);
               playSound('tap');
             }}
             className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
               flipped
-                ? 'bg-violet-100 text-violet-900 border border-violet-300'
+                ? 'bg-amber-100 text-amber-950 border border-amber-400'
                 : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
             }`}
           >
@@ -1536,7 +1710,9 @@ function WordSwipeGame({
           </button>
           <button
             type="button"
-            onClick={() => setPath([])}
+            onClick={() => {
+              updatePath([]);
+            }}
             className="min-h-[44px] px-3.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold cursor-pointer"
           >
             Clear
@@ -1563,7 +1739,7 @@ function WordSwipeGame({
               Horizontal, vertical, diagonal, and backwards.
             </p>
           </div>
-          <span className="font-mono-num text-sm font-bold text-violet-700">
+          <span className="font-mono-num text-sm font-bold text-blue-700">
             {foundPaths.length}/{levelData.targetWords.length}
           </span>
         </div>

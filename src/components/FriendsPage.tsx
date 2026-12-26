@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   Check,
   Gift,
   MessageSquare,
@@ -19,6 +20,19 @@ import { useApp } from '../context/AppContext';
 import { checkMessageModeration } from '../data/moderation';
 import { fetchDiscoverablePlayers, subscribeToFriendMessages } from '../firebase';
 import type { FriendMessage, LeaderboardEntry } from '../types/app';
+
+function formatMessageTime(ts?: number): string {
+  if (!ts) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+const QUICK_STARTER_CHIPS = ['Good game!', 'Want to play Arena?', 'Happy New Year 2027!'];
 
 export function FriendsPage() {
   const {
@@ -43,6 +57,7 @@ export function FriendsPage() {
   const [loadingPlayers, setLoadingPlayers] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPairId, setSelectedPairId] = useState<string | null>(null);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [messages, setMessages] = useState<FriendMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [chatBusy, setChatBusy] = useState(false);
@@ -458,10 +473,10 @@ export function FriendsPage() {
         </section>
       )}
 
-      {/* Main Split Workspace */}
+      {/* Main Split Workspace — Responsive list ↔ chat switcher on phones */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: My Friends + Discover Players */}
-        <div className="lg:col-span-5 space-y-6">
+        <div className={`lg:col-span-5 space-y-6 ${mobileChatOpen && activeFriend ? 'hidden lg:block' : 'block'}`}>
           {/* My Friends */}
           <div className="bm-card rounded-3xl p-5 space-y-4">
             <div className="flex items-center justify-between">
@@ -490,7 +505,10 @@ export function FriendsPage() {
                     >
                       <button
                         type="button"
-                        onClick={() => setSelectedPairId(f.pairId)}
+                        onClick={() => {
+                          setSelectedPairId(f.pairId);
+                          setMobileChatOpen(true);
+                        }}
                         className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer min-h-[44px]"
                       >
                         <PlayerAvatar
@@ -636,7 +654,7 @@ export function FriendsPage() {
         </div>
 
         {/* Right: Chat & Send Frost Coins */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className={`lg:col-span-7 space-y-6 ${!mobileChatOpen && activeFriend ? 'hidden lg:block' : 'block'}`}>
           {!activeFriend ? (
             <div className="bm-card rounded-3xl p-8 text-center space-y-3">
               <MessageSquare className="w-8 h-8 mx-auto opacity-50" />
@@ -648,30 +666,38 @@ export function FriendsPage() {
           ) : (
             <>
               {/* Live 1-on-1 Friend Chat */}
-              <div className="bm-card rounded-3xl p-5 flex flex-col gap-4">
+              <div className="bm-card rounded-3xl p-4 sm:p-5 flex flex-col gap-3.5">
                 <div className="flex items-center justify-between gap-3 pb-3 border-b bm-border-hairline">
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setMobileChatOpen(false)}
+                      aria-label="Back to friends list"
+                      className="lg:hidden bm-control min-h-[40px] min-w-[40px] rounded-xl inline-flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
                     <PlayerAvatar
                       profilePicture={activeFriend.profilePicture}
                       displayName={activeFriend.displayName}
                       size="sm"
                     />
                     <div className="min-w-0">
-                      <h2 className="font-display text-lg font-bold truncate">
-                        Chat with {activeFriend.displayName}
+                      <h2 className="font-display text-base sm:text-lg font-bold truncate">
+                        {activeFriend.displayName}
                       </h2>
-                      <p className="text-[11px] opacity-75">
-                        Text-only safe chat · Emojis blocked · Explicit words freeze account
+                      <p className="text-[11px] opacity-75 truncate">
+                        {onlineUids.has(activeFriend.uid) ? 'Online now · ' : ''}Text-only safe chat
                         {isAdmin ? ' (Admin Safe)' : ''}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                <div className="bm-well rounded-2xl p-3.5 h-72 overflow-y-auto space-y-2.5">
+                <div className="bm-well rounded-2xl p-3.5 h-72 overflow-y-auto space-y-2.5 bm-scroll-touch">
                   {messages.length === 0 ? (
-                    <div className="h-full flex items-center justify-center text-xs opacity-65 text-center px-4">
-                      Start the conversation with {activeFriend.displayName} — send a friendly hello!
+                    <div className="h-full flex flex-col items-center justify-center text-xs opacity-70 text-center px-4 gap-3">
+                      <p>Start the conversation with {activeFriend.displayName} — send a quick hello!</p>
                     </div>
                   ) : (
                     messages.map((msg) => {
@@ -682,7 +708,7 @@ export function FriendsPage() {
                           className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
                         >
                           <div
-                            className={`max-w-[84%] rounded-2xl px-3.5 py-2 text-xs sm:text-sm leading-relaxed ${
+                            className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs sm:text-sm leading-relaxed ${
                               mine ? 'bm-btn-accent' : 'bm-card-solid'
                             }`}
                           >
@@ -693,11 +719,34 @@ export function FriendsPage() {
                             )}
                             <p className="break-words">{msg.text}</p>
                           </div>
+                          {msg.timestamp && (
+                            <span className="text-[10px] font-mono-num opacity-55 mt-0.5 px-1">
+                              {formatMessageTime(msg.timestamp)}
+                            </span>
+                          )}
                         </div>
                       );
                     })
                   )}
                   <div ref={chatEndRef} />
+                </div>
+
+                {/* Safe Text-Only Quick Starter Chips */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {QUICK_STARTER_CHIPS.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      disabled={!isOnline || chatBusy}
+                      onClick={() => setChatInput(chip)}
+                      className="bm-control min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer disabled:opacity-45"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                  <span className="ml-auto text-[10px] font-mono-num opacity-60">
+                    {chatInput.length}/280
+                  </span>
                 </div>
 
                 <form onSubmit={handleSendChat} className="flex items-center gap-2">

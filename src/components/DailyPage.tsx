@@ -47,7 +47,7 @@ export function DailyPage() {
   const handleClaimChristmas = async (xpTarget: number) => {
     const res = await claimChristmasMilestone(xpTarget);
     if (res.ok) {
-      showNotice('Christmas Season XP reward claimed!');
+      showNotice('New Year 2027 Mission reward claimed!');
     } else if (res.error) {
       showNotice(res.error);
     }
@@ -58,14 +58,14 @@ export function DailyPage() {
       <div className="bm-card rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-2">
           <p className="text-xs font-medium opacity-80">
-            Daily & Seasonal Progress Tracker ·{' '}
+            Daily & New Year 2027 Missions ·{' '}
             {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold">
-            {t('dailyQuests')} & Seasonal XP
+            {t('dailyQuests')} & New Year 2027
           </h1>
           <p className="text-sm opacity-85 max-w-xl">
-            Finish daily quests, earn Weekly XP Awards, and unlock Christmas Season Frost Coins & Gems.
+            Finish daily quests, earn Weekly XP Awards, and complete New Year 2027 missions for Coins, Gems & Frost Coins.
           </p>
         </div>
 
@@ -146,7 +146,7 @@ export function DailyPage() {
               <Sparkles className="w-5 h-5" style={{ color: 'var(--bm-frost-color)' }} />
               <div>
                 <h2 className="font-display text-xl font-bold">{t('christmasXpTitle')}</h2>
-                <p className="text-xs opacity-75">Every game adds 50% XP to the Winter Season Track</p>
+                <p className="text-xs opacity-75">Every completed game adds 50% XP toward New Year 2027 rewards</p>
               </div>
             </div>
             <span className="font-mono-num text-sm font-bold" style={{ color: 'var(--bm-frost-color)' }}>

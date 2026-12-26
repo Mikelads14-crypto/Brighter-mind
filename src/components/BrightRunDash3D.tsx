@@ -36,11 +36,11 @@ const _tmpVecA = new THREE.Vector3();
 const _tmpVecB = new THREE.Vector3();
 
 const ENDLESS_BIOMES = [
-  { name: 'Christmas Village', sky: '#0b2b20', ground: '#e2f4ea' },
-  { name: 'Frost Glacier', sky: '#0c4a6e', ground: '#bae6fd' },
-  { name: 'Paris Twilight', sky: '#4c1d95', ground: '#f97316' },
-  { name: 'Cosmic Nebula', sky: '#1e1b4b', ground: '#0891b2' },
-  { name: 'Candy Cane Eve', sky: '#5c141c', ground: '#dcfce7' },
+  { name: 'Midnight Boulevard', sky: '#051229', fog: '#081b3b', ground: '#0b1628', accent: '#f5c451' },
+  { name: 'Blue Hour Coast', sky: '#082044', fog: '#0e3263', ground: '#0b1c33', accent: '#38bdf8' },
+  { name: 'Golden Sunrise', sky: '#24254a', fog: '#3d345c', ground: '#15192b', accent: '#fbbf24' },
+  { name: 'Downtown Rain', sky: '#071627', fog: '#0d2238', ground: '#07101c', accent: '#60a5fa' },
+  { name: 'Harbor Lights 2027', sky: '#03112b', fog: '#07224d', ground: '#061124', accent: '#facc15' },
 ];
 
 interface SavedRunnerState {
@@ -137,7 +137,7 @@ interface CollectSpark {
   life: number;
 }
 
-function createTrackTextures(groundHex: string): {
+function createTrackTextures(accentHex: string): {
   colorTex: THREE.CanvasTexture;
   roughTex: THREE.CanvasTexture;
 } {
@@ -152,98 +152,167 @@ function createTrackTextures(groundHex: string): {
   const rctx = roughCanvas.getContext('2d');
 
   if (ctx && rctx) {
-    // Rich dark alpine asphalt & salted frosted cobblestone road
-    ctx.fillStyle = '#0f172a';
+    // Realistic dark fine-grain wet asphalt road surface
+    ctx.fillStyle = '#111827';
     ctx.fillRect(0, 0, 512, 512);
-    rctx.fillStyle = '#9ca3af';
+    rctx.fillStyle = '#8c8c8c';
     rctx.fillRect(0, 0, 512, 512);
 
-    // Subtle salted cobblestone courses across lanes
-    for (let row = 0; row < 32; row++) {
-      const y = row * 16;
-      const offset = (row % 2) * 16;
-      for (let col = -1; col < 17; col++) {
-        const x = col * 32 + offset;
-        const shade = ((row * 17 + col * 31) % 5) * 4;
-        ctx.fillStyle = `rgb(${18 + shade}, ${26 + shade}, ${42 + shade})`;
-        ctx.fillRect(x + 2, y + 2, 28, 12);
-        rctx.fillStyle = `rgb(${115 + shade * 6}, ${115 + shade * 6}, ${115 + shade * 6})`;
-        rctx.fillRect(x + 2, y + 2, 28, 12);
+    // Asphalt mineral aggregate grain
+    for (let i = 0; i < 6500; i++) {
+      const x = (i * 197 + 13) % 512;
+      const y = (i * 353 + 29) % 512;
+      const tone = 16 + ((i * 31) % 24);
+      ctx.fillStyle = `rgb(${tone}, ${tone + 5}, ${tone + 14})`;
+      ctx.fillRect(x, y, 2, 2);
+      if (i % 2 === 0) {
+        const rt = 95 + ((i * 17) % 80);
+        rctx.fillStyle = `rgb(${rt}, ${rt}, ${rt})`;
+        rctx.fillRect(x, y, 2, 2);
       }
     }
 
-    // Subtle frosted tread & center lane accent glow
-    ctx.fillStyle = groundHex;
-    ctx.globalAlpha = 0.14;
-    ctx.fillRect(0, 0, 32, 512);
-    ctx.fillRect(480, 0, 32, 512);
-    ctx.globalAlpha = 1;
+    // Realistic tire-wear glossy darker tracks down each of the 3 running lanes
+    const laneCenters = [88, 256, 424];
+    for (const cx of laneCenters) {
+      const wearGrad = ctx.createLinearGradient(cx - 55, 0, cx + 55, 0);
+      wearGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      wearGrad.addColorStop(0.5, 'rgba(5,8,16,0.45)');
+      wearGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = wearGrad;
+      ctx.fillRect(cx - 55, 0, 110, 512);
 
-    // Snowdrift edges along track shoulders
-    for (let y = 0; y < 512; y += 8) {
-      const wobble = Math.sin(y * 0.08) * 6 + 18;
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(0, y, wobble, 8);
-      ctx.fillRect(512 - wobble, y, wobble, 8);
-      rctx.fillStyle = '#e5e7eb';
-      rctx.fillRect(0, y, wobble, 8);
-      rctx.fillRect(512 - wobble, y, wobble, 8);
+      // Wet sheen roughness along tire tracks (lower value = smoother reflections)
+      const rGrad = rctx.createLinearGradient(cx - 50, 0, cx + 50, 0);
+      rGrad.addColorStop(0, 'rgba(70,70,70,0)');
+      rGrad.addColorStop(0.5, 'rgba(48,48,48,0.85)');
+      rGrad.addColorStop(1, 'rgba(70,70,70,0)');
+      rctx.fillStyle = rGrad;
+      rctx.fillRect(cx - 50, 0, 100, 512);
     }
 
-    // Reflective lane dashes & crisp blue edge guide strips
-    ctx.fillStyle = '#f8fafc';
-    for (const lx of [170, 341]) {
-      for (let y = 14; y < 512; y += 64) {
-        ctx.fillRect(lx - 4, y, 8, 34);
-        rctx.fillStyle = '#4b5563';
-        rctx.fillRect(lx - 4, y, 8, 34);
+    // Subtle concrete sidewalks / curbs along both edges
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, 0, 26, 512);
+    ctx.fillRect(486, 0, 26, 512);
+    rctx.fillStyle = '#d4d4d8';
+    rctx.fillRect(0, 0, 26, 512);
+    rctx.fillRect(486, 0, 26, 512);
+
+    // Curb slab joints
+    ctx.fillStyle = '#1e293b';
+    for (let y = 0; y < 512; y += 64) {
+      ctx.fillRect(0, y, 26, 3);
+      ctx.fillRect(486, y, 26, 3);
+    }
+
+    // Crisp double gold highway shoulder lines (2027 Royal Blue & Gold signature)
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(30, 0, 5, 512);
+    ctx.fillRect(477, 0, 5, 512);
+    ctx.fillStyle = 'rgba(245, 196, 81, 0.55)';
+    ctx.fillRect(39, 0, 3, 512);
+    ctx.fillRect(470, 0, 3, 512);
+    rctx.fillStyle = '#404040';
+    rctx.fillRect(30, 0, 12, 512);
+    rctx.fillRect(470, 0, 12, 512);
+
+    // Reflective dashed white lane dividers
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.92)';
+    rctx.fillStyle = '#333333';
+    for (const lx of [171, 341]) {
+      for (let y = 18; y < 512; y += 128) {
+        ctx.fillRect(lx - 4, y, 8, 56);
+        rctx.fillRect(lx - 4, y, 8, 56);
       }
     }
-
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(22, 0, 5, 512);
-    ctx.fillRect(485, 0, 5, 512);
   }
 
   const colorTex = new THREE.CanvasTexture(colorCanvas);
   colorTex.colorSpace = THREE.SRGBColorSpace;
   colorTex.wrapS = THREE.RepeatWrapping;
   colorTex.wrapT = THREE.RepeatWrapping;
-  colorTex.repeat.set(1, 10);
+  colorTex.repeat.set(1, 8);
 
   const roughTex = new THREE.CanvasTexture(roughCanvas);
   roughTex.wrapS = THREE.RepeatWrapping;
   roughTex.wrapT = THREE.RepeatWrapping;
-  roughTex.repeat.set(1, 10);
+  roughTex.repeat.set(1, 8);
 
   return { colorTex, roughTex };
 }
 
-function createSnowFieldTexture(): THREE.CanvasTexture {
+function createSideRoadTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
-  c.height = 256;
+  c.height = 512;
   const ctx = c.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#eef6fb';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 420; i++) {
-      const x = (i * 73) % 256;
-      const y = (i * 137) % 256;
-      const w = 14 + (i % 18);
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(203, 213, 225, 0.35)' : 'rgba(255, 255, 255, 0.45)';
-      ctx.fillRect(x, y, w, 2);
+    ctx.fillStyle = '#141923';
+    ctx.fillRect(0, 0, 256, 512);
+    for (let i = 0; i < 2400; i++) {
+      const x = (i * 131 + 7) % 256;
+      const y = (i * 293 + 17) % 512;
+      const v = 18 + ((i * 23) % 18);
+      ctx.fillStyle = `rgb(${v}, ${v + 4}, ${v + 10})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    // Concrete road edge curbs
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, 0, 14, 512);
+    ctx.fillRect(242, 0, 14, 512);
+    // Double yellow median line down center of the 2-lane side avenue
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(122, 0, 4, 512);
+    ctx.fillRect(130, 0, 4, 512);
+    // Dashed white outer lane markers
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.78)';
+    for (let y = 16; y < 512; y += 96) {
+      ctx.fillRect(66, y, 3, 38);
+      ctx.fillRect(187, y, 3, 38);
     }
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(18, 18);
+  tex.repeat.set(1, 8);
   return tex;
 }
 
-function createSnowflakeSpriteTexture(): THREE.CanvasTexture {
+function createCityGroundTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#141b29';
+    ctx.fillRect(0, 0, 256, 256);
+    // Concrete sidewalk slabs & paving seams
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+    ctx.lineWidth = 2;
+    for (let x = 0; x <= 256; x += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 256);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= 256; y += 32) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(256, y);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(22, 16);
+  return tex;
+}
+
+function createParticleDotTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 64;
@@ -251,8 +320,8 @@ function createSnowflakeSpriteTexture(): THREE.CanvasTexture {
   if (ctx) {
     const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
     grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-    grad.addColorStop(0.45, 'rgba(224, 242, 254, 0.72)');
-    grad.addColorStop(1, 'rgba(224, 242, 254, 0)');
+    grad.addColorStop(0.4, 'rgba(255, 240, 190, 0.78)');
+    grad.addColorStop(1, 'rgba(255, 240, 190, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 64, 64);
   }
@@ -261,259 +330,428 @@ function createSnowflakeSpriteTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createCabinWallTexture(baseHex: string, trimHex: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = baseHex;
-    ctx.fillRect(0, 0, 256, 256);
-    for (let y = 0; y < 256; y += 16) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
-      ctx.fillRect(0, y, 256, 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
-      ctx.fillRect(0, y + 2, 256, 2);
-    }
-    ctx.fillStyle = trimHex;
-    ctx.fillRect(0, 0, 12, 256);
-    ctx.fillRect(244, 0, 12, 256);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
-}
+function createSkyscraperFacadeTexture(variant: number): {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+  style: 'glass' | 'limestone' | 'brick' | 'basalt';
+} {
+  const w = 256;
+  const h = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = w;
+  colorCanvas.height = h;
+  const ctx = colorCanvas.getContext('2d');
 
-function buildEvergreenPineTree(scale = 1): THREE.Group {
-  const tree = new THREE.Group();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.88 });
-  const needleMat = new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.82 });
-  const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.92 });
-  const starMat = new THREE.MeshStandardMaterial({
-    color: 0xfacc15,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.95,
-    roughness: 0.2,
-  });
+  const emCanvas = document.createElement('canvas');
+  emCanvas.width = w;
+  emCanvas.height = h;
+  const ectx = emCanvas.getContext('2d');
 
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.1, 8), trunkMat);
-  trunk.position.y = 0.55;
-  trunk.castShadow = true;
-  tree.add(trunk);
-
-  const tiers = [
-    { y: 1.5, r: 1.2, h: 1.55 },
-    { y: 2.35, r: 0.94, h: 1.35 },
-    { y: 3.1, r: 0.66, h: 1.15 },
+  const styles: Array<'glass' | 'limestone' | 'brick' | 'basalt'> = [
+    'glass',
+    'limestone',
+    'brick',
+    'basalt',
   ];
-  for (const tier of tiers) {
-    const foliage = new THREE.Mesh(new THREE.ConeGeometry(tier.r, tier.h, 9), needleMat);
-    foliage.position.y = tier.y;
-    foliage.castShadow = true;
-    tree.add(foliage);
+  const style = styles[variant % styles.length];
+  const wallPalette: Record<typeof style, string> = {
+    glass: '#1a2639',
+    limestone: '#6b655c',
+    brick: '#5b3328',
+    basalt: '#2b303a',
+  };
 
-    const snowTip = new THREE.Mesh(new THREE.ConeGeometry(tier.r * 0.72, tier.h * 0.42, 9), snowCapMat);
-    snowTip.position.y = tier.y + tier.h * 0.31;
-    tree.add(snowTip);
+  if (ctx && ectx) {
+    ctx.fillStyle = wallPalette[style];
+    ctx.fillRect(0, 0, w, h);
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, w, h);
+
+    // Subtle stone/brick masonry grain
+    for (let i = 0; i < 1800; i++) {
+      const gx = (i * 97 + variant * 13) % w;
+      const gy = (i * 193 + variant * 29) % h;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
+      ctx.fillRect(gx, gy, style === 'brick' ? 6 : 3, 2);
+    }
+
+    const cols = style === 'glass' ? 7 : style === 'brick' ? 5 : 6;
+    const rows = 18;
+    const cellW = w / cols;
+    const cellH = h / rows;
+    const padX = style === 'glass' ? 4 : 7;
+    const padY = style === 'glass' ? 6 : 7;
+
+    // Concrete/stone horizontal floor spandrels & window ledges
+    for (let r = 0; r < rows; r++) {
+      ctx.fillStyle =
+        style === 'limestone'
+          ? 'rgba(214, 207, 195, 0.25)'
+          : style === 'brick'
+            ? 'rgba(203, 193, 178, 0.28)'
+            : 'rgba(148, 163, 184, 0.2)';
+      ctx.fillRect(0, r * cellH, w, 3);
+    }
+
+    for (let r = 1; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const hash = (r * 41 + c * 79 + variant * 23) % 100;
+        const lit = hash < (style === 'glass' ? 56 : 44);
+        const warm = hash % 4 !== 0;
+        const wx = c * cellW + padX;
+        const wy = r * cellH + padY;
+        const ww = cellW - padX * 2;
+        const wh = cellH - padY * 1.35;
+
+        // Window recess frame
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(wx - 1.5, wy - 1.5, ww + 3, wh + 3);
+
+        if (lit) {
+          const brightness = 0.55 + (hash % 42) / 100;
+          const roomFill = warm
+            ? `rgba(255, ${210 + (hash % 32)}, ${135 + (hash % 45)}, ${brightness})`
+            : `rgba(186, 224, 253, ${brightness * 0.85})`;
+          ctx.fillStyle = roomFill;
+          ctx.fillRect(wx, wy, ww, wh);
+          ectx.fillStyle = roomFill;
+          ectx.fillRect(wx, wy, ww, wh);
+
+          // Interior Venetian blind / ceiling shadow detail at top of lit panes
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+          ctx.fillRect(wx, wy, ww, wh * ((hash % 3) * 0.14 + 0.12));
+          ectx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+          ectx.fillRect(wx, wy, ww, wh * ((hash % 3) * 0.14 + 0.12));
+        } else {
+          // Dark reflective sky-tinted architectural glass pane
+          const paneGrad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+          paneGrad.addColorStop(0, 'rgba(30, 52, 84, 0.85)');
+          paneGrad.addColorStop(1, 'rgba(12, 20, 36, 0.92)');
+          ctx.fillStyle = paneGrad;
+          ctx.fillRect(wx, wy, ww, wh);
+        }
+
+        // Window mullion divider + limestone sill on masonry towers
+        if (style !== 'glass') {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.fillRect(wx + ww * 0.5 - 0.8, wy, 1.6, wh);
+          ctx.fillStyle = 'rgba(214, 211, 209, 0.45)';
+          ctx.fillRect(wx - 2, wy + wh, ww + 4, 2.5);
+        }
+      }
+    }
+
+    // Crisp aluminum/stone vertical structural piers
+    ctx.fillStyle =
+      style === 'limestone'
+        ? 'rgba(214, 208, 198, 0.22)'
+        : style === 'glass'
+          ? 'rgba(148, 163, 184, 0.24)'
+          : 'rgba(15, 23, 42, 0.22)';
+    for (let c = 0; c <= cols; c++) {
+      ctx.fillRect(c * cellW - 1.5, 0, 3, h);
+    }
   }
 
-  const topper = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), starMat);
-  topper.position.y = 3.8;
-  tree.add(topper);
-
-  tree.scale.setScalar(scale);
-  return tree;
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const emissiveMap = new THREE.CanvasTexture(emCanvas);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emissiveMap, style };
 }
 
-function buildChristmasHouseGroup(
+function buildModernCityBlock(
   variant: number,
   facingSide: 1 | -1,
-  smokePuffsOut: THREE.Mesh[],
+  facadeBank: Array<{
+    map: THREE.CanvasTexture;
+    emissiveMap: THREE.CanvasTexture;
+    style: 'glass' | 'limestone' | 'brick' | 'basalt';
+  }>,
 ): THREE.Group {
-  const house = new THREE.Group();
-  const wallCombos = [
-    { base: '#7f1d1d', trim: '#451a03' },
-    { base: '#92400e', trim: '#78350f' },
-    { base: '#1e3a8a', trim: '#f1f5f9' },
-    { base: '#065f46', trim: '#451a03' },
-  ];
-  const combo = wallCombos[variant % wallCombos.length];
-  const wallTex = createCabinWallTexture(combo.base, combo.trim);
+  const block = new THREE.Group();
+  const fTex = facadeBank[variant % facadeBank.length];
+  const fTex2 = facadeBank[(variant + 1) % facadeBank.length];
 
-  const wallMat = new THREE.MeshStandardMaterial({
-    map: wallTex,
-    roughness: 0.82,
-    metalness: 0.04,
+  const mainW = 5.8 + (variant % 2) * 0.8;
+  const mainD = 9.4 + (variant % 3) * 0.9;
+  const mainH = 14 + (variant % 4) * 5.2;
+
+  const isMasonry = fTex.style === 'brick' || fTex.style === 'limestone';
+  const towerMat = new THREE.MeshStandardMaterial({
+    map: fTex.map,
+    emissiveMap: fTex.emissiveMap,
+    emissive: new THREE.Color(0xfff4d6),
+    emissiveIntensity: 0.78,
+    roughness: isMasonry ? 0.72 : 0.34,
+    metalness: isMasonry ? 0.12 : 0.56,
   });
-  const plinthMat = new THREE.MeshStandardMaterial({
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: fTex.style === 'limestone' ? 0x57534e : fTex.style === 'brick' ? 0x3b2a26 : 0x263142,
+    roughness: 0.76,
+    metalness: 0.14,
+  });
+  const stoneTrimMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    roughness: 0.58,
+    metalness: 0.25,
+  });
+  const metalRoofMat = new THREE.MeshStandardMaterial({
     color: 0x475569,
-    roughness: 0.88,
-    metalness: 0.08,
+    roughness: 0.45,
+    metalness: 0.65,
   });
-  const roofSnowMat = new THREE.MeshStandardMaterial({
-    color: 0xf8fafc,
-    roughness: 0.9,
-    metalness: 0.02,
-  });
-  const woodMat = new THREE.MeshStandardMaterial({
-    color: 0x451a03,
-    roughness: 0.78,
-    metalness: 0.08,
-  });
-  const windowGlowMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
+  const shopWindowMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
     emissive: 0xf59e0b,
-    emissiveIntensity: 1.05,
-    roughness: 0.18,
+    emissiveIntensity: 0.65,
+    roughness: 0.25,
+    metalness: 0.2,
   });
-  const wreathMat = new THREE.MeshStandardMaterial({
-    color: 0x15803d,
-    roughness: 0.62,
+  const awningColors = [0x1e3a5f, 0x7c2d12, 0x14532d, 0x334155];
+  const awningMat = new THREE.MeshStandardMaterial({
+    color: awningColors[variant % awningColors.length],
+    roughness: 0.8,
     metalness: 0.08,
   });
-  const redMat = new THREE.MeshStandardMaterial({
-    color: 0xef4444,
-    emissive: 0xdc2626,
-    emissiveIntensity: 0.9,
-    roughness: 0.25,
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: 0xf87171,
+    emissive: 0xef4444,
+    emissiveIntensity: 1.4,
+    roughness: 0.28,
   });
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xfacc15,
-    emissive: 0xeab308,
-    emissiveIntensity: 0.95,
+
+  // Ground-level commercial/lobby podium with warm retail shop windows & pilasters
+  const podiumH = 2.8;
+  const podium = new THREE.Mesh(
+    new THREE.BoxGeometry(mainW + 0.55, podiumH, mainD + 0.45),
+    concreteMat,
+  );
+  podium.position.y = podiumH / 2;
+  podium.receiveShadow = true;
+  podium.castShadow = true;
+  block.add(podium);
+
+  // Illuminated street-level shopfront display glass + mullions
+  for (const zOff of [-mainD * 0.27, mainD * 0.27]) {
+    const shopWin = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 1.75, mainD * 0.34),
+      shopWindowMat,
+    );
+    shopWin.position.set(facingSide * (mainW * 0.5 + 0.24), 1.15, zOff);
+    block.add(shopWin);
+  }
+
+  // Real sloped fabric/metal storefront awnings along sidewalk
+  const awning = new THREE.Mesh(
+    new THREE.BoxGeometry(1.15, 0.14, mainD * 0.84),
+    awningMat,
+  );
+  awning.position.set(facingSide * (mainW * 0.5 + 0.72), 2.38, 0);
+  awning.rotation.z = -facingSide * 0.22;
+  block.add(awning);
+
+  // Concrete ledge cornice above ground podium
+  const ledge = new THREE.Mesh(
+    new THREE.BoxGeometry(mainW + 0.72, 0.24, mainD + 0.62),
+    stoneTrimMat,
+  );
+  ledge.position.y = podiumH + 0.08;
+  block.add(ledge);
+
+  // Main skyscraper shaft
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(mainW, mainH, mainD), [
+    towerMat,
+    towerMat,
+    concreteMat,
+    concreteMat,
+    towerMat,
+    towerMat,
+  ]);
+  tower.position.y = mainH / 2 + podiumH;
+  tower.castShadow = true;
+  block.add(tower);
+
+  // Architectural stone parapet rim at top of tower
+  const parapet = new THREE.Mesh(
+    new THREE.BoxGeometry(mainW + 0.24, 0.42, mainD + 0.24),
+    stoneTrimMat,
+  );
+  parapet.position.y = mainH + podiumH + 0.18;
+  block.add(parapet);
+
+  const roofY = mainH + podiumH + 0.38;
+
+  // Setback upper tier OR mechanical penthouse + real rooftop HVAC/water tower props
+  if (variant % 2 === 0) {
+    const upperMat = new THREE.MeshStandardMaterial({
+      map: fTex2.map,
+      emissiveMap: fTex2.emissiveMap,
+      emissive: new THREE.Color(0xfff4d6),
+      emissiveIntensity: 0.72,
+      roughness: 0.42,
+      metalness: 0.45,
+    });
+    const upperH = 5.4;
+    const upper = new THREE.Mesh(
+      new THREE.BoxGeometry(mainW * 0.68, upperH, mainD * 0.58),
+      upperMat,
+    );
+    upper.position.y = roofY + upperH / 2;
+    block.add(upper);
+
+    const mechBox = new THREE.Mesh(
+      new THREE.BoxGeometry(mainW * 0.34, 1.3, mainD * 0.28),
+      metalRoofMat,
+    );
+    mechBox.position.set(0, roofY + upperH + 0.65, 0);
+    block.add(mechBox);
+
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 3.6, 6), metalRoofMat);
+    spire.position.y = roofY + upperH + 3.0;
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), beaconMat);
+    beacon.position.y = roofY + upperH + 4.85;
+    block.add(spire, beacon);
+  } else {
+    // Rooftop HVAC chiller units & cylindrical cedar/steel water tower
+    const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.25, 2.6), metalRoofMat);
+    hvac.position.set(-facingSide * 0.7, roofY + 0.62, -1.2);
+    const wtLegs = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.85, 1.1, 6), metalRoofMat);
+    wtLegs.position.set(facingSide * 0.8, roofY + 0.55, 1.6);
+    const wtTank = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.8, 12), concreteMat);
+    wtTank.position.set(facingSide * 0.8, roofY + 1.9, 1.6);
+    const wtCap = new THREE.Mesh(new THREE.ConeGeometry(1.02, 0.65, 12), metalRoofMat);
+    wtCap.position.set(facingSide * 0.8, roofY + 3.12, 1.6);
+    block.add(hvac, wtLegs, wtTank, wtCap);
+  }
+
+  // Secondary adjacent urban mid-rise behind main block for deep dense skyline
+  const backH = 11 + ((variant + 1) % 3) * 5.5;
+  const backTower = new THREE.Mesh(new THREE.BoxGeometry(5.6, backH, 7.6), towerMat);
+  backTower.position.set(-facingSide * 7.8, backH / 2, 1.8);
+  block.add(backTower);
+
+  // Sidewalk tree planter / bollard posts along shopfront curb
+  const bollardGeo = new THREE.CylinderGeometry(0.08, 0.1, 0.82, 8);
+  for (let bz = -3.6; bz <= 3.6; bz += 3.6) {
+    const bollard = new THREE.Mesh(bollardGeo, metalRoofMat);
+    bollard.position.set(facingSide * (mainW * 0.5 + 1.35), 0.41, bz);
+    block.add(bollard);
+  }
+
+  return block;
+}
+
+function buildCityCarModel(bodyColorHex: number, isTaxi = false): THREE.Group {
+  const car = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: bodyColorHex,
+    roughness: 0.28,
+    metalness: 0.62,
+  });
+  const cabinGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.16,
+    metalness: 0.85,
+  });
+  const trimDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.68,
+    metalness: 0.22,
+  });
+  const tireMat = new THREE.MeshStandardMaterial({
+    color: 0x111827,
+    roughness: 0.88,
+    metalness: 0.06,
+  });
+  const rimMat = new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    roughness: 0.3,
+    metalness: 0.82,
+  });
+  const headlightMat = new THREE.MeshStandardMaterial({
+    color: 0xfef9c3,
+    emissive: 0xfef08a,
+    emissiveIntensity: 1.65,
+    roughness: 0.2,
+  });
+  const taillightMat = new THREE.MeshStandardMaterial({
+    color: 0xf87171,
+    emissive: 0xef4444,
+    emissiveIntensity: 1.45,
     roughness: 0.22,
   });
-  const greenMat = new THREE.MeshStandardMaterial({
-    color: 0x22c55e,
-    emissive: 0x16a34a,
-    emissiveIntensity: 0.95,
-    roughness: 0.22,
-  });
-  const icicleMat = new THREE.MeshStandardMaterial({
-    color: 0xe0f2fe,
-    emissive: 0x7dd3fc,
-    emissiveIntensity: 0.35,
-    roughness: 0.12,
-    metalness: 0.3,
+  const shadowMat = new THREE.MeshBasicMaterial({
+    color: 0x020617,
     transparent: true,
-    opacity: 0.84,
-  });
-  const smokeMat = new THREE.MeshStandardMaterial({
-    color: 0xe2e8f0,
-    roughness: 0.95,
-    transparent: true,
-    opacity: 0.38,
+    opacity: 0.48,
     depthWrite: false,
   });
 
-  // 1. Stone Cobble Foundation Plinth
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(4.75, 0.38, 4.55), plinthMat);
-  plinth.position.y = 0.19;
-  plinth.receiveShadow = true;
-  house.add(plinth);
+  // Ground contact shadow plane under chassis
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 4.35), shadowMat);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.02;
+  car.add(shadow);
 
-  // 2. Main Textured Timber Cottage Walls
-  const body = new THREE.Mesh(new THREE.BoxGeometry(4.5, 2.95, 4.3), wallMat);
-  body.position.y = 1.85;
-  body.castShadow = true;
-  body.receiveShadow = true;
-  house.add(body);
+  // Lower sculpted body chassis
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.56, 3.95), bodyMat);
+  chassis.position.y = 0.56;
+  chassis.castShadow = true;
+  car.add(chassis);
 
-  // 3. Steep Snow-Blanketed Pitched Roof + Wooden Fascia Overhang
-  const roofUnder = new THREE.Mesh(new THREE.ConeGeometry(3.62, 2.25, 4), woodMat);
-  roofUnder.rotation.y = Math.PI / 4;
-  roofUnder.position.y = 4.36;
-  roofUnder.castShadow = true;
-  house.add(roofUnder);
+  // Front & rear bumpers
+  const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.24, 0.16), trimDarkMat);
+  frontBumper.position.set(0, 0.38, -2.01);
+  const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.24, 0.16), trimDarkMat);
+  rearBumper.position.set(0, 0.38, 2.01);
+  car.add(frontBumper, rearBumper);
 
-  const roofSnow = new THREE.Mesh(new THREE.ConeGeometry(3.66, 2.28, 4), roofSnowMat);
-  roofSnow.rotation.y = Math.PI / 4;
-  roofSnow.position.y = 4.44;
-  house.add(roofSnow);
+  // Cabin greenhouse frame + roof cap
+  const cabinGlass = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.46, 2.08), cabinGlassMat);
+  cabinGlass.position.set(0, 1.04, 0.14);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.08, 1.65), bodyMat);
+  roof.position.set(0, 1.29, 0.18);
+  car.add(cabinGlass, roof);
 
-  // 4. Covered Road-Facing Porch + Timber Columns + Steps
-  const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 2.15), woodMat);
-  porchDeck.position.set(facingSide * 2.55, 0.12, 0);
-  const porchAwning = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.14, 2.3), roofSnowMat);
-  porchAwning.position.set(facingSide * 2.6, 2.18, 0);
-  porchAwning.rotation.z = -facingSide * 0.22;
-  house.add(porchDeck, porchAwning);
-
-  for (const pz of [-0.88, 0.88]) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 1.9, 8), woodMat);
-    col.position.set(facingSide * 2.92, 1.15, pz);
-    house.add(col);
+  if (isTaxi) {
+    const taxiSign = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.15, 0.22), headlightMat);
+    taxiSign.position.set(0, 1.4, -0.1);
+    car.add(taxiSign);
   }
 
-  // 5. Paneled Front Door + Braided Evergreen Wreath + Crimson Bow
-  const door = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.58, 0.94), woodMat);
-  door.position.set(facingSide * 2.26, 1.0, 0);
-  const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.068, 8, 16), wreathMat);
-  wreath.rotation.y = Math.PI / 2;
-  wreath.position.set(facingSide * 2.36, 1.24, 0);
-  const bow = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.18), redMat);
-  bow.position.set(facingSide * 2.39, 1.02, 0);
-  house.add(door, wreath, bow);
-
-  // 6. Warm Glowing Mullioned Multi-Pane Windows + Snowy Sill Boxes
-  const winGeo = new THREE.BoxGeometry(0.12, 0.84, 0.84);
-  const frameGeo = new THREE.BoxGeometry(0.14, 0.92, 0.07);
-  const barHGeo = new THREE.BoxGeometry(0.14, 0.07, 0.92);
-  const sillGeo = new THREE.BoxGeometry(0.22, 0.1, 0.98);
-  for (const wz of [-1.42, 1.42]) {
-    const pane = new THREE.Mesh(winGeo, windowGlowMat);
-    pane.position.set(facingSide * 2.26, 1.95, wz);
-    const barV = new THREE.Mesh(frameGeo, woodMat);
-    barV.position.set(facingSide * 2.28, 1.95, wz);
-    const barH = new THREE.Mesh(barHGeo, woodMat);
-    barH.position.set(facingSide * 2.28, 1.95, wz);
-    const sill = new THREE.Mesh(sillGeo, roofSnowMat);
-    sill.position.set(facingSide * 2.3, 1.48, wz);
-    house.add(pane, barV, barH, sill);
+  // Side mirrors
+  for (const side of [-1, 1] as const) {
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.14), bodyMat);
+    mirror.position.set(side * 0.96, 0.88, -0.58);
+    car.add(mirror);
   }
 
-  // 7. Draped Roof Eave Holiday String Lights + Translucent Icicles
-  const bulbGeo = new THREE.SphereGeometry(0.105, 8, 8);
-  const icicleGeo = new THREE.ConeGeometry(0.055, 0.28, 5);
-  const lightMats = [redMat, goldMat, greenMat];
-  for (let b = 0; b < 7; b++) {
-    const zOff = -1.95 + b * 0.65;
-    const bulb = new THREE.Mesh(bulbGeo, lightMats[b % lightMats.length]);
-    bulb.position.set(facingSide * 2.34, 3.24 - Math.sin((b / 6) * Math.PI) * 0.14, zOff);
-    house.add(bulb);
-
-    if (b % 2 === 0) {
-      const icicle = new THREE.Mesh(icicleGeo, icicleMat);
-      icicle.rotation.x = Math.PI;
-      icicle.position.set(facingSide * 2.38, 3.12, zOff);
-      house.add(icicle);
+  // 4 wheels (rubber tires + metallic hubcaps) resting at y = 0
+  const tireGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 14);
+  tireGeo.rotateZ(Math.PI / 2);
+  const hubGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.26, 10);
+  hubGeo.rotateZ(Math.PI / 2);
+  for (const wx of [-0.88, 0.88]) {
+    for (const wz of [-1.25, 1.22]) {
+      const tire = new THREE.Mesh(tireGeo, tireMat);
+      tire.position.set(wx, 0.32, wz);
+      const hub = new THREE.Mesh(hubGeo, rimMat);
+      hub.position.set(wx, 0.32, wz);
+      car.add(tire, hub);
     }
   }
 
-  // 8. Brick Chimney + Snow Cap + Gently Rising Smoke Puffs
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.45, 0.68), plinthMat);
-  chimney.position.set(-facingSide * 0.9, 4.7, -0.75);
-  const chimneySnow = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.18, 0.8), roofSnowMat);
-  chimneySnow.position.set(-facingSide * 0.9, 5.45, -0.75);
-  house.add(chimney, chimneySnow);
-
-  for (let s = 0; s < 2; s++) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.22 + s * 0.08, 8, 8), smokeMat);
-    puff.position.set(-facingSide * 0.9, 5.75 + s * 0.65, -0.75);
-    puff.userData.baseY = 5.75 + s * 0.65;
-    puff.userData.phase = variant * 1.3 + s * 1.9;
-    house.add(puff);
-    smokePuffsOut.push(puff);
+  // Front headlights (-Z forward) & rear taillights (+Z rear)
+  for (const lx of [-0.62, 0.62]) {
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.08), headlightMat);
+    head.position.set(lx, 0.6, -1.99);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.08), taillightMat);
+    tail.position.set(lx, 0.62, 1.99);
+    car.add(head, tail);
   }
 
-  // 9. Snow-Frosted Evergreen Christmas Tree Standing Beside Cottage
-  const pine = buildEvergreenPineTree(variant % 2 === 0 ? 1.05 : 0.88);
-  pine.position.set(-facingSide * 0.25, 0, 3.35);
-  house.add(pine);
-
-  return house;
+  return car;
 }
 
 export function BrightRunDash3D({
@@ -801,15 +1039,15 @@ export function BrightRunDash3D({
     scene.add(rimLight);
 
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    const { colorTex: trackTex, roughTex: trackRoughTex } = createTrackTextures(initBiome.ground);
+    const { colorTex: trackTex, roughTex: trackRoughTex } = createTrackTextures(initBiome.accent);
     trackTex.anisotropy = maxAniso;
     trackRoughTex.anisotropy = maxAniso;
-    const trackGeo = new THREE.PlaneGeometry(8.6, TRACK_LENGTH);
+    const trackGeo = new THREE.PlaneGeometry(8.8, TRACK_LENGTH);
     const trackMat = new THREE.MeshStandardMaterial({
       map: trackTex,
       roughnessMap: trackRoughTex,
-      roughness: 0.85,
-      metalness: 0.14,
+      roughness: 0.56,
+      metalness: 0.22,
     });
     const trackMesh = new THREE.Mesh(trackGeo, trackMat);
     trackMesh.rotation.x = -Math.PI / 2;
@@ -817,14 +1055,32 @@ export function BrightRunDash3D({
     trackMesh.receiveShadow = true;
     scene.add(trackMesh);
 
-    const snowGroundTex = createSnowFieldTexture();
-    snowGroundTex.anisotropy = maxAniso;
+    const sideRoadTex = createSideRoadTexture();
+    sideRoadTex.anisotropy = maxAniso;
+    const sideRoadGeo = new THREE.PlaneGeometry(4.8, TRACK_LENGTH);
+    const sideRoadMat = new THREE.MeshStandardMaterial({
+      map: sideRoadTex,
+      roughness: 0.58,
+      metalness: 0.18,
+    });
+    const leftRoadMesh = new THREE.Mesh(sideRoadGeo, sideRoadMat);
+    leftRoadMesh.rotation.x = -Math.PI / 2;
+    leftRoadMesh.position.set(-7.1, -0.01, -TRACK_LENGTH / 2 + 12);
+    leftRoadMesh.receiveShadow = true;
+    const rightRoadMesh = new THREE.Mesh(sideRoadGeo, sideRoadMat);
+    rightRoadMesh.rotation.x = -Math.PI / 2;
+    rightRoadMesh.position.set(7.1, -0.01, -TRACK_LENGTH / 2 + 12);
+    rightRoadMesh.receiveShadow = true;
+    scene.add(leftRoadMesh, rightRoadMesh);
+
+    const cityGroundTex = createCityGroundTexture();
+    cityGroundTex.anisotropy = maxAniso;
     const groundGeo = new THREE.PlaneGeometry(160, TRACK_LENGTH);
     const groundMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(initBiome.ground),
-      map: snowGroundTex,
-      roughness: 0.92,
-      metalness: 0.04,
+      map: cityGroundTex,
+      roughness: 0.72,
+      metalness: 0.16,
     });
     const groundMesh = new THREE.Mesh(groundGeo, groundMat);
     groundMesh.rotation.x = -Math.PI / 2;
@@ -832,104 +1088,195 @@ export function BrightRunDash3D({
     groundMesh.receiveShadow = true;
     scene.add(groundMesh);
 
-    // Distant Snow-Capped Mountain Ridge Horizon Silhouette
-    const mountainsGroup = new THREE.Group();
-    const mountainGeo = new THREE.ConeGeometry(16, 22, 6);
-    const mountainSnowGeo = new THREE.ConeGeometry(7.2, 9.5, 6);
-    const mountainMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92 });
-    const mountainCapMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.88 });
-    for (let m = 0; m < 10; m++) {
-      const peak = new THREE.Group();
-      const xPos = -72 + m * 16 + (m % 2 === 0 ? 2 : -2);
-      const scaleH = 0.85 + (m % 3) * 0.35;
-      const bodyM = new THREE.Mesh(mountainGeo, mountainMat);
-      bodyM.position.y = 10 * scaleH;
-      bodyM.scale.set(1 + (m % 2) * 0.25, scaleH, 0.8);
-      const capM = new THREE.Mesh(mountainSnowGeo, mountainCapMat);
-      capM.position.y = 16.8 * scaleH;
-      capM.scale.set(1 + (m % 2) * 0.25, scaleH, 0.8);
-      peak.add(bodyM, capM);
-      peak.position.set(xPos, 0, -96 - (m % 3) * 8);
-      mountainsGroup.add(peak);
+    // Distant Realistic City Skyline Silhouette
+    const skylineGroup = new THREE.Group();
+    const skylineMat = new THREE.MeshStandardMaterial({ color: 0x0b1730, roughness: 0.65, metalness: 0.4 });
+    const skylineGlowMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+    for (let m = 0; m < 16; m++) {
+      const tw = 6 + (m % 3) * 3;
+      const th = 18 + ((m * 11) % 26);
+      const bld = new THREE.Mesh(new THREE.BoxGeometry(tw, th, 4), skylineMat);
+      bld.position.set(-76 + m * 10.2, th / 2, -104 - (m % 3) * 6);
+      skylineGroup.add(bld);
+      if (m % 2 === 0) {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.72, 0.28, 0.35), skylineGlowMat);
+        cap.position.set(-76 + m * 10.2, th - 0.6, -101.8 - (m % 3) * 6);
+        skylineGroup.add(cap);
+      }
     }
-    scene.add(mountainsGroup);
+    scene.add(skylineGroup);
 
-    // Gentle Ambient Drifting Snowfall Particles
-    const snowCount = isSoftwareGl ? 90 : 240;
+    // Subtle Atmospheric City Mist / Golden Bokeh Particles
+    const snowCount = isSoftwareGl ? 70 : 160;
     const snowPositions = new Float32Array(snowCount * 3);
     for (let i = 0; i < snowCount; i++) {
       snowPositions[i * 3] = (Math.random() - 0.5) * 44;
-      snowPositions[i * 3 + 1] = Math.random() * 14 + 0.5;
+      snowPositions[i * 3 + 1] = Math.random() * 14 + 0.8;
       snowPositions[i * 3 + 2] = -Math.random() * 75 + 6;
     }
     const snowGeo = new THREE.BufferGeometry();
     snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
-    const snowSpriteTex = createSnowflakeSpriteTexture();
+    const snowSpriteTex = createParticleDotTexture();
     const snowMat = new THREE.PointsMaterial({
-      size: 0.42,
+      size: 0.22,
       map: snowSpriteTex,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.36,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const snowPoints = new THREE.Points(snowGeo, snowMat);
     scene.add(snowPoints);
 
-    // Victorian Holiday Streetlamps along both shoulders
+    // Pooled Multi-Stage 2027 Sky Fireworks (rocket ascent + dual-shell chrysanthemum & willow bloom)
+    const fwSparksPerBurst = isSoftwareGl ? 54 : 84;
+    const fwConfigs = [
+      { cx: -18, cy: 20, cz: -70, phase: 0.0, color: 0xf5c451, coreColor: 0xffffff },
+      { cx: 19, cy: 23, cz: -78, phase: 0.22, color: 0x38bdf8, coreColor: 0xfef08a },
+      { cx: -2, cy: 26, cz: -86, phase: 0.44, color: 0xf43f5e, coreColor: 0xfef08a },
+      { cx: 14, cy: 19, cz: -66, phase: 0.66, color: 0x34d399, coreColor: 0xffffff },
+      { cx: -12, cy: 24, cz: -82, phase: 0.83, color: 0xc084fc, coreColor: 0xfde047 },
+    ];
+    const fwBursts = fwConfigs.map((cfg) => {
+      const pos = new Float32Array(fwSparksPerBurst * 3);
+      const dirs: Array<[number, number, number]> = [];
+      for (let i = 0; i < fwSparksPerBurst; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const isInner = i >= Math.floor(fwSparksPerBurst * 0.65);
+        const speed = isInner ? 3.0 + Math.random() * 2.2 : 6.2 + Math.random() * 3.8;
+        dirs.push([
+          Math.sin(phi) * Math.cos(theta) * speed,
+          Math.cos(phi) * speed,
+          Math.sin(phi) * Math.sin(theta) * speed * 0.42,
+        ]);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.PointsMaterial({
+        color: cfg.color,
+        size: 1.05,
+        map: snowSpriteTex,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const pts = new THREE.Points(geo, mat);
+      pts.frustumCulled = false;
+      scene.add(pts);
+
+      const corePos = new Float32Array(3);
+      const coreGeo = new THREE.BufferGeometry();
+      coreGeo.setAttribute('position', new THREE.BufferAttribute(corePos, 3));
+      const coreMat = new THREE.PointsMaterial({
+        color: cfg.coreColor,
+        size: 2.2,
+        map: snowSpriteTex,
+        transparent: true,
+        opacity: 1,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const corePts = new THREE.Points(coreGeo, coreMat);
+      corePts.frustumCulled = false;
+      scene.add(corePts);
+
+      return { ...cfg, geo, mat, pts, coreGeo, coreMat, corePts, dirs };
+    });
+
+    // Modern Curved LED Boulevard Streetlamps along both runner curbs
     const decorGroup = new THREE.Group();
-    const lampBaseGeo = new THREE.CylinderGeometry(0.18, 0.28, 0.45, 8);
-    const decorGeo = new THREE.CylinderGeometry(0.08, 0.13, 3.1, 8);
-    const lanternHousingGeo = new THREE.CylinderGeometry(0.28, 0.2, 0.46, 6);
-    const lanternCapGeo = new THREE.ConeGeometry(0.32, 0.24, 6);
+    const lampBaseGeo = new THREE.CylinderGeometry(0.14, 0.22, 0.4, 8);
+    const decorGeo = new THREE.CylinderGeometry(0.065, 0.1, 4.6, 8);
+    const armGeo = new THREE.BoxGeometry(1.05, 0.08, 0.08);
+    const headGeo = new THREE.BoxGeometry(0.55, 0.1, 0.22);
     const decorMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.45,
-      metalness: 0.65,
+      color: 0x334155,
+      roughness: 0.35,
+      metalness: 0.78,
     });
     const decorAccentMat = new THREE.MeshStandardMaterial({
-      color: 0xfef08a,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 1.05,
-      roughness: 0.2,
+      color: 0xfef3c7,
+      emissive: 0xf5c451,
+      emissiveIntensity: 1.45,
+      roughness: 0.15,
     });
     const decorItems: THREE.Group[] = [];
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 12; i++) {
       const pair = new THREE.Group();
       for (const side of [-1, 1] as const) {
-        const sx = side * 4.95;
+        const sx = side * 4.65;
         const base = new THREE.Mesh(lampBaseGeo, decorMat);
-        base.position.set(sx, 0.22, 0);
+        base.position.set(sx, 0.2, 0);
         const post = new THREE.Mesh(decorGeo, decorMat);
-        post.position.set(sx, 1.9, 0);
-        const lantern = new THREE.Mesh(lanternHousingGeo, decorAccentMat);
-        lantern.position.set(sx, 3.55, 0);
-        const cap = new THREE.Mesh(lanternCapGeo, decorMat);
-        cap.position.set(sx, 3.88, 0);
-        pair.add(base, post, lantern, cap);
+        post.position.set(sx, 2.55, 0);
+        const arm = new THREE.Mesh(armGeo, decorMat);
+        arm.position.set(sx - side * 0.5, 4.85, 0);
+        const head = new THREE.Mesh(headGeo, decorAccentMat);
+        head.position.set(sx - side * 0.92, 4.78, 0);
+        pair.add(base, post, arm, head);
       }
-      pair.position.z = 8 - i * 6.5;
+      pair.position.z = 8 - i * 8;
       decorGroup.add(pair);
       decorItems.push(pair);
     }
     scene.add(decorGroup);
 
-    // Pooled Christmas-decorated village houses flanking both sides of the track
+    // Architectural masonry, stone & curtain-wall facade textures shared across city towers
+    const facadeBank = [0, 1, 2, 3].map((v) => createSkyscraperFacadeTexture(v));
+
+    // Realistic City Buildings flanking the side traffic avenues (left/right at x = ±13.2)
     const housesGroup = new THREE.Group();
     const housePairs: THREE.Group[] = [];
-    const smokePuffs: THREE.Mesh[] = [];
     for (let i = 0; i < 6; i++) {
       const row = new THREE.Group();
-      const leftHouse = buildChristmasHouseGroup(i, 1, smokePuffs);
-      leftHouse.position.set(-10.6, 0, 0);
-      const rightHouse = buildChristmasHouseGroup(i + 2, -1, smokePuffs);
-      rightHouse.position.set(10.6, 0, 0);
-      row.add(leftHouse, rightHouse);
+      const leftTower = buildModernCityBlock(i, 1, facadeBank);
+      leftTower.position.set(-13.2, 0, 0);
+      const rightTower = buildModernCityBlock(i + 1, -1, facadeBank);
+      rightTower.position.set(13.2, 0, 0);
+      row.add(leftTower, rightTower);
       row.position.z = 6 - i * 16;
       housesGroup.add(row);
       housePairs.push(row);
     }
     scene.add(housesGroup);
+
+    // Live 3D City Traffic Cars cruising on the flanking avenues + parked curbside cars
+    const trafficGroup = new THREE.Group();
+    const carPalette = [0xfacc15, 0xe2e8f0, 0x1e3a8a, 0xdc2626, 0x0f766e, 0x475569, 0x3b82f6, 0x7c3aed];
+    interface TrafficCar {
+      mesh: THREE.Group;
+      laneX: number;
+      dirZ: -1 | 1; // -1 = drives forward away (-Z), +1 = oncoming toward camera (+Z)
+      speed: number;
+      z: number;
+    }
+    const trafficCars: TrafficCar[] = [];
+    const laneConfigs: Array<{ x: number; dirZ: -1 | 1 }> = [
+      { x: -6.0, dirZ: -1 },
+      { x: -8.1, dirZ: 1 },
+      { x: 6.0, dirZ: -1 },
+      { x: 8.1, dirZ: 1 },
+    ];
+    for (let c = 0; c < 10; c++) {
+      const cfg = laneConfigs[c % laneConfigs.length];
+      const colorHex = carPalette[c % carPalette.length];
+      const carMesh = buildCityCarModel(colorHex, colorHex === 0xfacc15);
+      const startZ = -88 + c * 10.5;
+      carMesh.position.set(cfg.x, 0, startZ);
+      // Forward -Z car faces natural -Z; oncoming +Z car rotates PI to face +Z headlights at camera
+      carMesh.rotation.y = cfg.dirZ === 1 ? Math.PI : 0;
+      trafficGroup.add(carMesh);
+      trafficCars.push({
+        mesh: carMesh,
+        laneX: cfg.x,
+        dirZ: cfg.dirZ,
+        speed: 10.5 + (c % 4) * 2.4,
+        z: startZ,
+      });
+    }
+    scene.add(trafficGroup);
 
     const playerRig = buildRunnerModel(activeRunnerId);
     scene.add(playerRig.group);
@@ -1311,21 +1658,53 @@ export function BrightRunDash3D({
           groundMat.color.set(b.ground);
         }
 
-        trackTex.offset.y -= metersDelta * 0.11;
+        trackTex.offset.y -= metersDelta * 0.088;
         trackRoughTex.offset.y = trackTex.offset.y;
-        snowGroundTex.offset.y -= metersDelta * 0.022;
+        sideRoadTex.offset.y -= metersDelta * 0.088;
+        cityGroundTex.offset.y -= metersDelta * 0.022;
 
-        // Animate gently rising chimney smoke puffs & ambient drifting snow
-        for (const puff of smokePuffs) {
-          const cycle = (elapsed * 0.55 + (puff.userData.phase as number)) % 1;
-          puff.position.y = (puff.userData.baseY as number) + cycle * 1.4;
-          puff.scale.setScalar(0.85 + cycle * 0.75);
+        // Animate pooled 2-stage New Year 2027 sky fireworks (launch rocket -> expanding bloom)
+        for (const fw of fwBursts) {
+          const cycle = (elapsed * 0.24 + fw.phase) % 1;
+          const attr = fw.geo.getAttribute('position') as THREE.BufferAttribute;
+          const coreAttr = fw.coreGeo.getAttribute('position') as THREE.BufferAttribute;
+          if (cycle < 0.2) {
+            const p = cycle / 0.2;
+            const riseY = 5 + (fw.cy - 5) * (1 - (1 - p) * (1 - p));
+            fw.mat.opacity = 0.0;
+            fw.coreMat.opacity = 0.95;
+            fw.coreMat.size = 1.6;
+            coreAttr.setXYZ(0, fw.cx, riseY, fw.cz);
+            coreAttr.needsUpdate = true;
+          } else {
+            const t = (cycle - 0.2) / 0.8;
+            const dragSpread = (1 - Math.exp(-3.1 * t)) * 1.95;
+            const droop = t * t * 5.2;
+            const shimmer = Math.max(0, 1 - t * 1.12);
+            fw.mat.opacity = shimmer * 0.96;
+            fw.coreMat.opacity = Math.max(0, 1 - t * 3.8);
+            fw.coreMat.size = 2.6 * (1 - t * 0.4);
+            coreAttr.setXYZ(0, fw.cx, fw.cy, fw.cz);
+            coreAttr.needsUpdate = true;
+            for (let i = 0; i < fwSparksPerBurst; i++) {
+              const [vx, vy, vz] = fw.dirs[i];
+              attr.setXYZ(
+                i,
+                fw.cx + vx * dragSpread,
+                fw.cy + vy * dragSpread - droop,
+                fw.cz + vz * dragSpread,
+              );
+            }
+            attr.needsUpdate = true;
+          }
         }
+
+        // Subtle atmospheric city rain / bokeh drift
         const snowAttr = snowGeo.getAttribute('position') as THREE.BufferAttribute;
         for (let i = 0; i < snowCount; i++) {
-          let sy = snowAttr.getY(i) - dt * 2.1;
-          let sz = snowAttr.getZ(i) + metersDelta * 0.65;
-          if (sy < 0.2) sy = 14.5;
+          let sy = snowAttr.getY(i) - dt * 1.4;
+          let sz = snowAttr.getZ(i) + metersDelta * 0.72;
+          if (sy < 0.4) sy = 14.5;
           if (sz > 8) sz = -68;
           snowAttr.setY(i, sy);
           snowAttr.setZ(i, sz);
@@ -1335,7 +1714,7 @@ export function BrightRunDash3D({
         for (const pair of decorItems) {
           pair.position.z += metersDelta;
           if (pair.position.z > 10) {
-            pair.position.z -= 14 * 6.5;
+            pair.position.z -= 12 * 8;
           }
         }
         for (const row of housePairs) {
@@ -1343,6 +1722,15 @@ export function BrightRunDash3D({
           if (row.position.z > 14) {
             row.position.z -= 6 * 16;
           }
+        }
+        for (const car of trafficCars) {
+          car.z += (metersDelta + car.dirZ * car.speed * dt);
+          if (car.z > 16) {
+            car.z -= 105;
+          } else if (car.z < -89) {
+            car.z += 105;
+          }
+          car.mesh.position.z = car.z;
         }
 
         const targetX = g.targetLane * LANE_X;
@@ -1515,16 +1903,59 @@ export function BrightRunDash3D({
           }
         }
 
-        // Dynamic speed-responsive FOV & smooth lateral camera tracking
-        const targetFov = 55 + Math.min(6, (worldSpeed - 14.8) * 0.3);
+        // Dynamic speed-responsive FOV, subtle run bob, & smooth banking camera tracking
+        const targetFov = 55 + Math.min(7, (worldSpeed - 14.8) * 0.34);
         if (Math.abs(camera.fov - targetFov) > 0.05) {
           camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 5, dt);
           camera.updateProjectionMatrix();
         }
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, g.playerX * 0.42, 7, dt);
-        camera.lookAt(g.playerX * 0.25, 1.35, -10);
+        const strideBob = g.playerY <= 0.05 && g.slideTimer <= 0 ? Math.sin(g.distance * 1.65) * 0.09 : 0;
+        const targetCamY = 4.05 + strideBob + (g.playerY * 0.22);
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, g.playerX * 0.45, 7, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, targetCamY, 10, dt);
+        camera.lookAt(g.playerX * 0.26, 1.38 + strideBob * 0.35, -10);
       } else {
         playerRig.group.position.set(0, 0, 0);
+        // Idle fireworks & city traffic showcase on ready screen
+        for (const car of trafficCars) {
+          car.z += car.dirZ * car.speed * dt;
+          if (car.z > 16) car.z -= 105;
+          else if (car.z < -89) car.z += 105;
+          car.mesh.position.z = car.z;
+        }
+        for (const fw of fwBursts) {
+          const cycle = (elapsed * 0.24 + fw.phase) % 1;
+          const attr = fw.geo.getAttribute('position') as THREE.BufferAttribute;
+          const coreAttr = fw.coreGeo.getAttribute('position') as THREE.BufferAttribute;
+          if (cycle < 0.2) {
+            const p = cycle / 0.2;
+            const riseY = 5 + (fw.cy - 5) * (1 - (1 - p) * (1 - p));
+            fw.mat.opacity = 0.0;
+            fw.coreMat.opacity = 0.95;
+            fw.coreMat.size = 1.6;
+            coreAttr.setXYZ(0, fw.cx, riseY, fw.cz);
+            coreAttr.needsUpdate = true;
+          } else {
+            const t = (cycle - 0.2) / 0.8;
+            const dragSpread = (1 - Math.exp(-3.1 * t)) * 1.95;
+            const droop = t * t * 5.2;
+            fw.mat.opacity = Math.max(0, 1 - t * 1.12) * 0.96;
+            fw.coreMat.opacity = Math.max(0, 1 - t * 3.8);
+            fw.coreMat.size = 2.6 * (1 - t * 0.4);
+            coreAttr.setXYZ(0, fw.cx, fw.cy, fw.cz);
+            coreAttr.needsUpdate = true;
+            for (let i = 0; i < fwSparksPerBurst; i++) {
+              const [vx, vy, vz] = fw.dirs[i];
+              attr.setXYZ(
+                i,
+                fw.cx + vx * dragSpread,
+                fw.cy + vy * dragSpread - droop,
+                fw.cz + vz * dragSpread,
+              );
+            }
+            attr.needsUpdate = true;
+          }
+        }
       }
 
       shieldMesh.visible = powerActive || g.shieldTimer > 0;
@@ -1586,7 +2017,18 @@ export function BrightRunDash3D({
       disposeObject3D(playerRig.group);
       disposeObject3D(decorGroup);
       disposeObject3D(housesGroup);
-      disposeObject3D(mountainsGroup);
+      disposeObject3D(trafficGroup);
+      disposeObject3D(skylineGroup);
+      facadeBank.forEach((f) => {
+        f.map.dispose();
+        f.emissiveMap.dispose();
+      });
+      fwBursts.forEach((fw) => {
+        fw.geo.dispose();
+        fw.mat.dispose();
+        fw.coreGeo.dispose();
+        fw.coreMat.dispose();
+      });
       sparks.forEach((s) => scene.remove(s.mesh));
       obstacles.forEach((o) => scene.remove(o.mesh));
       pickups.forEach((p) => scene.remove(p.mesh));
@@ -1594,9 +2036,12 @@ export function BrightRunDash3D({
       trackMat.dispose();
       trackTex.dispose();
       trackRoughTex.dispose();
+      sideRoadGeo.dispose();
+      sideRoadMat.dispose();
+      sideRoadTex.dispose();
       groundGeo.dispose();
       groundMat.dispose();
-      snowGroundTex.dispose();
+      cityGroundTex.dispose();
       snowGeo.dispose();
       snowMat.dispose();
       snowSpriteTex.dispose();
@@ -1604,8 +2049,8 @@ export function BrightRunDash3D({
       sparkMat.dispose();
       decorGeo.dispose();
       lampBaseGeo.dispose();
-      lanternHousingGeo.dispose();
-      lanternCapGeo.dispose();
+      armGeo.dispose();
+      headGeo.dispose();
       decorMat.dispose();
       decorAccentMat.dispose();
       shieldGeo.dispose();
@@ -1736,15 +2181,15 @@ export function BrightRunDash3D({
 
         {phase === 'ready' && !webglError && (
           <div className="absolute inset-0 bg-slate-950/82 flex flex-col items-center justify-center p-4 sm:p-6 text-center text-white space-y-3 sm:space-y-4">
-            <span className="text-[11px] uppercase tracking-widest font-bold text-cyan-300">
-              Endless Christmas 3D Mode · 2 Hearts · Auto-Resume
+            <span className="text-[11px] uppercase tracking-widest font-bold text-amber-300">
+              BrightRun 2027 · Realistic 3D City Run · 2 Hearts · Auto-Resume
             </span>
             <h2 className="font-display text-2xl sm:text-3xl font-extrabold">
-              BrightRun Holiday Endless 3D
+              BrightRun 2027 City Dash
             </h2>
             <div className="max-w-md space-y-1.5 text-xs sm:text-sm text-white/85">
               <p>
-                Dash past Christmas-decorated village houses as <strong>{activeRunnerObj.name}</strong>! Switch lanes (<strong>A/D or Left/Right</strong>), Jump (<strong>Space/Up</strong>), Slide (<strong>Down/S</strong>), and grab <strong>Magnet</strong> &amp; <strong>Shield</strong> pickups.
+                Sprint down the wet-asphalt midnight boulevard beneath realistic stone &amp; glass city buildings, flowing street traffic, and 2027 fireworks as <strong>{activeRunnerObj.name}</strong>! Switch lanes (<strong>A/D or Left/Right</strong>), Jump (<strong>Space/Up</strong>), Slide (<strong>Down/S</strong>), and grab <strong>Magnet</strong> &amp; <strong>Shield</strong> pickups.
               </p>
               <p className="text-amber-300 font-semibold">
                 Character Power — {activeRunnerObj.powerName}: {activeRunnerObj.powerDescription}

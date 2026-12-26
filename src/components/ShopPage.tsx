@@ -24,6 +24,8 @@ import { useApp, type PurchaseCurrency } from '../context/AppContext';
 import {
   BACKGROUND_OPTIONS,
   BOARD_STYLE_OPTIONS,
+  PLUS_DEFAULT_THEMES,
+  PRO_DEFAULT_THEMES,
   PURCHASABLE_GAMES,
   RUNNER_CHARACTERS,
   THEME_OPTIONS,
@@ -297,15 +299,16 @@ export function ShopPage() {
                   className="bm-card rounded-2xl overflow-hidden flex flex-col justify-between"
                 >
                   <div
-                    className="h-40 relative overflow-hidden"
+                    className="h-40 relative overflow-hidden group"
                     style={{ background: bg.fallbackGradient }}
                   >
                     {bg.imagePath && !failedBg[bg.id] ? (
                       <img
                         src={bg.imagePath}
                         alt={bg.name}
+                        referrerPolicy="no-referrer"
                         onError={() => setFailedBg((prev) => ({ ...prev, [bg.id]: true }))}
-                        className={`w-full h-full object-cover ${backdropClass}`}
+                        className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04] ${backdropClass}`}
                       />
                     ) : bg.id !== 'clean-surface' ? (
                       <ScenicArtwork bgId={bg.id} />
@@ -537,7 +540,11 @@ export function ShopPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {visibleThemes.map((t) => {
               const isFree = t.priceCoins <= 0 && t.priceGems <= 0 && t.priceFrostCoins <= 0;
-              const unlocked = isSuperAdmin || isFree || user.unlockedThemes.includes(t.id);
+              const isTierUnlocked =
+                effectiveTier === 'ultra' ||
+                (effectiveTier === 'pro' && PRO_DEFAULT_THEMES.includes(t.id)) ||
+                (effectiveTier === 'plus' && PLUS_DEFAULT_THEMES.includes(t.id));
+              const unlocked = isSuperAdmin || isFree || isTierUnlocked || user.unlockedThemes.includes(t.id);
               const active = user.activeTheme === t.id;
               return (
                 <div

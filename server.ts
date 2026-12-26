@@ -43,6 +43,7 @@ try {
 type ColorMode = 'dark' | 'light';
 type SubscriptionTier = 'free' | 'plus' | 'pro' | 'ultra';
 type ThemeId =
+  | 'blue-gold'
   | 'purple-gold'
   | 'frost'
   | 'halloween'
@@ -94,6 +95,10 @@ type BoardStyleId =
   | 'obsidian-ruby';
 type PurchasableGameId = 'water-sort' | 'ludo' | 'monopoly';
 type BackgroundId =
+  | 'new-year-2027-gold-blue'
+  | 'new-year-fireworks-harbor'
+  | 'midnight-countdown-2027'
+  | 'aurora-new-year-2027'
   | 'purple-gold-geo'
   | 'frost-glacier'
   | 'halloween-manor'
@@ -243,6 +248,7 @@ interface ServerUserRecord {
 }
 
 const VALID_THEMES: ThemeId[] = [
+  'blue-gold',
   'purple-gold',
   'frost',
   'halloween',
@@ -287,13 +293,59 @@ const VALID_THEMES: ThemeId[] = [
 ];
 
 const PLUS_DEFAULT_THEMES: ThemeId[] = [
+  'blue-gold',
   'purple-gold',
   'frost',
   'ocean-blue',
   'emerald-aurora',
+  'lavender-cloud',
+  'sunset-amber',
+  'cyber-cherry',
+  'sahara-dusk',
+];
+
+const PRO_DEFAULT_THEMES: ThemeId[] = [
+  'blue-gold',
+  'purple-gold',
+  'frost',
+  'halloween',
+  'christmas',
+  'ocean-blue',
+  'sunset-amber',
+  'emerald-aurora',
+  'cyber-cherry',
+  'sahara-dusk',
+  'lavender-cloud',
+  'midnight-carbon',
+  'arctic-mint',
+  'royal-sapphire',
+  'crimson-velvet',
+  'solar-eclipse',
+  'matcha-zen',
+  'cobalt-volt',
+  'rose-quartz',
+  'volcanic-ash',
+  'northern-violet',
+  'golden-ivory',
+  'deep-amethyst',
+  'coral-lagoon',
+  'nordic-slate',
+  'synthwave-dusk',
+  'forest-moss',
+  'honeycomb-gold',
+  'cherry-blossom',
+  'starlight-indigo',
+  'bronze-steampunk',
+  'glacier-cyan',
+  'plum-berry',
+  'turquoise-mirage',
 ];
 
 const VALID_BACKGROUNDS: BackgroundId[] = [
+  'new-year-2027-gold-blue',
+  'new-year-fireworks-harbor',
+  'midnight-countdown-2027',
+  'aurora-new-year-2027',
   'purple-gold-geo',
   'frost-glacier',
   'halloween-manor',
@@ -376,6 +428,7 @@ const VALID_ARENA_MODES: ArenaMode[] = [
 ];
 
 const THEME_PRICES: Record<ThemeId, { coins: number; gems: number; frostCoins: number }> = {
+  'blue-gold': { coins: 0, gems: 0, frostCoins: 0 },
   'purple-gold': { coins: 0, gems: 0, frostCoins: 0 },
   'frost': { coins: 90, gems: 4, frostCoins: 2 },
   'halloween': { coins: 120, gems: 5, frostCoins: 3 },
@@ -420,6 +473,10 @@ const THEME_PRICES: Record<ThemeId, { coins: number; gems: number; frostCoins: n
 };
 
 const BACKGROUND_PRICES: Record<BackgroundId, { coins: number; gems: number; frostCoins: number }> = {
+  'new-year-2027-gold-blue': { coins: 0, gems: 0, frostCoins: 0 },
+  'new-year-fireworks-harbor': { coins: 120, gems: 5, frostCoins: 3 },
+  'midnight-countdown-2027': { coins: 140, gems: 6, frostCoins: 3 },
+  'aurora-new-year-2027': { coins: 160, gems: 7, frostCoins: 4 },
   'purple-gold-geo': { coins: 0, gems: 0, frostCoins: 0 },
   'frost-glacier': { coins: 110, gems: 4, frostCoins: 3 },
   'halloween-manor': { coins: 140, gems: 6, frostCoins: 3 },
@@ -660,14 +717,8 @@ function getMonthKey(): string {
   return new Date().toISOString().slice(0, 7);
 }
 
-function getPlusDailyFrostServer(uid: string, dayKey: string): number {
-  let h = 2166136261;
-  const seed = `${uid}:${dayKey}`;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return 4 + (Math.abs(h) % 7);
+function getPlusDailyFrostServer(_uid: string, _dayKey: string): number {
+  return 10;
 }
 
 function applyTierAndAdminRewards(u: ServerUserRecord): string | null {
@@ -700,17 +751,25 @@ function applyTierAndAdminRewards(u: ServerUserRecord): string | null {
     changed = true;
   }
 
-  if (lower === SUPER_ADMIN_EMAIL) {
+  if (lower === SUPER_ADMIN_EMAIL || tier === 'ultra') {
     if (u.unlockedThemes.length < VALID_THEMES.length) {
       u.unlockedThemes = [...VALID_THEMES];
       changed = true;
     }
-    if (u.unlockedBackgrounds.length < VALID_BACKGROUNDS.length) {
-      u.unlockedBackgrounds = [...VALID_BACKGROUNDS];
-      changed = true;
+    if (lower === SUPER_ADMIN_EMAIL) {
+      if (u.unlockedBackgrounds.length < VALID_BACKGROUNDS.length) {
+        u.unlockedBackgrounds = [...VALID_BACKGROUNDS];
+        changed = true;
+      }
+      if ((u.unlockedRunners?.length ?? 0) < VALID_RUNNERS.length) {
+        u.unlockedRunners = [...VALID_RUNNERS];
+        changed = true;
+      }
     }
-    if ((u.unlockedRunners?.length ?? 0) < VALID_RUNNERS.length) {
-      u.unlockedRunners = [...VALID_RUNNERS];
+  } else if (tier === 'pro' || EXECUTIVE_ADMIN_EMAILS.has(lower)) {
+    const merged = Array.from(new Set([...u.unlockedThemes, ...PRO_DEFAULT_THEMES]));
+    if (merged.length > u.unlockedThemes.length) {
+      u.unlockedThemes = merged as ThemeId[];
       changed = true;
     }
   } else if (tier === 'plus' || AUTO_PLUS_EMAILS.has(lower)) {
@@ -728,18 +787,18 @@ function applyTierAndAdminRewards(u: ServerUserRecord): string | null {
     let dailyFrost = 0;
     if (lower === SUPER_ADMIN_EMAIL) {
       dailyCoins = 5000;
-      dailyFrost = 100;
+      dailyFrost = 50;
     } else if (EXECUTIVE_ADMIN_EMAILS.has(lower)) {
       dailyCoins = 1000;
       dailyFrost = 25;
     } else if (tier === 'ultra') {
-      dailyFrost = 100;
+      dailyFrost = 50;
     } else if (tier === 'pro') {
       dailyFrost = 25;
     } else if (tier === 'plus') {
       dailyCoins = 500;
       dailyGems = 50;
-      dailyFrost = getPlusDailyFrostServer(u.uid, today);
+      dailyFrost = 10;
     }
     if (dailyCoins > 0) {
       u.coins = Math.min(10000000, u.coins + dailyCoins);
@@ -1152,19 +1211,28 @@ app.post('/api/auth/signup', (req, res) => {
     gems: 20,
     frostCoins: cleanEmail === 'kevinled243@gmail.com' ? 20 : 0,
     xp: 0,
+    weeklyXp: 0,
+    lastWeeklyClaimKey: '',
+    christmasXp: 0,
+    claimedChristmasMilestones: [],
     streakDays: 1,
     lastDailyDate: '',
     dailyCompleted: [],
     gamesPlayed: 0,
     gamesWon: 0,
     gameLevels: { ...DEFAULT_GAME_LEVELS },
-    activeTheme: 'purple-gold',
+    activeTheme: 'blue-gold',
     colorMode: 'dark',
-    activeBackground: 'purple-gold-geo',
+    activeBackground: 'new-year-2027-gold-blue',
     activeRunner: 'volt-sprinter',
-    unlockedThemes: isAutoPlus ? [...PLUS_DEFAULT_THEMES] : ['purple-gold'],
-    unlockedBackgrounds: ['purple-gold-geo', 'clean-surface', 'kampala-uganda'],
+    activeBoardStyle: 'classic-wood',
+    unlockedThemes: isAutoPlus
+      ? [...PLUS_DEFAULT_THEMES]
+      : ['blue-gold', 'purple-gold', 'ocean-blue', 'emerald-aurora', 'lavender-cloud'],
+    unlockedBackgrounds: ['new-year-2027-gold-blue', 'purple-gold-geo', 'clean-surface', 'kampala-uganda'],
     unlockedRunners: ['volt-sprinter'],
+    unlockedGames: [],
+    unlockedBoardStyles: ['classic-wood'],
     tier: isAutoPlus ? 'plus' : 'free',
     isPro: false,
     proCoinsClaimed: false,
@@ -1260,8 +1328,17 @@ app.patch('/api/profile', requireAuth, (req, res) => {
     user.profilePicture = profilePicture;
   }
   if (typeof activeTheme === 'string' && VALID_THEMES.includes(activeTheme as ThemeId)) {
-    if (user.unlockedThemes.includes(activeTheme as ThemeId)) {
-      user.activeTheme = activeTheme as ThemeId;
+    const themeId = activeTheme as ThemeId;
+    const tier = resolveTier(user);
+    const tierEntitled =
+      tier === 'ultra' ||
+      (tier === 'pro' && PRO_DEFAULT_THEMES.includes(themeId)) ||
+      (tier === 'plus' && PLUS_DEFAULT_THEMES.includes(themeId));
+    if (tierEntitled && !user.unlockedThemes.includes(themeId)) {
+      user.unlockedThemes.push(themeId);
+    }
+    if (tierEntitled || user.unlockedThemes.includes(themeId)) {
+      user.activeTheme = themeId;
     }
   }
   if (colorMode === 'dark' || colorMode === 'light') {
@@ -2551,7 +2628,7 @@ wss.on('connection', (ws) => {
 
         if (EMOJI_PATTERN.test(text)) {
           sendJson(ws, 'chat:warning', {
-            message: 'Emojis are not permitted in Brighter Mind 2026 chat. Text only please!',
+            message: 'Emojis are not permitted in Brighter Mind 2027 chat. Text only please!',
           });
           return;
         }
@@ -2832,7 +2909,7 @@ wss.on('connection', (ws) => {
 
         if (EMOJI_PATTERN.test(text)) {
           sendJson(ws, 'chat:warning', {
-            message: 'Emojis are not permitted in Brighter Mind 2026 chat. Text only please!',
+            message: 'Emojis are not permitted in Brighter Mind 2027 chat. Text only please!',
           });
           return;
         }
@@ -3020,6 +3097,45 @@ wss.on('connection', (ws) => {
     onlineClients.delete(ws);
     broadcastLobby();
   });
+});
+
+function getCanonicalOrigin(req: express.Request): string {
+  const fwdProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const proto = fwdProto === 'https' || fwdProto === 'http' ? fwdProto : req.protocol || 'https';
+  const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000').split(',')[0].trim();
+  const safeHost = rawHost.replace(/[^a-zA-Z0-9.:-]/g, '') || 'localhost:3000';
+  return `${proto}://${safeHost}`;
+}
+
+app.get('/robots.txt', (req, res) => {
+  const origin = getCanonicalOrigin(req);
+  res.type('text/plain').send(
+    [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /api/',
+      '',
+      `Sitemap: ${origin}/sitemap.xml`,
+      '',
+    ].join('\n'),
+  );
+});
+
+app.get('/sitemap.xml', (req, res) => {
+  const origin = getCanonicalOrigin(req);
+  const lastmod = new Date().toISOString().slice(0, 10);
+  const paths = ['/', '/?tab=games', '/?tab=daily', '/?tab=arena', '/?tab=shop', '/?tab=leaderboard', '/?tab=friends'];
+  const entries = paths
+    .map(
+      (p, idx) =>
+        `  <url>\n    <loc>${origin}${p.replace(/&/g, '&amp;')}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>${idx <= 2 ? 'daily' : 'weekly'}</changefreq>\n    <priority>${idx === 0 ? '1.0' : idx <= 2 ? '0.9' : '0.8'}</priority>\n  </url>`,
+    )
+    .join('\n');
+  res
+    .type('application/xml')
+    .send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`,
+    );
 });
 
 async function startServer() {

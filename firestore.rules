@@ -84,6 +84,7 @@ service cloud.firestore {
 
     function isValidTheme(theme) {
       return theme is string && theme in [
+        'blue-gold',
         'purple-gold',
         'frost',
         'halloween',
@@ -130,6 +131,10 @@ service cloud.firestore {
 
     function isValidBackground(bg) {
       return bg is string && bg in [
+        'new-year-2027-gold-blue',
+        'new-year-fireworks-harbor',
+        'midnight-countdown-2027',
+        'aurora-new-year-2027',
         'purple-gold-geo',
         'frost-glacier',
         'halloween-manor',
@@ -296,9 +301,10 @@ service cloud.firestore {
       && data.gamesWon is int && data.gamesWon >= 0 && data.gamesWon <= 1000000
       && isValidTheme(data.activeTheme)
       && isValidBackground(data.activeBackground)
-      && data.unlockedThemes is list && data.unlockedThemes.size() >= 1 && data.unlockedThemes.size() <= 50
+      && data.unlockedThemes is list && data.unlockedThemes.size() >= 1 && data.unlockedThemes.size() <= 55
       && data.unlockedThemes[0] is string
       && data.unlockedThemes.hasOnly([
+        'blue-gold',
         'purple-gold',
         'frost',
         'halloween',
@@ -341,9 +347,13 @@ service cloud.firestore {
         'titanium-mist',
         'nebula-ultraviolet'
       ])
-      && data.unlockedBackgrounds is list && data.unlockedBackgrounds.size() >= 1 && data.unlockedBackgrounds.size() <= 50
+      && data.unlockedBackgrounds is list && data.unlockedBackgrounds.size() >= 1 && data.unlockedBackgrounds.size() <= 60
       && data.unlockedBackgrounds[0] is string
       && data.unlockedBackgrounds.hasOnly([
+        'new-year-2027-gold-blue',
+        'new-year-fireworks-harbor',
+        'midnight-countdown-2027',
+        'aurora-new-year-2027',
         'purple-gold-geo',
         'frost-glacier',
         'halloween-manor',
@@ -457,7 +467,7 @@ service cloud.firestore {
     }
 
     function maxDailyFrost(curTier) {
-      return (isSuperAdmin() || curTier == 'ultra') ? 100
+      return (isSuperAdmin() || curTier == 'ultra') ? 50
         : ((isExecutiveAdmin() || curTier == 'pro') ? 25
         : ((curTier == 'plus' || isAutoPlusUser()) ? 10 : 0));
     }
@@ -688,21 +698,23 @@ service cloud.firestore {
         || !('isPro' in data)
         || data.isPro != true
         || ('accountStopped' in data && data.accountStopped == true)
-        || data.unlockedThemes.size() < (isSuperAdmin() ? 41 : 33)
-        || data.unlockedBackgrounds.size() < (isSuperAdmin() ? 44 : 14)
+        || data.unlockedThemes.size() < (isSuperAdmin() ? 42 : 34)
+        || data.unlockedBackgrounds.size() < (isSuperAdmin() ? 48 : 18)
         || data.unlockedRunners.size() < (isSuperAdmin() ? 10 : 1)
         || (isExecutiveAdmin() && (
-          !data.unlockedThemes.hasAll(['purple-gold', 'frost', 'christmas', 'ocean-blue', 'sunset-amber', 'emerald-aurora', 'cyber-cherry', 'sahara-dusk', 'lavender-cloud'])
-          || !data.unlockedBackgrounds.hasAll(['purple-gold-geo', 'frost-glacier', 'christmas-wonderland', 'ocean-reef', 'aurora-night', 'paris-eiffel', 'santorini-greece', 'machu-picchu', 'kyoto-sakura', 'colosseum-rome', 'taj-mahal', 'sahara-dunes', 'clean-surface', 'kampala-uganda'])
+          !data.unlockedThemes.hasAll(['blue-gold', 'purple-gold', 'frost', 'christmas', 'ocean-blue', 'sunset-amber', 'emerald-aurora', 'cyber-cherry', 'sahara-dusk', 'lavender-cloud'])
+          || !data.unlockedBackgrounds.hasAll(['new-year-2027-gold-blue', 'new-year-fireworks-harbor', 'midnight-countdown-2027', 'aurora-new-year-2027', 'purple-gold-geo', 'frost-glacier', 'christmas-wonderland', 'ocean-reef', 'aurora-night', 'paris-eiffel', 'santorini-greece', 'machu-picchu', 'kyoto-sakura', 'colosseum-rome', 'taj-mahal', 'sahara-dunes', 'clean-surface', 'kampala-uganda'])
         ))
       ))
+      || (existingTier(data) == 'ultra' && data.unlockedThemes.size() < 42)
+      || (existingTier(data) == 'pro' && data.unlockedThemes.size() < 34)
       || ((existingTier(data) == 'plus' || isAutoPlusUser()) && (
         existingTier(data) == 'free'
-        || data.unlockedThemes.size() < 8
-        || !data.unlockedThemes.hasAll(['purple-gold', 'frost', 'ocean-blue', 'emerald-aurora', 'lavender-cloud', 'sunset-amber', 'cyber-cherry', 'sahara-dusk'])
+        || data.unlockedThemes.size() < 9
+        || !data.unlockedThemes.hasAll(['blue-gold', 'purple-gold', 'frost', 'ocean-blue', 'emerald-aurora', 'lavender-cloud', 'sunset-amber', 'cyber-cherry', 'sahara-dusk'])
       ))
-      || !data.unlockedThemes.hasAll(['purple-gold', 'ocean-blue', 'emerald-aurora', 'lavender-cloud'])
-      || !data.unlockedBackgrounds.hasAll(['purple-gold-geo', 'clean-surface']);
+      || !data.unlockedThemes.hasAll(['blue-gold', 'purple-gold', 'ocean-blue', 'emerald-aurora', 'lavender-cloud'])
+      || !data.unlockedBackgrounds.hasAll(['new-year-2027-gold-blue', 'purple-gold-geo', 'clean-surface']);
     }
 
     match /users/{userId} {
@@ -741,8 +753,13 @@ service cloud.firestore {
             && (isAdmin() || isNotStopped(existing()))
             && (
               !('email' in incoming())
-              || (hasTokenEmail() && incoming().email.lower() == request.auth.token.email.lower())
-              || (!hasTokenEmail() && 'email' in existing() && incoming().email == existing().email)
+              || (hasTokenEmail() && incoming().email is string && incoming().email.lower() == request.auth.token.email.lower())
+              || (
+                'email' in existing()
+                && existing().email is string
+                && incoming().email == existing().email
+                && !incoming().diff(existing()).affectedKeys().hasAny(['email'])
+              )
             )
             && (
               // Action: Update profile, avatar, language, slideshow settings, color mode, or equipped customization

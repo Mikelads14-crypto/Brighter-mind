@@ -32,12 +32,13 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, className =
   if (compact) {
     return (
       <div
-        className={`flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-black/35 px-3 py-2 text-xs ${className}`}
+        className={`flex flex-wrap items-center gap-2 border bm-border-hairline rounded-lg px-2.5 py-1.5 text-xs ${className}`}
+        style={{ backgroundColor: 'var(--bm-well-bg)', color: 'var(--bm-text)' }}
       >
         <button
           type="button"
           onClick={() => musicEngine.toggle()}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--bm-accent)] px-2.5 py-1 font-bold text-slate-950 transition hover:brightness-110"
+          className="bm-btn-accent inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold cursor-pointer"
           title={state.playing ? 'Pause music' : 'Play music'}
         >
           {state.playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -45,16 +46,16 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, className =
         </button>
 
         <div className="flex items-center gap-1.5 min-w-0">
-          <Music className="h-3.5 w-3.5 text-[var(--bm-accent)] shrink-0" />
+          <Music className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--bm-accent)' }} />
           <select
             aria-label="Select gameplay music track"
             value={state.trackId}
             onChange={(e) => musicEngine.selectTrack(e.target.value as MusicTrackId, true)}
-            className="max-w-[190px] rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-xs font-semibold text-white outline-none"
+            className="bm-input max-w-[180px] px-2 py-1 text-xs font-semibold outline-none cursor-pointer"
           >
             {MUSIC_TRACKS.map((track) => (
               <option key={track.id} value={track.id} className="bg-slate-900 text-white">
-                {track.title} ({track.badge})
+                {track.title}
               </option>
             ))}
           </select>
@@ -63,8 +64,9 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, className =
         <button
           type="button"
           onClick={() => musicEngine.nextTrack()}
-          className="rounded-lg border border-white/15 bg-white/10 p-1.5 text-white/85 hover:bg-white/20"
+          className="bm-control p-1.5 cursor-pointer"
           title="Next track"
+          aria-label="Next track"
         >
           <SkipForward className="h-3.5 w-3.5" />
         </button>
@@ -72,8 +74,9 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, className =
         <button
           type="button"
           onClick={handleToggleMute}
-          className="rounded-lg border border-white/15 bg-white/10 p-1.5 text-white/85 hover:bg-white/20"
+          className="bm-control p-1.5 cursor-pointer"
           title={state.volume > 0 ? 'Mute' : 'Unmute'}
+          aria-label={state.volume > 0 ? 'Mute' : 'Unmute'}
         >
           {state.volume > 0 ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
         </button>
@@ -86,89 +89,78 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, className =
           value={state.volume}
           onChange={(e) => musicEngine.setVolume(Number(e.target.value))}
           aria-label="Music volume"
-          className="w-16 accent-[var(--bm-accent)] cursor-pointer"
+          className="w-14 accent-[var(--bm-accent)] cursor-pointer"
         />
       </div>
     );
   }
 
   return (
-    <div className={`bm-card rounded-2xl border border-white/15 p-4 shadow-lg ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bm-accent)]/20 text-[var(--bm-accent)]">
-            <Music className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-black tracking-tight text-white truncate">
-                {currentMeta.title}
-              </span>
-              <span className="rounded-md bg-[var(--bm-accent)]/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--bm-accent)]">
-                {currentMeta.badge}
-              </span>
-            </div>
-            <p className="text-xs text-white/65 truncate">{currentMeta.subtitle}</p>
-          </div>
+    <div className={`space-y-3 ${className}`} style={{ color: 'var(--bm-text)' }}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium opacity-65">Soundtrack · {currentMeta.badge}</p>
+          <p className="font-display text-sm font-bold truncate mt-0.5">{currentMeta.title}</p>
+          <p className="text-xs opacity-65 truncate mt-0.5">{currentMeta.subtitle}</p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => musicEngine.toggle()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bm-accent)] px-3.5 py-2 text-xs font-black text-slate-950 transition hover:brightness-110"
-          >
-            {state.playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-            {state.playing ? 'Pause' : 'Play'}
-          </button>
-          <button
-            type="button"
-            onClick={() => musicEngine.nextTrack()}
-            className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold text-white hover:bg-white/15"
-            title="Next track"
-          >
-            <SkipForward className="h-4 w-4" />
-            Next
-          </button>
-          <button
-            type="button"
-            onClick={handleToggleMute}
-            className="rounded-xl border border-white/15 bg-white/10 p-2 text-white hover:bg-white/15"
-            title={state.volume > 0 ? 'Mute' : 'Unmute'}
-          >
-            {state.volume > 0 ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={state.volume}
-            onChange={(e) => musicEngine.setVolume(Number(e.target.value))}
-            aria-label="Music volume"
-            className="w-20 accent-[var(--bm-accent)] cursor-pointer"
-          />
-        </div>
+        <button
+          type="button"
+          onClick={() => musicEngine.toggle()}
+          className="bm-btn-accent h-9 w-9 inline-flex items-center justify-center shrink-0 cursor-pointer"
+          title={state.playing ? 'Pause music' : 'Play music'}
+          aria-label={state.playing ? 'Pause music' : 'Play music'}
+        >
+          {state.playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+        </button>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {MUSIC_TRACKS.map((track) => {
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => musicEngine.nextTrack()}
+          className="bm-control h-8 px-2.5 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+          title="Next track"
+        >
+          <SkipForward className="h-3.5 w-3.5" />
+          <span>Next</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleToggleMute}
+          className="bm-control h-8 w-8 inline-flex items-center justify-center cursor-pointer shrink-0"
+          title={state.volume > 0 ? 'Mute' : 'Unmute'}
+          aria-label={state.volume > 0 ? 'Mute' : 'Unmute'}
+        >
+          {state.volume > 0 ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={state.volume}
+          onChange={(e) => musicEngine.setVolume(Number(e.target.value))}
+          aria-label="Music volume"
+          className="flex-1 min-w-0 accent-[var(--bm-accent)] cursor-pointer"
+        />
+      </div>
+
+      <div className="divide-y bm-border-hairline border-t bm-border-hairline">
+        {MUSIC_TRACKS.map((track, idx) => {
           const active = track.id === state.trackId;
           return (
             <button
               key={track.id}
               type="button"
               onClick={() => musicEngine.selectTrack(track.id, true)}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                active
-                  ? 'bg-[var(--bm-accent)] text-slate-950'
-                  : 'border border-white/15 bg-white/5 text-white/80 hover:bg-white/10'
-              }`}
+              className="w-full py-2 flex items-center justify-between gap-2 text-left text-xs transition cursor-pointer hover:opacity-100"
+              style={active ? { color: 'var(--bm-accent)' } : { color: 'var(--bm-text)', opacity: 0.72 }}
             >
-              {track.title}
-              <span className={`ml-1 text-[10px] ${active ? 'text-slate-900/80' : 'text-white/50'}`}>
-                · {track.badge}
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <span className="font-mono-num text-[11px] opacity-65 shrink-0">0{idx + 1}</span>
+                <span className={`truncate ${active ? 'font-bold' : 'font-medium'}`}>{track.title}</span>
               </span>
+              <span className="text-[11px] opacity-65 shrink-0">{active && state.playing ? 'Playing' : track.badge}</span>
             </button>
           );
         })}

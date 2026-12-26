@@ -52,6 +52,7 @@ import {
   CHRISTMAS_MILESTONES,
   FREE_DEFAULT_THEMES,
   PLUS_DEFAULT_THEMES,
+  PRO_DEFAULT_THEMES,
   PURCHASABLE_GAMES,
   RUNNER_CHARACTERS,
   THEME_OPTIONS,
@@ -129,16 +130,16 @@ const DEFAULT_GUEST: UserProfile = {
     scrabble: 1,
     monopoly: 1,
   },
-  activeTheme: 'purple-gold',
+  activeTheme: 'blue-gold',
   colorMode: 'dark',
-  activeBackground: 'purple-gold-geo',
+  activeBackground: 'new-year-2027-gold-blue',
   activeRunner: 'volt-sprinter',
   activeBoardStyle: 'classic-wood',
   language: 'en',
   slideshowEnabled: false,
   slideshowIntervalSec: 20,
     unlockedThemes: [...FREE_DEFAULT_THEMES],
-    unlockedBackgrounds: ['purple-gold-geo', 'clean-surface', 'kampala-uganda'],
+    unlockedBackgrounds: ['new-year-2027-gold-blue', 'purple-gold-geo', 'clean-surface', 'kampala-uganda'],
     unlockedRunners: ['volt-sprinter'],
     unlockedGames: [],
     unlockedBoardStyles: ['classic-wood'],
@@ -228,7 +229,7 @@ function normalizeCachedProfile(parsed: Partial<UserProfile>): UserProfile {
     unlockedBackgrounds:
       Array.isArray(parsed.unlockedBackgrounds) && parsed.unlockedBackgrounds.length > 0
         ? Array.from(
-            new Set<BackgroundId>(['purple-gold-geo', 'clean-surface', 'kampala-uganda', ...parsed.unlockedBackgrounds]),
+            new Set<BackgroundId>(['new-year-2027-gold-blue', 'purple-gold-geo', 'clean-surface', 'kampala-uganda', ...parsed.unlockedBackgrounds]),
           )
         : DEFAULT_GUEST.unlockedBackgrounds,
     unlockedRunners:
@@ -1069,6 +1070,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         gemsEarned: number;
       },
       explicitToken?: string | null,
+      profileIncludesPending = false,
     ): Promise<{ ok: boolean; syncedProfile?: UserProfile }> => {
       if (!isOnline || !profile?.uid || profile.uid === 'guest-local' || profile.authProvider === 'guest') {
         return { ok: false };
@@ -1091,7 +1093,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const fbBacked =
           auth.currentUser !== null && auth.currentUser.uid === profile.uid && !activeToken;
         if (fbBacked) {
-          const mergedProfile = pending ? applyPendingToProfile(profile, pending) : profile;
+          const mergedProfile =
+            pending && !profileIncludesPending ? applyPendingToProfile(profile, pending) : profile;
           const deltas: ProgressDeltaInput = {
             coinsDelta: pending?.coinsDelta ?? 0,
             gemsDelta: pending?.gemsDelta ?? 0,
@@ -1181,7 +1184,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setCloudSyncing(true);
       setAuthError(null);
       try {
-        const flushRes = await flushPendingSyncForAccount(curUser, undefined, activeToken);
+        const flushRes = await flushPendingSyncForAccount(curUser, undefined, activeToken, true);
         const res = await fetch('/api/profile', {
           headers: { Authorization: `Bearer ${activeToken}` },
         }).catch(() => null);
@@ -1418,6 +1421,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           body: `Your BrightMind account now includes ${fresh.tier.toUpperCase()} perks and themes.`,
         }).catch(() => {});
       }
+    }, (err) => {
+      console.warn('Profile real-time sync warning:', err.message);
     });
     const unsubNotifs = subscribeToNotifications(activeFbUid, (items) => {
       setNotifications(items);
@@ -1602,19 +1607,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthBusy(true);
       setAuthError(null);
       try {
+        const liveCurrent = userRef.current;
+        const guestSeed =
+          liveCurrent.authProvider === 'guest' && liveCurrent.gamesPlayed > 0
+            ? liveCurrent
+            : null;
         try {
-          let loaded = await firebaseSignUpWithEmail(displayName, email, password);
+          let loaded = await firebaseSignUpWithEmail(displayName, email, password, guestSeed);
           const flushRes = await flushPendingSyncForAccount(loaded, undefined, null);
           if (flushRes.syncedProfile) loaded = flushRes.syncedProfile;
           loaded = await maybeClaimTierAndAdminRewards(loaded);
           setBackendToken(null);
           commitUser(loaded);
           loggedSessionUidRef.current = loaded.uid;
+          logFirestoreActivity(loaded, {
+            actionType: 'signup',
+            detail: `Created account (${loaded.tier})`,
+            coinsDelta: 200,
+            gemsDelta: 20,
+          });
+          createUserNotification(loaded.uid, {
+            type: 'system',
+            title: 'Welcome to Brighter Mind 2027!',
+            body: 'Your account is active with 200 Coins, 20 Gems, and Level 1 unlocked across every game.',
+          }).catch(() => {});
           setActiveTab('home');
           return true;
         } catch (fbErr) {
           const rawFb = fbErr instanceof Error ? fbErr.message : String(fbErr);
-          if (!rawFb.includes('auth/operation-not-allowed')) {
+          if (
+            !rawFb.includes('auth/operation-not-allowed') &&
+            !rawFb.includes('auth/admin-restricted-operation')
+          ) {
             throw fbErr;
           }
         }
@@ -1794,6 +1818,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         coinsDelta: 0,
         gemsDelta: 0,
       });
+      if (loaded.gamesPlayed === 0 && loaded.xp === 0) {
+        createUserNotification(loaded.uid, {
+          type: 'system',
+          title: 'Welcome to Brighter Mind 2027!',
+          body: 'Your account is synced with 200 Coins, 20 Gems, and Level 1 unlocked across every game.',
+        }).catch(() => {});
+      }
       setActiveTab('home');
       return true;
     } catch (err) {
@@ -1820,7 +1851,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const curUser = userRef.current;
     if (isOnline && curUser.authProvider !== 'guest') {
-      await flushPendingSyncForAccount(curUser).catch(() => {});
+      await flushPendingSyncForAccount(curUser, undefined, undefined, true).catch(() => {});
     }
     const prevUid = auth.currentUser?.uid;
     if (prevUid && isOnline) {
@@ -2029,15 +2060,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const themeObj = THEME_OPTIONS.find((t) => t.id === themeId);
       if (!themeObj) return { ok: false, error: 'Theme not found.' };
 
-      const nextColorMode: ColorMode = themeObj.isLightDefault ? 'light' : 'dark';
-      const alreadyUnlocked = isSuperAdmin || curUser.unlockedThemes.includes(themeId);
+      // Preserve user's chosen Light/Dark mode so mode toggling works independently across all 42 themes
+      const nextColorMode: ColorMode = curUser.colorMode === 'light' ? 'light' : 'dark';
+      const tierEntitled =
+        effectiveTier === 'ultra' ||
+        (effectiveTier === 'pro' && PRO_DEFAULT_THEMES.includes(themeId)) ||
+        (effectiveTier === 'plus' && PLUS_DEFAULT_THEMES.includes(themeId));
+      const alreadyUnlocked = isSuperAdmin || tierEntitled || curUser.unlockedThemes.includes(themeId);
       if (alreadyUnlocked) {
         lastLocalCustomizationAtRef.current = Date.now();
         commitUser((prev) => ({
           ...prev,
           activeTheme: themeId,
           colorMode: nextColorMode,
-          unlockedThemes: isSuperAdmin ? ALL_THEME_IDS : prev.unlockedThemes,
+          unlockedThemes:
+            isSuperAdmin || effectiveTier === 'ultra'
+              ? ALL_THEME_IDS
+              : tierEntitled
+                ? Array.from(new Set<ThemeId>([...prev.unlockedThemes, themeId]))
+                : prev.unlockedThemes,
         }));
         if (!isOnline) return { ok: true };
         const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
@@ -2048,6 +2089,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               colorMode: nextColorMode,
               activeBackground: curUser.activeBackground,
               activeRunner: curUser.activeRunner,
+              activeBoardStyle: curUser.activeBoardStyle,
             });
           } catch (err) {
             return { ok: false, error: formatFirebaseAuthError(err) };
@@ -2158,7 +2200,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return { ok: true };
     },
-    [backendToken, commitUser, isOnline, isSuperAdmin],
+    [backendToken, commitUser, effectiveTier, isOnline, isSuperAdmin],
   );
 
   const selectOrUnlockBackground = useCallback(
@@ -2777,12 +2819,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
     if (fbBacked) {
-      const flushRes = await flushPendingSyncForAccount(updated, {
-        gameType: 'xp-claim',
-        score: 300,
-        coinsEarned: 250,
-        gemsEarned: 15,
-      });
+      const flushRes = await flushPendingSyncForAccount(
+        updated,
+        {
+          gameType: 'xp-claim',
+          score: 300,
+          coinsEarned: 250,
+          gemsEarned: 15,
+        },
+        undefined,
+        true,
+      );
       if (flushRes.syncedProfile) {
         commitUser((prev) => ({
           ...flushRes.syncedProfile!,
@@ -2859,12 +2906,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
       if (fbBacked) {
-        const flushRes = await flushPendingSyncForAccount(updated, {
-          gameType: 'xp-claim',
-          score: xpTarget,
-          coinsEarned: milestone.rewardCoins,
-          gemsEarned: milestone.rewardGems,
-        });
+        const flushRes = await flushPendingSyncForAccount(
+          updated,
+          {
+            gameType: 'xp-claim',
+            score: xpTarget,
+            coinsEarned: milestone.rewardCoins,
+            gemsEarned: milestone.rewardGems,
+          },
+          undefined,
+          true,
+        );
         if (flushRes.syncedProfile) {
           commitUser((prev) => ({
             ...flushRes.syncedProfile!,
@@ -3293,12 +3345,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
           hintFlushTimerRef.current = window.setTimeout(() => {
             hintFlushTimerRef.current = null;
-            flushPendingSyncForAccount(userRef.current, {
-              gameType: 'hint-spend',
-              score: 0,
-              coinsEarned: 0,
-              gemsEarned: 0,
-            }).catch(() => {});
+            flushPendingSyncForAccount(
+              userRef.current,
+              {
+                gameType: 'hint-spend',
+                score: 0,
+                coinsEarned: 0,
+                gemsEarned: 0,
+              },
+              undefined,
+              true,
+            ).catch(() => {});
           }, 450);
         }
       }
@@ -3415,12 +3472,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!isOnline) return;
       const fbBacked = auth.currentUser !== null && auth.currentUser.uid === curUser.uid && !backendToken;
       if (fbBacked) {
-        const flushRes = await flushPendingSyncForAccount(updatedProfile, {
-          gameType: params.gameType,
-          score: params.score,
-          coinsEarned: params.coinsEarned,
-          gemsEarned: params.gemsEarned,
-        });
+        const flushRes = await flushPendingSyncForAccount(
+          updatedProfile,
+          {
+            gameType: params.gameType,
+            score: params.score,
+            coinsEarned: params.coinsEarned,
+            gemsEarned: params.gemsEarned,
+          },
+          undefined,
+          true,
+        );
         if (flushRes.syncedProfile) {
           commitUser((prev) => ({
             ...flushRes.syncedProfile!,

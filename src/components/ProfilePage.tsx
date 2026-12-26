@@ -33,6 +33,8 @@ import { useApp, type PurchaseCurrency } from '../context/AppContext';
 import { LANGUAGE_OPTIONS } from '../data/i18n';
 import {
   BACKGROUND_OPTIONS,
+  PLUS_DEFAULT_THEMES,
+  PRO_DEFAULT_THEMES,
   RUNNER_CHARACTERS,
   THEME_OPTIONS,
   TIER_META,
@@ -90,6 +92,7 @@ export function ProfilePage() {
     isAdmin,
     isSuperAdmin,
     isExecutiveAdmin,
+    effectiveTier,
     visualResolutionTier,
     language,
     setLanguage,
@@ -171,14 +174,16 @@ export function ProfilePage() {
 
   const unlockedThemesList = useMemo(
     () =>
-      isSuperAdmin
+      isSuperAdmin || effectiveTier === 'ultra'
         ? THEME_OPTIONS
         : THEME_OPTIONS.filter(
             (theme) =>
               user.unlockedThemes.includes(theme.id) ||
+              (effectiveTier === 'plus' && PLUS_DEFAULT_THEMES.includes(theme.id)) ||
+              (effectiveTier === 'pro' && PRO_DEFAULT_THEMES.includes(theme.id)) ||
               (theme.priceCoins <= 0 && theme.priceGems <= 0 && theme.priceFrostCoins <= 0),
           ),
-    [isSuperAdmin, user.unlockedThemes],
+    [effectiveTier, isSuperAdmin, user.unlockedThemes],
   );
 
   const showNotice = (msg: string, ms = 2800) => {
@@ -510,7 +515,7 @@ export function ProfilePage() {
                 />
                 <span>
                   {isSuperAdmin
-                    ? `Super Admin (Ultra 5K) active — all ${THEME_OPTIONS.length} themes, ${BACKGROUND_OPTIONS.length} backgrounds, ${RUNNER_CHARACTERS.length} 3D runners, +5,000 Coins & +100 Frost Coins daily, plus Free/Plus/Pro/Ultra tier grants.`
+                    ? `Super Admin (Ultra 5K) active — all ${THEME_OPTIONS.length} themes, ${BACKGROUND_OPTIONS.length} backgrounds, ${RUNNER_CHARACTERS.length} 3D runners, +5,000 Coins & +50 Frost Coins daily, plus Free/Plus/Pro/Ultra tier grants.`
                     : isExecutiveAdmin
                       ? 'Executive Admin (Pro 4K) active — all user oversight, Stop Account control, +1,000 Coins & +25 Frost Coins daily & 4K Pro visuals.'
                       : 'Admin privileges active.'}

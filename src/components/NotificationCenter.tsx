@@ -56,7 +56,29 @@ export function NotificationCenter() {
     setActiveTab,
   } = useApp();
   const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'unread' | 'messages' | 'rewards'>('all');
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  const filteredNotifications = notifications.filter((item) => {
+    if (filter === 'unread') return !item.read;
+    if (filter === 'messages') {
+      return (
+        item.type === 'friend_message' ||
+        item.type === 'friend_request' ||
+        item.type === 'arena_invite'
+      );
+    }
+    if (filter === 'rewards') {
+      return (
+        item.type === 'reward' ||
+        item.type === 'frost_gift' ||
+        item.type === 'tier' ||
+        item.type === 'milestone'
+      );
+    }
+    return true;
+  });
+  const readCount = notifications.filter((n) => n.read).length;
 
   useEffect(() => {
     if (!open) return;
@@ -93,6 +115,12 @@ export function NotificationCenter() {
     setActiveTab('arena');
   };
 
+  const handleClearRead = () => {
+    notifications.filter((n) => n.read).forEach((n) => {
+      void dismissNotification(n.id);
+    });
+  };
+
   return (
     <div ref={containerRef} className="relative">
       <button
@@ -112,7 +140,7 @@ export function NotificationCenter() {
             className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-mono-num font-extrabold flex items-center justify-center shadow-sm"
             style={{
               backgroundColor: 'var(--bm-accent)',
-              color: '#0f0a1a',
+              color: '#06132b',
             }}
           >
             {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
@@ -124,19 +152,19 @@ export function NotificationCenter() {
         <div
           role="dialog"
           aria-label="Notifications"
-          className="bm-card-solid fixed sm:absolute right-3 sm:right-0 top-16 sm:top-12 w-[calc(100vw-1.5rem)] sm:w-96 max-h-[75vh] rounded-2xl shadow-2xl border bm-border-hairline flex flex-col overflow-hidden z-50"
+          className="bm-card-solid fixed sm:absolute inset-x-3 sm:inset-x-auto sm:right-0 top-16 sm:top-12 sm:w-96 max-h-[78vh] rounded-2xl shadow-2xl border bm-border-hairline flex flex-col overflow-hidden z-50"
         >
           <div className="px-4 py-3 border-b bm-border-hairline flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Bell className="w-4 h-4" style={{ color: 'var(--bm-accent)' }} />
-              <h2 className="font-display text-sm font-bold">Notifications</h2>
+            <div className="flex items-center gap-2 min-w-0">
+              <Bell className="w-4 h-4 shrink-0" style={{ color: 'var(--bm-accent)' }} />
+              <h2 className="font-display text-sm font-bold truncate">Inbox & Alerts</h2>
               {unreadNotificationCount > 0 && (
-                <span className="text-[11px] font-mono-num opacity-75">
-                  ({unreadNotificationCount} unread)
+                <span className="text-[11px] font-mono-num opacity-80 shrink-0">
+                  ({unreadNotificationCount})
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               {unreadNotificationCount > 0 && (
                 <button
                   type="button"
@@ -144,7 +172,16 @@ export function NotificationCenter() {
                   className="bm-control min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <CheckCheck className="w-3.5 h-3.5" />
-                  <span>Mark read</span>
+                  <span>Read all</span>
+                </button>
+              )}
+              {readCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearRead}
+                  className="bm-control min-h-[32px] px-2 rounded-lg text-[11px] font-semibold cursor-pointer opacity-80 hover:opacity-100"
+                >
+                  Clear read
                 </button>
               )}
               <button
@@ -158,17 +195,39 @@ export function NotificationCenter() {
             </div>
           </div>
 
-          <div className="overflow-y-auto divide-y bm-border-hairline flex-1">
-            {notifications.length === 0 ? (
+          <div className="px-3 py-2 border-b bm-border-hairline flex items-center gap-1.5 overflow-x-auto">
+            {([
+              { id: 'all', label: 'All' },
+              { id: 'unread', label: 'Unread' },
+              { id: 'messages', label: 'Messages' },
+              { id: 'rewards', label: 'Rewards' },
+            ] as const).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer transition ${
+                  filter === tab.id ? 'bm-btn-accent' : 'bm-control opacity-85'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="overflow-y-auto divide-y bm-border-hairline flex-1 bm-scroll-touch">
+            {filteredNotifications.length === 0 ? (
               <div className="px-5 py-8 text-center space-y-1.5">
                 <Bell className="w-6 h-6 mx-auto opacity-45" />
-                <p className="text-xs font-semibold opacity-80">No notifications yet</p>
+                <p className="text-xs font-semibold opacity-80">
+                  {filter === 'all' ? 'No notifications yet' : `No ${filter} alerts`}
+                </p>
                 <p className="text-[11px] opacity-60">
-                  Rewards, level-ups, tier upgrades, and Arena invites appear here.
+                  Friend messages, Frost Coins, New Year 2027 rewards, and Arena invites show here.
                 </p>
               </div>
             ) : (
-              notifications.map((item) => {
+              filteredNotifications.map((item) => {
                 const Icon = getNotificationIcon(item.type);
                 return (
                   <div
@@ -184,12 +243,20 @@ export function NotificationCenter() {
                         setActiveTab('friends');
                       }
                     }}
-                    className={`px-4 py-3 flex items-start gap-3 transition cursor-pointer ${
-                      item.read ? 'opacity-75' : 'bg-white/5'
+                    className={`px-4 py-3 flex items-start gap-3 transition cursor-pointer border-l-2 ${
+                      item.read
+                        ? 'opacity-72 border-l-transparent'
+                        : 'bg-blue-500/10 border-l-amber-400'
                     }`}
                   >
-                    <div className="bm-well w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="bm-well w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 relative">
                       <Icon className="w-4 h-4" style={{ color: 'var(--bm-accent)' }} />
+                      {!item.read && (
+                        <span
+                          className="w-2 h-2 rounded-full absolute -top-0.5 -right-0.5"
+                          style={{ backgroundColor: 'var(--bm-accent)' }}
+                        />
+                      )}
                     </div>
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-start justify-between gap-2">
@@ -241,6 +308,20 @@ export function NotificationCenter() {
                 );
               })
             )}
+          </div>
+
+          <div className="px-3 py-2.5 border-t bm-border-hairline flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setActiveTab('friends');
+              }}
+              className="bm-btn-accent w-full min-h-[36px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Open Friend Messages</span>
+            </button>
           </div>
         </div>
       )}
