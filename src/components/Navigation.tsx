@@ -140,7 +140,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="bm-bottom-nav md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 border-t backdrop-blur-md grid grid-cols-7 items-center"
+      className="bm-bottom-nav md:hidden fixed bottom-0 left-0 right-0 z-40 h-[calc(3.5rem+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] border-t backdrop-blur-md grid grid-cols-7 items-center"
     >
       {tabs.map((tab) => {
         const Icon = tab.icon;

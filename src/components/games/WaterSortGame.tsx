@@ -274,8 +274,8 @@ export function WaterSortGame({
         </div>
       </div>
 
-      <div className="bm-card rounded-2xl border border-white/15 p-3.5 sm:p-7">
-        <div className="flex flex-wrap items-end justify-center gap-3 sm:gap-5 min-h-[225px] sm:min-h-[260px]">
+      <div className="bm-card rounded-2xl border border-white/15 p-3 sm:p-6">
+        <div className="flex flex-wrap items-end justify-center gap-2.5 sm:gap-5 min-h-[190px] sm:min-h-[250px]">
           {tubes.map((tube, idx) => {
             const isSel = selectedIdx === idx;
             const complete = isTubeComplete(tube);
@@ -286,7 +286,7 @@ export function WaterSortGame({
                 type="button"
                 onClick={() => handleTubeClick(idx)}
                 aria-label={`Flask ${idx + 1} with ${tube.length} layers`}
-                className={`relative flex flex-col-reverse justify-start w-13 sm:w-[68px] h-38 sm:h-52 rounded-b-[26px] rounded-t-xl border-2 p-1 pt-2 transition-all duration-200 cursor-pointer overflow-visible ${
+                className={`relative flex flex-col-reverse justify-start w-12 sm:w-[68px] h-36 sm:h-52 rounded-b-[24px] rounded-t-xl border-2 p-1 pt-2 transition-all duration-200 cursor-pointer overflow-visible ${
                   isSel
                     ? '-translate-y-4 rotate-[-6deg] border-amber-300 shadow-[0_12px_24px_rgba(250,204,21,0.4)]'
                     : complete

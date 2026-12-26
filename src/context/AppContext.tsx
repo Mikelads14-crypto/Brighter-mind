@@ -556,7 +556,9 @@ interface AppContextValue {
   setActiveTab: (tab: NavTab) => void;
   activeGameMode: GameModeId | null;
   activeDailyId: string | null;
+  isGameFullscreen: boolean;
   launchGame: (mode: GameModeId, dailyId?: string | null) => void;
+  exitGame: () => void;
   dailyChallenges: DailyChallengeItem[];
   leaderboard: LeaderboardEntry[];
   refreshLeaderboard: () => Promise<void>;
@@ -761,6 +763,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [activeGameMode, setActiveGameMode] = useState<GameModeId | null>(null);
   const [activeDailyId, setActiveDailyId] = useState<string | null>(null);
+  const previousTabRef = useRef<NavTab>('home');
+  const activeTabRef = useRef<NavTab>(activeTab);
+  activeTabRef.current = activeTab;
+  const activeGameModeRef = useRef<GameModeId | null>(activeGameMode);
+  activeGameModeRef.current = activeGameMode;
   const [dailyChallenges, setDailyChallenges] = useState<DailyChallengeItem[]>(FALLBACK_DAILY);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
@@ -1550,10 +1557,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshLeaderboard();
   }, [refreshLeaderboard]);
 
+  const navigateTab = useCallback((tab: NavTab) => {
+    if (tab !== 'games' || activeTabRef.current !== 'games') {
+      if (typeof document !== 'undefined' && document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      setActiveGameMode(null);
+      setActiveDailyId(null);
+    }
+    setActiveTab(tab);
+  }, []);
+
   const launchGame = useCallback((mode: GameModeId, dailyId: string | null = null) => {
+    if (activeTabRef.current !== 'games') {
+      previousTabRef.current = activeTabRef.current;
+    } else if (activeGameModeRef.current === null) {
+      previousTabRef.current = 'games';
+    }
     setActiveGameMode(mode);
     setActiveDailyId(dailyId);
     setActiveTab('games');
+  }, []);
+
+  const exitGame = useCallback(() => {
+    if (typeof document !== 'undefined' && document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+    setActiveGameMode(null);
+    setActiveDailyId(null);
+    const backTo = previousTabRef.current;
+    previousTabRef.current = 'games';
+    setActiveTab(backTo || 'games');
   }, []);
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
@@ -1802,6 +1836,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setFriendships([]);
     setIncomingFrostGifts([]);
     setSentFrostGifts([]);
+    setActiveGameMode(null);
+    setActiveDailyId(null);
     const guestCached = readAccountCachedProfile(DEFAULT_GUEST.uid) || DEFAULT_GUEST;
     commitUser(guestCached);
     setActiveTab('home');
@@ -3302,8 +3338,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const nextLevels = { ...curUser.gameLevels };
       const modeKey = params.gameType as GameModeId;
+      const validLevelModes: GameModeId[] = [
+        'puzzles',
+        'riddles',
+        'math',
+        'science',
+        'word-swipe',
+        'vocabulary',
+        'quizzes',
+        'unscramble',
+        'color-check',
+        'water-sort',
+        'ludo',
+        'chess',
+        'scrabble',
+        'monopoly',
+      ];
       const maxLevelForMode = modeKey === 'word-swipe' ? 1200 : 1000;
-      if (params.won && modeKey in nextLevels) {
+      if (params.won && validLevelModes.includes(modeKey)) {
         const cur = nextLevels[modeKey] ?? 1;
         const playedLv = Math.min(maxLevelForMode, Math.max(1, params.completedLevel ?? cur));
         if (playedLv >= cur && cur < maxLevelForMode) {
@@ -3458,10 +3510,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         authError,
         syncCloudProfile,
         activeTab,
-        setActiveTab,
+        setActiveTab: navigateTab,
         activeGameMode,
         activeDailyId,
+        isGameFullscreen: activeTab === 'games' && activeGameMode !== null,
         launchGame,
+        exitGame,
         dailyChallenges,
         leaderboard,
         refreshLeaderboard,

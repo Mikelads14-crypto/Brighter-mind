@@ -689,7 +689,9 @@ export function Chess3DGame({
     const w = Math.max(240, container.clientWidth || 720);
     const h = Math.max(280, container.clientHeight || 500);
     renderer.setSize(w, h);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, window.innerWidth < 768 ? 1.5 : 2),
+    );
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
@@ -1291,7 +1293,7 @@ export function Chess3DGame({
         </div>
       ) : (
         <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-xl">
-          <div ref={mountRef} className="w-full h-[330px] sm:h-[500px] cursor-pointer [&_canvas]:max-w-full" />
+          <div ref={mountRef} className="w-full h-[54dvh] min-h-[290px] max-h-[560px] sm:h-[58dvh] cursor-pointer touch-none [&_canvas]:max-w-full" />
         </div>
       )}
 

@@ -536,7 +536,9 @@ export function Scrabble3DGame({
     const w = Math.max(240, container.clientWidth || 720);
     const h = Math.max(280, container.clientHeight || 430);
     renderer.setSize(w, h);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, window.innerWidth < 768 ? 1.5 : 2),
+    );
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
@@ -750,7 +752,7 @@ export function Scrabble3DGame({
             WebGL 3D paused — refresh to display Scrabble 3D.
           </div>
         ) : (
-          <div ref={mountRef} className="w-full h-[310px] sm:h-[430px] cursor-pointer [&_canvas]:max-w-full" />
+          <div ref={mountRef} className="w-full h-[46dvh] min-h-[270px] max-h-[500px] sm:h-[54dvh] cursor-pointer touch-none [&_canvas]:max-w-full" />
         )}
       </div>
 

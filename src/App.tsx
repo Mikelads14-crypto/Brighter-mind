@@ -21,6 +21,7 @@ function AppShell() {
     user,
     activeTab,
     setActiveTab,
+    isGameFullscreen,
     previewBackgroundId,
     setPreviewBackgroundId,
     selectOrUnlockBackground,
@@ -55,6 +56,17 @@ function AppShell() {
             </button>
           </div>
         </main>
+        <OfflineIndicator />
+      </div>
+    );
+  }
+
+  if (isGameFullscreen) {
+    return (
+      <div className="min-h-[100dvh] h-[100dvh] w-full relative isolate overflow-hidden">
+        <BackgroundLayer lightweight />
+        <SoloGamesView />
+        <FirstTimerTutorial />
         <OfflineIndicator />
       </div>
     );

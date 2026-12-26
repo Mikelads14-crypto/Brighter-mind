@@ -27,7 +27,6 @@ import {
   detectSoftwareWebGL,
   disposeObject3D,
 } from '../three/runnerModels';
-import { MusicBar } from './MusicBar';
 
 const LANE_X = 2.25;
 const TRACK_LENGTH = 92;
@@ -744,7 +743,10 @@ export function BrightRunDash3D({
     const width = Math.max(240, container.clientWidth || 760);
     const height = Math.max(260, container.clientHeight || 400);
     renderer.setSize(width, height);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    const isMobileViewport = window.innerWidth < 768;
+    renderer.setPixelRatio(
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isMobileViewport ? 1.5 : 2),
+    );
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
@@ -1639,10 +1641,8 @@ export function BrightRunDash3D({
   const powerReady = phase === 'playing' && hud.powerActiveSec <= 0 && hud.powerCooldownSec <= 0;
 
   return (
-    <div className="space-y-4 max-w-4xl mx-auto">
-      <MusicBar compact />
-
-      <div className="flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+    <div className="space-y-2 sm:space-y-3 max-w-5xl mx-auto">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
         <div className="flex flex-wrap items-center gap-3">
           <span className="font-semibold">Endless 3D Run · {hud.biomeName}</span>
           <span aria-hidden="true">·</span>
@@ -1693,7 +1693,7 @@ export function BrightRunDash3D({
 
       <div className="relative rounded-2xl overflow-hidden border bm-border-hairline shadow-xl bg-slate-950">
         {webglError ? (
-          <div className="h-[300px] sm:h-[360px] flex flex-col items-center justify-center p-6 text-center text-white space-y-3">
+          <div className="h-[calc(100dvh-225px)] min-h-[250px] max-h-[540px] flex flex-col items-center justify-center p-6 text-center text-white space-y-3">
             <p className="font-display text-lg font-bold">3D Graphics Context Unavailable</p>
             <p className="text-xs text-white/75 max-w-md">
               Your browser paused WebGL hardware acceleration. Refresh or try another browser tab to launch Endless 3D BrightRun Dash.
@@ -1702,7 +1702,7 @@ export function BrightRunDash3D({
         ) : (
           <div
             ref={mountRef}
-            className="w-full h-[300px] sm:h-[420px] touch-none select-none cursor-pointer [&_canvas]:max-w-full"
+            className="w-full h-[calc(100dvh-225px)] min-h-[250px] max-h-[540px] sm:h-[calc(100dvh-240px)] touch-none select-none cursor-pointer [&_canvas]:max-w-full"
           />
         )}
 

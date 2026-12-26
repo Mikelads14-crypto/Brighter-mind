@@ -2,22 +2,39 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
+  Building2,
+  Calculator,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Coins,
+  Crown,
+  Dices,
+  FlaskConical,
   Gem,
+  Grid3X3,
   HelpCircle,
+  LayoutGrid,
+  Lightbulb,
   Lock,
+  Maximize2,
+  Minimize2,
+  Palette,
+  Puzzle,
   RotateCcw,
   RotateCw,
   Shuffle,
   Snowflake,
   Sparkles,
   Timer,
+  Trophy,
+  Type,
   Volume2,
   VolumeX,
+  Wind,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BrightRunDash3D } from './BrightRunDash3D';
@@ -198,12 +215,30 @@ const GAME_TUTORIALS: Record<GameModeId, { goal: string; controls: string; tip: 
   },
 };
 
+const MODE_ICONS: Record<GameModeId, typeof Grid3X3> = {
+  'word-swipe': Grid3X3,
+  'color-check': Palette,
+  runner: Wind,
+  'water-sort': FlaskConical,
+  ludo: Dices,
+  chess: Crown,
+  scrabble: Type,
+  monopoly: Building2,
+  puzzles: Puzzle,
+  unscramble: Shuffle,
+  math: Calculator,
+  riddles: Lightbulb,
+  science: FlaskConical,
+  vocabulary: BookOpen,
+  quizzes: Trophy,
+};
+
 export function SoloGamesView() {
   const {
     activeGameMode,
     activeDailyId,
     canUseGame,
-    isAdmin,
+    exitGame,
     isSuperAdmin,
     launchGame,
     openTutorial,
@@ -215,6 +250,10 @@ export function SoloGamesView() {
   } = useApp();
 
   const [mode, setMode] = useState<GameModeId>(activeGameMode || 'word-swipe');
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [showGameDrawer, setShowGameDrawer] = useState(false);
+  const [showPresets, setShowPresets] = useState(false);
+  const fullscreenShellRef = useRef<HTMLDivElement | null>(null);
   const maxModeLevel = mode === 'word-swipe' ? 1200 : 1000;
   const unlockedLevel = user.gameLevels?.[mode] ?? 1;
   const allLevelsUnlocked = isSuperAdmin;
@@ -288,6 +327,48 @@ export function SoloGamesView() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeGameMode]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsNativeFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  useEffect(() => {
+    if (!activeGameMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (showGameDrawer) {
+          setShowGameDrawer(false);
+          return;
+        }
+        if (showHowToPlay) {
+          setShowHowToPlay(false);
+          return;
+        }
+        exitGame();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeGameMode, exitGame, showGameDrawer, showHowToPlay]);
+
+  const toggleNativeFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        const target = fullscreenShellRef.current || document.documentElement;
+        await target.requestFullscreen?.();
+      }
+    } catch {
+      // iOS Safari / sandboxed iframes may reject native fullscreen; CSS full-screen remains active.
+    }
+  };
 
   const switchMode = (nextMode: GameModeId) => {
     const nextMax = nextMode === 'word-swipe' ? 1200 : 1000;
@@ -378,20 +459,248 @@ export function SoloGamesView() {
     ? PURCHASABLE_GAMES.find((g) => g.id === mode) || null
     : null;
 
+  // Fast mobile-first Arcade Launcher Grid when no specific game is active
+  if (!activeGameMode) {
+    return (
+      <div className="space-y-4 sm:space-y-6 pb-8">
+        <div className="bm-card rounded-2xl p-4 sm:p-6 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold">Game Arcade</h1>
+            <p className="text-xs sm:text-sm opacity-80 mt-0.5">
+              Tap any game to play in full screen — optimized for phones, tablets, and desktop.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono-num font-semibold">
+            <span className="bm-well px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1">
+              <Coins className="w-3.5 h-3.5" style={{ color: 'var(--bm-coin-color)' }} />
+              {user.coins.toLocaleString()}
+            </span>
+            <span className="bm-well px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1">
+              <Gem className="w-3.5 h-3.5" style={{ color: 'var(--bm-gem-color)' }} />
+              {user.gems.toLocaleString()}
+            </span>
+            <span className="bm-well px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1">
+              <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--bm-frost-color)' }} />
+              {user.frostCoins.toLocaleString()}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
+          {(Object.keys(MODE_LABELS) as GameModeId[]).map((id) => {
+            const Icon = MODE_ICONS[id];
+            const locked = !canUseGame(id);
+            const purchaseRule = PURCHASABLE_GAMES.find((g) => g.id === id);
+            const lv = user.gameLevels?.[id] ?? 1;
+            const maxLv = id === 'word-swipe' ? 1200 : 1000;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => launchGame(id, null)}
+                className="bm-card rounded-2xl p-3.5 sm:p-5 text-left flex flex-col justify-between gap-3 cursor-pointer active:scale-[0.98] transition"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="bm-control w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0">
+                      <Icon className="w-4 h-4 sm:w-5 sm:h-5" style={{ color: 'var(--bm-accent)' }} />
+                    </div>
+                    {locked && purchaseRule ? (
+                      <span className="font-mono-num text-[11px] font-bold inline-flex items-center gap-0.5 text-amber-300">
+                        <Lock className="w-3 h-3" />
+                        {purchaseRule.priceCoins.toLocaleString()}c
+                      </span>
+                    ) : id === 'runner' ? (
+                      <span className="font-mono-num text-[11px] opacity-80 font-semibold">
+                        Endless
+                      </span>
+                    ) : (
+                      <span className="font-mono-num text-[11px] opacity-80 font-semibold">
+                        Lv.{lv}/{maxLv}
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="font-display text-sm sm:text-base font-bold leading-tight">
+                    {MODE_LABELS[id].title}
+                  </h2>
+                  <p className="hidden sm:block text-xs opacity-75 leading-relaxed line-clamp-2">
+                    {MODE_LABELS[id].subtitle}
+                  </p>
+                </div>
+                <span className="text-[11px] font-bold inline-flex items-center gap-1 pt-2 border-t bm-border-hairline" style={{ color: 'var(--bm-accent)' }}>
+                  <Maximize2 className="w-3 h-3" />
+                  <span>{locked ? 'View & Unlock' : 'Play Full Screen'}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-5 pb-10">
-      {/* Mode Switcher Bar */}
-      <div className="bm-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 max-w-full">
+    <div
+      ref={fullscreenShellRef}
+      className={`fixed inset-0 z-50 flex flex-col w-full overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${
+        isWordSwipe ? 'bm-game-fullscreen-light' : 'bm-game-fullscreen-shell'
+      }`}
+    >
+      {/* Compact Single-Row Full-Screen Game Bar */}
+      <header
+        className={`shrink-0 h-13 sm:h-14 px-2 sm:px-4 border-b flex items-center justify-between gap-2 ${
+          isWordSwipe
+            ? 'bg-white border-slate-200 text-slate-900'
+            : 'bm-header border-white/10'
+        }`}
+      >
+        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={exitGame}
+            aria-label="Exit full screen game"
+            className={`min-h-[40px] min-w-[40px] px-2 sm:px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition ${
+              isWordSwipe
+                ? 'bg-slate-100 hover:bg-slate-200 text-slate-900'
+                : 'bm-control'
+            }`}
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">Exit</span>
+          </button>
+
+          <div className="min-w-0">
+            <h1 className="font-display text-sm sm:text-base font-extrabold truncate leading-tight">
+              {MODE_LABELS[mode].title}
+            </h1>
+            <p className={`text-[10px] sm:text-[11px] font-mono-num truncate leading-tight ${isWordSwipe ? 'text-slate-500' : 'opacity-75'}`}>
+              {activeDailyId ? 'Daily · ' : ''}
+              {isRunner
+                ? 'Endless 3D · 2 Hearts'
+                : `Lv.${selectedLevel}/${maxModeLevel.toLocaleString()} · ${tier.name}`}
+              {!isRunner && isWordSwipe && selectedLevel >= 1200 ? ' · 15×15' : ''}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="hidden md:flex items-center gap-2.5 mr-1.5 text-xs font-mono-num font-semibold">
+            <MusicBar compact />
+            <span className="inline-flex items-center gap-1">
+              <Coins className="w-3.5 h-3.5 text-amber-500" />
+              {user.coins.toLocaleString()}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Gem className="w-3.5 h-3.5 text-cyan-500" />
+              {user.gems.toLocaleString()}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Snowflake className="w-3.5 h-3.5 text-sky-400" />
+              {user.frostCoins.toLocaleString()}
+            </span>
+          </div>
+
+          <span className="md:hidden font-mono-num text-[11px] font-bold inline-flex items-center gap-0.5 px-1.5">
+            <Coins className="w-3 h-3 text-amber-500" />
+            {user.coins >= 1000 ? `${(user.coins / 1000).toFixed(1)}k` : user.coins}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowGameDrawer((v) => !v);
+              setShowHowToPlay(false);
+            }}
+            aria-label="Switch game"
+            title="Switch game"
+            className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center cursor-pointer transition ${
+              isWordSwipe
+                ? showGameDrawer
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-900'
+                : showGameDrawer
+                  ? 'bm-btn-accent'
+                  : 'bm-control'
+            }`}
+          >
+            <LayoutGrid className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleSound}
+            aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+            className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center cursor-pointer transition ${
+              isWordSwipe
+                ? 'bg-slate-100 hover:bg-slate-200 text-slate-900'
+                : 'bm-control'
+            }`}
+          >
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowHowToPlay((v) => !v);
+              setShowGameDrawer(false);
+            }}
+            aria-label={showHowToPlay ? 'Hide guide' : 'How to play'}
+            title="How to Play"
+            className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center cursor-pointer transition ${
+              isWordSwipe
+                ? showHowToPlay
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-900'
+                : showHowToPlay
+                  ? 'bm-btn-accent'
+                  : 'bm-control'
+            }`}
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void toggleNativeFullscreen()}
+            aria-label={isNativeFullscreen ? 'Restore window' : 'Expand full screen'}
+            title={isNativeFullscreen ? 'Restore window' : 'Expand full screen'}
+            className={`hidden sm:flex min-h-[40px] min-w-[40px] rounded-xl items-center justify-center cursor-pointer transition ${
+              isWordSwipe
+                ? 'bg-slate-100 hover:bg-slate-200 text-slate-900'
+                : 'bm-control'
+            }`}
+          >
+            {isNativeFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+        </div>
+      </header>
+
+      {/* Collapsible Switch-Game Strip */}
+      {showGameDrawer && (
+        <div
+          className={`shrink-0 px-2.5 sm:px-4 py-2 border-b overflow-x-auto flex items-center gap-1.5 ${
+            isWordSwipe ? 'bg-slate-100 border-slate-200' : 'bm-well border-white/10'
+          }`}
+        >
           {(Object.keys(MODE_LABELS) as GameModeId[]).map((id) => {
             const locked = !canUseGame(id);
             return (
               <button
                 key={id}
                 type="button"
-                onClick={() => switchMode(id)}
-                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition cursor-pointer ${
-                  mode === id ? 'bm-btn-accent' : 'bm-control'
+                onClick={() => {
+                  switchMode(id);
+                  setShowGameDrawer(false);
+                }}
+                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer transition ${
+                  mode === id
+                    ? isWordSwipe
+                      ? 'bg-slate-900 text-white'
+                      : 'bm-btn-accent'
+                    : isWordSwipe
+                      ? 'bg-white text-slate-800 border border-slate-200'
+                      : 'bm-control'
                 }`}
               >
                 {locked && <Lock className="w-3 h-3 opacity-80" />}
@@ -400,88 +709,25 @@ export function SoloGamesView() {
             );
           })}
         </div>
+      )}
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <MusicBar compact />
-          <span className="font-mono-num text-xs inline-flex items-center gap-1 font-semibold">
-            <Coins className="w-3.5 h-3.5" style={{ color: 'var(--bm-coin-color)' }} />
-            {user.coins}
-          </span>
-          <span className="font-mono-num text-xs inline-flex items-center gap-1 font-semibold">
-            <Gem className="w-3.5 h-3.5" style={{ color: 'var(--bm-gem-color)' }} />
-            {user.gems}
-          </span>
-          <span className="font-mono-num text-xs inline-flex items-center gap-1 font-semibold">
-            <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--bm-frost-color)' }} />
-            {user.frostCoins}
-          </span>
-          <button
-            type="button"
-            onClick={toggleSound}
-            aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-            className="min-h-[40px] min-w-[40px] rounded-xl bm-control flex items-center justify-center cursor-pointer"
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Level Progression Strip (Hidden for Endless 3D Runner) */}
-      {isRunner ? (
-        <div className="bm-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2 text-xs opacity-80">
-              <span>Endless Christmas 3D</span>
-              <span aria-hidden="true">·</span>
-              <span>No Level Limits · Continuous Track</span>
-            </div>
-            <h2 className="font-display text-lg sm:text-xl font-bold">
-              Endless Holiday Village Dash · 2 Hearts
-            </h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-            <span className="bm-well px-3 py-1.5 rounded-lg">Magnet &amp; Shield Pickups</span>
-            <span className="bm-well px-3 py-1.5 rounded-lg">Auto-Resumes Unfinished Runs</span>
-          </div>
-        </div>
-      ) : (
-        <div className="bm-card rounded-2xl p-4 space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs opacity-80">
-                <span>{getLevelModeSummary(mode, selectedLevel)}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono-num">
-                  {allLevelsUnlocked
-                    ? `Admin All-Access · Lv.1–${maxModeLevel.toLocaleString()} Unlocked`
-                    : isAdmin
-                      ? `Executive Admin · Unlocked up to Lv.${unlockedLevel} / ${maxModeLevel.toLocaleString()}`
-                      : `Unlocked up to Lv.${unlockedLevel} / ${maxModeLevel.toLocaleString()}`}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <h2 className="font-display text-lg sm:text-xl font-bold">
-                  Level {selectedLevel}{' '}
-                  <span className="opacity-65 font-normal text-sm">/ {maxModeLevel.toLocaleString()}</span>
-                </h2>
-                {isWordSwipe && selectedLevel >= 1200 && (
-                  <span className="px-2.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-xs font-extrabold">
-                    Tetraficult · 15×15
-                  </span>
-                )}
-                <span className="text-xs font-mono-num opacity-80">
-                  Reward: +{tier.coinReward} Coins · +{tier.gemReward} Gems
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
+      {/* Slim Level Stepper Bar (hidden for Endless Runner) */}
+      {!isRunner && (
+        <div
+          className={`shrink-0 px-2 sm:px-4 py-1.5 border-b ${
+            isWordSwipe ? 'bg-slate-50 border-slate-200 text-slate-800' : 'border-white/10 bg-black/15'
+          }`}
+        >
+          <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 disabled={selectedLevel <= 1}
                 onClick={() => applyLevel(selectedLevel - 1)}
                 aria-label="Previous level"
-                className="min-h-[42px] min-w-[42px] rounded-xl bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
+                className={`min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center cursor-pointer disabled:opacity-35 ${
+                  isWordSwipe ? 'bg-white border border-slate-200 text-slate-800' : 'bm-control'
+                }`}
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -491,7 +737,7 @@ export function SoloGamesView() {
                   e.preventDefault();
                   applyLevel(Number(levelInput));
                 }}
-                className="flex items-center gap-1.5"
+                className="flex items-center gap-1"
               >
                 <input
                   type="number"
@@ -500,11 +746,15 @@ export function SoloGamesView() {
                   value={levelInput}
                   onChange={(e) => setLevelInput(e.target.value)}
                   aria-label={`Jump to unlocked level 1 to ${effectiveMaxLevel}`}
-                  className="w-20 min-h-[42px] px-2.5 rounded-xl bm-input font-mono-num text-xs text-center focus:outline-none"
+                  className={`w-16 min-h-[36px] px-1.5 rounded-lg font-mono-num text-xs text-center focus:outline-none ${
+                    isWordSwipe ? 'bg-white border border-slate-300 text-slate-900' : 'bm-input'
+                  }`}
                 />
                 <button
                   type="submit"
-                  className="min-h-[42px] px-3.5 rounded-xl bm-control text-xs font-semibold cursor-pointer"
+                  className={`min-h-[36px] px-2.5 rounded-lg text-xs font-bold cursor-pointer ${
+                    isWordSwipe ? 'bg-slate-200 hover:bg-slate-300 text-slate-900' : 'bm-control'
+                  }`}
                 >
                   Go
                 </button>
@@ -519,12 +769,9 @@ export function SoloGamesView() {
                     ? 'Complete current level to unlock next level'
                     : 'Next level'
                 }
-                title={
-                  selectedLevel >= effectiveMaxLevel && !allLevelsUnlocked
-                    ? 'Complete current level first to unlock'
-                    : 'Next level'
-                }
-                className="min-h-[42px] min-w-[42px] rounded-xl bm-control flex items-center justify-center cursor-pointer disabled:opacity-40"
+                className={`min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center cursor-pointer disabled:opacity-35 ${
+                  isWordSwipe ? 'bg-white border border-slate-200 text-slate-800' : 'bm-control'
+                }`}
               >
                 {!allLevelsUnlocked && selectedLevel >= unlockedLevel && selectedLevel < maxModeLevel ? (
                   <Lock className="w-3.5 h-3.5" />
@@ -532,143 +779,107 @@ export function SoloGamesView() {
                   <ChevronRight className="w-4 h-4" />
                 )}
               </button>
+            </div>
 
-              <div className="hidden sm:flex items-center gap-1 pl-2 border-l bm-border-hairline">
-                {presetLevels.map((lv) => {
-                  const locked = !allLevelsUnlocked && lv > unlockedLevel;
-                  return (
-                    <button
-                      key={lv}
-                      type="button"
-                      disabled={locked}
-                      onClick={() => applyLevel(lv)}
-                      title={
-                        locked
-                          ? `Complete up to Level ${lv - 1} to unlock`
-                          : lv === 1200
-                            ? 'Play Level 1200 Tetraficult (15×15)'
-                            : `Play Level ${lv}`
-                      }
-                      className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono-num inline-flex items-center gap-1 transition ${
-                        selectedLevel === lv
-                          ? 'bm-btn-accent font-bold cursor-pointer'
-                          : locked
-                            ? 'bm-well opacity-45 cursor-not-allowed'
-                            : 'bm-control cursor-pointer'
-                      }`}
-                    >
-                      {locked && <Lock className="w-3 h-3" />}
-                      <span>{lv === 1200 ? '1200★' : lv}</span>
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className={`hidden sm:inline text-xs font-mono-num truncate ${isWordSwipe ? 'text-slate-600' : 'opacity-80'}`}>
+                {allLevelsUnlocked ? 'All Unlocked' : `Unlocked: ${unlockedLevel}`} · +{tier.coinReward}c +{tier.gemReward}g
+              </span>
+              <span className={`sm:hidden text-[11px] font-mono-num ${isWordSwipe ? 'text-slate-600' : 'opacity-80'}`}>
+                +{tier.coinReward}c
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowPresets((v) => !v)}
+                className={`min-h-[34px] px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  isWordSwipe ? 'bg-slate-200/80 text-slate-800' : 'bm-control'
+                }`}
+              >
+                <span>Jump</span>
+                <ChevronDown className={`w-3 h-3 transition ${showPresets ? 'rotate-180' : ''}`} />
+              </button>
             </div>
           </div>
 
+          {showPresets && (
+            <div className="max-w-5xl mx-auto flex flex-wrap items-center gap-1.5 pt-2">
+              {presetLevels.map((lv) => {
+                const locked = !allLevelsUnlocked && lv > unlockedLevel;
+                return (
+                  <button
+                    key={lv}
+                    type="button"
+                    disabled={locked}
+                    onClick={() => {
+                      applyLevel(lv);
+                      setShowPresets(false);
+                    }}
+                    className={`min-h-[34px] px-2.5 rounded-lg text-xs font-mono-num inline-flex items-center gap-1 transition ${
+                      selectedLevel === lv
+                        ? isWordSwipe
+                          ? 'bg-violet-600 text-white font-bold cursor-pointer'
+                          : 'bm-btn-accent font-bold cursor-pointer'
+                        : locked
+                          ? 'opacity-40 cursor-not-allowed border border-current/20'
+                          : isWordSwipe
+                            ? 'bg-white border border-slate-200 text-slate-800 cursor-pointer'
+                            : 'bm-control cursor-pointer'
+                    }`}
+                  >
+                    {locked && <Lock className="w-3 h-3" />}
+                    <span>{lv === 1200 ? '1200★' : `Lv.${lv}`}</span>
+                  </button>
+                );
+              })}
+              <span className={`text-[11px] ml-auto ${isWordSwipe ? 'text-slate-500' : 'opacity-70'}`}>
+                {getLevelModeSummary(mode, selectedLevel)}
+              </span>
+            </div>
+          )}
+
           {lockNotice && (
-            <p className="text-xs font-semibold" style={{ color: 'var(--bm-accent)' }}>
+            <p className="max-w-5xl mx-auto text-[11px] font-semibold pt-1" style={{ color: 'var(--bm-accent)' }}>
               {lockNotice}
             </p>
           )}
         </div>
       )}
 
-      {/* Main Game Container (Word Swipe always keeps crisp alabaster/white light canvas) */}
-      <div
-        className={`rounded-3xl p-3 sm:p-8 max-w-5xl mx-auto transition-colors ${
-          isWordSwipe
-            ? 'bg-slate-50 text-slate-900 border border-slate-200 shadow-2xl'
-            : 'bm-card'
-        }`}
-      >
-        <div
-          className={`flex flex-wrap items-center justify-between gap-4 pb-5 mb-6 border-b ${
-            isWordSwipe ? 'border-slate-200' : 'bm-border-hairline'
-          }`}
-        >
-          <div>
-            <p className={`text-xs font-medium ${isWordSwipe ? 'text-slate-500' : 'opacity-75'}`}>
-              {activeDailyId ? 'Daily Quest Active · ' : ''}
-              {isRunner
-                ? 'Endless Christmas 3D Mode · 2 Hearts'
-                : `Level ${selectedLevel} of ${maxModeLevel.toLocaleString()} · ${tier.name} Tier`}
-            </p>
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">
-              {MODE_LABELS[mode].title}
-            </h1>
-            <p className={`text-xs sm:text-sm mt-0.5 ${isWordSwipe ? 'text-slate-600' : 'opacity-80'}`}>
-              {MODE_LABELS[mode].subtitle}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowHowToPlay((v) => !v)}
-              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
-                isWordSwipe
-                  ? showHowToPlay
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-200/85 text-slate-800 hover:bg-slate-200'
-                  : showHowToPlay
-                    ? 'bm-btn-accent'
-                    : 'bm-control'
+      {/* Scrollable Full-Screen Game Playfield */}
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bm-scroll-touch">
+        <div className="w-full max-w-6xl mx-auto p-2 sm:p-4 lg:p-5">
+          {showHowToPlay && (
+            <div
+              className={`mb-3 rounded-2xl p-3 sm:p-4 grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3 text-xs leading-relaxed ${
+                isWordSwipe ? 'bg-slate-100 text-slate-800 border border-slate-200' : 'bm-well'
               }`}
             >
-              <HelpCircle className="w-3.5 h-3.5" />
-              <span>{showHowToPlay ? 'Hide Guide' : 'How to Play'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={openTutorial}
-              className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
-                isWordSwipe
-                  ? 'bg-slate-200/85 text-slate-800 hover:bg-slate-200'
-                  : 'bm-control'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Full Tour</span>
-            </button>
-
-            {summary && (
-              <button
-                type="button"
-                onClick={() => applyLevel(summary.playedLevel)}
-                className={`min-h-[44px] px-5 py-2 rounded-xl text-sm font-bold inline-flex items-center gap-2 cursor-pointer ${
-                  isWordSwipe
-                    ? 'bg-slate-900 text-white hover:bg-slate-800'
-                    : 'bm-btn-accent'
-                }`}
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>{isRunner ? 'Run Again' : `Replay Lv.${summary.playedLevel}`}</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {showHowToPlay && (
-          <div
-            className={`mb-6 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed ${
-              isWordSwipe ? 'bg-slate-100 text-slate-800 border border-slate-200' : 'bm-well'
-            }`}
-          >
-            <div>
-              <p className="font-bold uppercase tracking-wider opacity-70 mb-1">Goal</p>
-              <p>{GAME_TUTORIALS[mode].goal}</p>
+              <div>
+                <p className="font-bold uppercase tracking-wider opacity-70 mb-0.5">Goal</p>
+                <p>{GAME_TUTORIALS[mode].goal}</p>
+              </div>
+              <div>
+                <p className="font-bold uppercase tracking-wider opacity-70 mb-0.5">Controls</p>
+                <p>{GAME_TUTORIALS[mode].controls}</p>
+              </div>
+              <div className="flex flex-col justify-between gap-2">
+                <div>
+                  <p className="font-bold uppercase tracking-wider opacity-70 mb-0.5">Explorer Tip</p>
+                  <p>{GAME_TUTORIALS[mode].tip}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openTutorial}
+                  className={`self-start min-h-[34px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                    isWordSwipe ? 'bg-slate-900 text-white' : 'bm-btn-accent'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Full Tour</span>
+                </button>
+              </div>
             </div>
-            <div>
-              <p className="font-bold uppercase tracking-wider opacity-70 mb-1">Controls</p>
-              <p>{GAME_TUTORIALS[mode].controls}</p>
-            </div>
-            <div>
-              <p className="font-bold uppercase tracking-wider opacity-70 mb-1">Explorer Tip</p>
-              <p>{GAME_TUTORIALS[mode].tip}</p>
-            </div>
-          </div>
-        )}
+          )}
 
         {summary ? (
           <div className="py-8 text-center space-y-6">
@@ -828,6 +1039,7 @@ export function SoloGamesView() {
             onSpendHint={() => spendCoinsForHint(10)}
           />
         )}
+        </div>
       </div>
     </div>
   );
@@ -1129,17 +1341,17 @@ function WordSwipeGame({
               : 'text-[9px] sm:text-xs leading-none';
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
       {/* Left: Boxless Open Letter Canvas (Progressive 5x5..15x15, No Timer) */}
-      <div className="lg:col-span-7 flex flex-col items-center space-y-4">
-        <div className="w-full max-w-lg flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span className="font-semibold text-slate-700">
-            {levelData.gridSize}×{levelData.gridSize} Grid · Topic:{' '}
+      <div className="lg:col-span-7 flex flex-col items-center space-y-2.5 sm:space-y-3.5">
+        <div className="w-full max-w-[min(100%,calc(100dvh-250px),520px)] flex flex-wrap items-center justify-between gap-1.5 text-xs sm:text-sm">
+          <span className="font-semibold text-slate-700 truncate">
+            {levelData.gridSize}×{levelData.gridSize} ·{' '}
             <strong className="text-violet-700">{levelData.topicName}</strong>
             {flipped ? ' · Flipped' : ''}
           </span>
           <span className="font-mono-num text-xs font-semibold text-slate-500">
-            {foundPaths.length}/{levelData.targetWords.length} Found · No Timer
+            {foundPaths.length}/{levelData.targetWords.length} Found
           </span>
         </div>
 
@@ -1147,11 +1359,11 @@ function WordSwipeGame({
         {lastFoundWord && (
           <div
             role="status"
-            className="w-full max-w-lg px-4 py-2.5 rounded-2xl bg-emerald-600 text-white shadow-md flex items-center justify-between gap-3"
+            className="w-full max-w-[min(100%,calc(100dvh-250px),520px)] px-3.5 py-2 rounded-xl bg-emerald-600 text-white shadow-md flex items-center justify-between gap-2"
           >
-            <span className="inline-flex items-center gap-2 font-display font-extrabold text-sm sm:text-base">
-              <CheckCircle2 className="w-5 h-5 shrink-0" />
-              <span>WORD FOUND: {lastFoundWord}</span>
+            <span className="inline-flex items-center gap-1.5 font-display font-extrabold text-xs sm:text-sm">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>FOUND: {lastFoundWord}</span>
             </span>
             <span className="font-mono-num text-xs font-bold">
               {levelData.targetWords.length - foundPaths.length} left
@@ -1160,11 +1372,11 @@ function WordSwipeGame({
         )}
 
         {/* Open Live Word Readout (No Box Border) */}
-        <div className="w-full max-w-lg min-h-[42px] px-2 py-1.5 border-b border-slate-200 flex items-center justify-between">
-          <span className="font-display text-xl sm:text-2xl font-extrabold tracking-[0.18em] text-violet-700">
+        <div className="w-full max-w-[min(100%,calc(100dvh-250px),520px)] min-h-[34px] px-1.5 py-1 border-b border-slate-200 flex items-center justify-between">
+          <span className="font-display text-lg sm:text-2xl font-extrabold tracking-[0.16em] text-violet-700 truncate">
             {currentWord || 'SWIPE LETTERS'}
           </span>
-          <span className="font-mono-num text-xs font-semibold text-slate-500">
+          <span className="font-mono-num text-xs font-semibold text-slate-500 shrink-0 ml-2">
             {score} pts
           </span>
         </div>
@@ -1192,13 +1404,13 @@ function WordSwipeGame({
               startTileRef.current = null;
             }
           }}
-          className={`relative w-full max-w-lg ${
+          className={`relative w-full max-w-[min(100%,calc(100dvh-250px),520px)] ${
             levelData.gridSize >= 14
-              ? 'p-1.5 sm:p-3'
+              ? 'p-1 sm:p-2.5'
               : levelData.gridSize >= 10
-                ? 'p-2 sm:p-3.5'
-                : 'p-3 sm:p-4'
-          } rounded-3xl bg-white shadow-sm touch-none select-none overflow-hidden`}
+                ? 'p-1.5 sm:p-3'
+                : 'p-2 sm:p-4'
+          } rounded-2xl sm:rounded-3xl bg-white shadow-sm touch-none select-none overflow-hidden`}
         >
           {/* SVG Layer for Continuous Colored Strokes Through Found & Active Words */}
           <svg
@@ -1297,7 +1509,7 @@ function WordSwipeGame({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full max-w-lg">
+        <div className="flex flex-wrap items-center gap-2 w-full max-w-[min(100%,calc(100dvh-250px),520px)]">
           <button
             type="button"
             onClick={() => checkWord(path)}

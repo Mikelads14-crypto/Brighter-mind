@@ -26,7 +26,7 @@ const STARS = [
   { left: '83%', top: '38%', size: 2 },
 ];
 
-export function BackgroundLayer() {
+export function BackgroundLayer({ lightweight = false }: { lightweight?: boolean }) {
   const { user, previewBackgroundId, visualResolutionTier, isSuperAdmin } = useApp();
   const [failedPath, setFailedPath] = useState<string | null>(null);
   const [slideOffset, setSlideOffset] = useState(0);
@@ -87,6 +87,16 @@ export function BackgroundLayer() {
   const isCleanGradient = bgOption.id === 'clean-surface';
   const useThemeGradientWash = isDefaultPurpleBackdrop && user.activeTheme !== 'purple-gold';
   const hasScenicScene = !isDefaultPurpleBackdrop && !isCleanGradient;
+
+  if (lightweight) {
+    return (
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none"
+        style={{ background: 'var(--bm-gradient)' }}
+      />
+    );
+  }
 
   return (
     <div
