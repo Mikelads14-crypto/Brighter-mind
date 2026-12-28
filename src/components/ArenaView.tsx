@@ -38,6 +38,7 @@ import {
 import {
   auth,
   createFirestoreArenaRoom,
+  formatFirestoreErrorMessage,
   joinFirestoreArenaRoom,
   leaveFirestoreArenaRoom,
   sendLobbyMessage,
@@ -288,6 +289,7 @@ export function ArenaView() {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rewardedRoomRef = useRef<string | null>(null);
+  const swipeFinishSentRef = useRef<string | null>(null);
 
   const [wsConnected, setWsConnected] = useState(false);
   const [myWsClientId, setMyWsClientId] = useState<string | null>(null);
@@ -647,7 +649,7 @@ export function ArenaView() {
           setCloudRoomData(joined);
           setJoinCode('');
         } catch (err) {
-          setRoomError(err instanceof Error ? err.message : 'Unable to join room.');
+          setRoomError(formatFirestoreErrorMessage(err, 'Unable to join room.'));
         } finally {
           setBusyAction(false);
         }
@@ -674,7 +676,10 @@ export function ArenaView() {
 
   // Countdown for Word Swipe multiplayer (and cloud auto-finish on timer expiry)
   useEffect(() => {
-    if (!activeRoom || activeRoom.mode !== 'word-swipe' || activeRoom.status !== 'PLAYING') return;
+    if (!activeRoom || activeRoom.mode !== 'word-swipe' || activeRoom.status !== 'PLAYING') {
+      swipeFinishSentRef.current = null;
+      return;
+    }
     const timer = setInterval(() => {
       const rem = Math.max(0, Math.ceil((activeRoom.swipeEndsAt - Date.now()) / 1000));
       setSwipeSecondsLeft(rem);
@@ -682,15 +687,19 @@ export function ArenaView() {
         rem <= 0 &&
         activeRoom.transport === 'cloud' &&
         cloudRoomData &&
+        cloudRoomData.status === 'playing' &&
         cloudRoomData.hostUid === user.uid
       ) {
+        const finishKey = `${cloudRoomData.roomCode}-${cloudRoomData.rounds?.length ?? 0}`;
+        if (swipeFinishSentRef.current === finishKey) return;
+        swipeFinishSentRef.current = finishKey;
         const sorted = [...cloudRoomData.players].sort((a, b) => b.score - a.score);
         const tie = sorted.length >= 2 && sorted[0].score === sorted[1].score;
         void updateFirestoreArenaRoom(cloudRoomData.roomCode, {
           status: 'finished',
           winnerUid: tie ? 'TIE' : sorted[0]?.uid || user.uid,
           winnerName: tie ? 'Tie' : sorted[0]?.name || user.displayName,
-        });
+        }).catch(() => {});
       }
     }, 300);
     return () => clearInterval(timer);
@@ -736,7 +745,7 @@ export function ArenaView() {
       setCloudRoomCode(created.roomCode);
       setCloudRoomData(created);
     } catch (err) {
-      setRoomError(err instanceof Error ? err.message : 'Unable to create room.');
+      setRoomError(formatFirestoreErrorMessage(err, 'Unable to create room.'));
     } finally {
       setBusyAction(false);
     }
@@ -800,7 +809,7 @@ export function ArenaView() {
         ...(built.boardState ? { boardState: built.boardState } : {}),
       });
     } catch (err) {
-      setRoomError(err instanceof Error ? err.message : 'Unable to start match.');
+      setRoomError(formatFirestoreErrorMessage(err, 'Unable to start match.'));
     } finally {
       setBusyAction(false);
     }
@@ -811,7 +820,7 @@ export function ArenaView() {
     winnerSeatIdx?: number,
     winnerName?: string,
   ) => {
-    if (!cloudRoomData) return;
+    if (!cloudRoomData || cloudRoomData.status === 'finished') return;
     const winPlayer =
       typeof winnerSeatIdx === 'number' && winnerSeatIdx >= 0
         ? cloudRoomData.players[winnerSeatIdx]
@@ -819,24 +828,31 @@ export function ArenaView() {
           ? cloudRoomData.players.find((p) => p.name === winnerName)
           : undefined;
 
-    if (winPlayer) {
-      const updatedPlayers = cloudRoomData.players.map((p) =>
-        p.uid === winPlayer.uid ? { ...p, score: p.score + 300 } : p,
-      );
-      await updateFirestoreArenaRoom(cloudRoomData.roomCode, {
-        boardState,
-        players: updatedPlayers,
-        status: 'finished',
-        winnerUid: winPlayer.uid,
-        winnerName: winPlayer.name,
-      });
-    } else {
-      await updateFirestoreArenaRoom(cloudRoomData.roomCode, { boardState });
+    try {
+      if (winPlayer) {
+        const updatedPlayers = cloudRoomData.players.map((p) =>
+          p.uid === winPlayer.uid ? { ...p, score: p.score + 300 } : p,
+        );
+        await updateFirestoreArenaRoom(cloudRoomData.roomCode, {
+          boardState,
+          players: updatedPlayers,
+          status: 'finished',
+          winnerUid: winPlayer.uid,
+          winnerName: winPlayer.name,
+        });
+      } else {
+        await updateFirestoreArenaRoom(cloudRoomData.roomCode, { boardState });
+      }
+    } catch (err) {
+      const msg = formatFirestoreErrorMessage(err, 'Unable to sync board state.');
+      if (!msg.toLowerCase().includes('permission')) {
+        setRoomError(msg);
+      }
     }
   };
 
   const handleCloudAnswer = async (payload: { answer?: string | number; word?: string }) => {
-    if (!cloudRoomData || !activeRoom || activeRoom.status !== 'PLAYING') return;
+    if (!cloudRoomData || cloudRoomData.status === 'finished' || !activeRoom || activeRoom.status !== 'PLAYING') return;
     const meIdx = cloudRoomData.players.findIndex((p) => p.uid === user.uid);
     if (meIdx < 0) return;
 
@@ -856,7 +872,7 @@ export function ArenaView() {
             foundWords: [...prevWords, word],
           };
         });
-        await updateFirestoreArenaRoom(cloudRoomData.roomCode, { players: nextPlayers });
+        await updateFirestoreArenaRoom(cloudRoomData.roomCode, { players: nextPlayers }).catch(() => {});
         playSound('success');
       } else {
         playSound('error');
@@ -902,24 +918,31 @@ export function ArenaView() {
         (p) => (p as FirestoreArenaPlayer & { answeredRound?: number }).answeredRound === activeRoom.roundIndex,
       );
 
-    if (shouldAdvance) {
-      if (activeRoom.roundIndex + 1 >= activeRoom.totalRounds) {
-        const sorted = [...nextPlayers].sort((a, b) => b.score - a.score);
-        const tie = sorted.length >= 2 && sorted[0].score === sorted[1].score;
-        await updateFirestoreArenaRoom(cloudRoomData.roomCode, {
-          players: nextPlayers,
-          status: 'finished',
-          winnerUid: tie ? 'TIE' : sorted[0]?.uid || user.uid,
-          winnerName: tie ? 'Tie' : sorted[0]?.name || user.displayName,
-        });
+    try {
+      if (shouldAdvance) {
+        if (activeRoom.roundIndex + 1 >= activeRoom.totalRounds) {
+          const sorted = [...nextPlayers].sort((a, b) => b.score - a.score);
+          const tie = sorted.length >= 2 && sorted[0].score === sorted[1].score;
+          await updateFirestoreArenaRoom(cloudRoomData.roomCode, {
+            players: nextPlayers,
+            status: 'finished',
+            winnerUid: tie ? 'TIE' : sorted[0]?.uid || user.uid,
+            winnerName: tie ? 'Tie' : sorted[0]?.name || user.displayName,
+          });
+        } else {
+          await updateFirestoreArenaRoom(cloudRoomData.roomCode, {
+            players: nextPlayers,
+            roundIdx: activeRoom.roundIndex + 1,
+          });
+        }
       } else {
-        await updateFirestoreArenaRoom(cloudRoomData.roomCode, {
-          players: nextPlayers,
-          roundIdx: activeRoom.roundIndex + 1,
-        });
+        await updateFirestoreArenaRoom(cloudRoomData.roomCode, { players: nextPlayers });
       }
-    } else {
-      await updateFirestoreArenaRoom(cloudRoomData.roomCode, { players: nextPlayers });
+    } catch (err) {
+      const msg = formatFirestoreErrorMessage(err, 'Unable to update match state.');
+      if (!msg.toLowerCase().includes('permission')) {
+        setRoomError(msg);
+      }
     }
   };
 
@@ -964,7 +987,7 @@ export function ArenaView() {
         setInviteStatus(`Created Room ${created.roomCode} & invited ${target.displayName}!`);
         setTimeout(() => setInviteStatus(null), 3200);
       } catch (err) {
-        setRoomError(err instanceof Error ? err.message : 'Unable to send invite.');
+        setRoomError(formatFirestoreErrorMessage(err, 'Unable to send invite.'));
       } finally {
         setBusyAction(false);
       }
@@ -995,7 +1018,7 @@ export function ArenaView() {
     }
     if (hasCloudAuth) {
       void sendLobbyMessage(user, text).catch((err) => {
-        setChatNotice(err instanceof Error ? err.message : 'Could not send message.');
+        setChatNotice(formatFirestoreErrorMessage(err, 'Could not send message.'));
       });
     }
   };
@@ -1025,7 +1048,7 @@ export function ArenaView() {
       emitWs('room:chat', { text });
     } else if (hasCloudAuth) {
       void sendRoomMessage(activeRoom.code, user, text).catch((err) => {
-        setRoomChatNotice(err instanceof Error ? err.message : 'Could not send room message.');
+        setRoomChatNotice(formatFirestoreErrorMessage(err, 'Could not send room message.'));
       });
     }
   };

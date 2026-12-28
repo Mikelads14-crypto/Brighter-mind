@@ -1030,9 +1030,21 @@ export function SoloGamesView() {
         </div>
       )}
 
-      {/* Scrollable Full-Screen Game Playfield */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bm-scroll-touch">
-        <div className="w-full max-w-6xl mx-auto p-2 sm:p-4 lg:p-5">
+      {/* Full-Screen Game Playfield */}
+      <div
+        className={`flex-1 min-h-0 overflow-x-hidden ${
+          isWordSwipe && !summary && !showHowToPlay && !lockedGameRule
+            ? 'relative overflow-hidden'
+            : 'overflow-y-auto bm-scroll-touch'
+        }`}
+      >
+        <div
+          className={
+            isWordSwipe && !summary && !showHowToPlay && !lockedGameRule
+              ? 'absolute inset-0 w-full max-w-7xl mx-auto flex flex-col p-2 sm:p-3 lg:p-4'
+              : 'w-full max-w-6xl mx-auto p-2 sm:p-4 lg:p-5'
+          }
+        >
           {showHowToPlay && (
             <div
               className={`mb-3 rounded-2xl p-3 sm:p-4 grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3 text-xs leading-relaxed ${
@@ -1357,6 +1369,7 @@ function WordSwipeGame({
   const [flipped, setFlipped] = useState(false);
   const [hintCell, setHintCell] = useState<number | null>(null);
   const [lastFoundWord, setLastFoundWord] = useState<string | null>(null);
+  const [boardPx, setBoardPx] = useState<number>(0);
   const [statusMsg, setStatusMsg] = useState(
     'Drag in straight lines horizontally, vertically, diagonally, or backwards.',
   );
@@ -1367,6 +1380,25 @@ function WordSwipeGame({
   const pathRef = useRef<number[]>([]);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const boardWrapRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const side = Math.floor(Math.min(rect.width, rect.height));
+      if (side > 0) setBoardPx(side);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
 
   const updatePath = (next: number[]) => {
     pathRef.current = next;
@@ -1627,244 +1659,278 @@ function WordSwipeGame({
               ? 'text-[10px] sm:text-sm'
               : 'text-[9px] sm:text-xs leading-none';
 
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
-      {/* Left: Open Letter Grid with Clean Background Capsule Bars (Curved Only at the 2 Ends, Zero Lines Over Letters) */}
-      <div className="lg:col-span-7 flex flex-col items-center space-y-2.5 sm:space-y-3.5">
-        <div className="w-full max-w-[min(100%,calc(100dvh-250px),520px)] flex flex-wrap items-center justify-between gap-1.5 text-xs sm:text-sm">
-          <span className="font-semibold text-slate-700 truncate">
-            {levelData.gridSize}×{levelData.gridSize} ·{' '}
-            <strong className="text-blue-700">{levelData.topicName}</strong>
-            {flipped ? ' · Flipped' : ''}
-          </span>
-          <span className="font-mono-num text-xs font-semibold text-slate-500">
-            {foundPaths.length}/{levelData.targetWords.length} Found
-          </span>
-        </div>
+  const alignedWidthStyle = boardPx > 0 ? { maxWidth: Math.max(boardPx, 320) } : undefined;
 
-        {/* Obvious Found Confirmation Banner */}
-        {lastFoundWord && (
-          <div
-            role="status"
-            className="w-full max-w-[min(100%,calc(100dvh-250px),520px)] px-3.5 py-2 rounded-xl bg-emerald-600 text-white shadow-md flex items-center justify-between gap-2"
-          >
-            <span className="inline-flex items-center gap-1.5 font-display font-extrabold text-xs sm:text-sm">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>FOUND: {lastFoundWord}</span>
-            </span>
-            <span className="font-mono-num text-xs font-bold">
-              {levelData.targetWords.length - foundPaths.length} left
+  return (
+    <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 grid-rows-[minmax(0,1fr)] gap-2 sm:gap-3 lg:gap-5 overflow-hidden">
+      {/* Left / Main Stage: Game box scales dynamically to fit 100% of available height & width */}
+      <div className="min-h-0 lg:col-span-7 flex flex-col items-center gap-1.5 sm:gap-2 overflow-hidden">
+        {/* Compact Header + Live Word Readout */}
+        <div
+          style={alignedWidthStyle}
+          className="shrink-0 w-full border-b border-slate-200 pb-1.5 flex items-center justify-between gap-2"
+        >
+          <div className="min-w-0 flex items-center gap-2">
+            <span className="font-display text-base sm:text-xl font-extrabold tracking-[0.14em] text-blue-700 truncate">
+              {currentWord || (lastFoundWord ? `FOUND: ${lastFoundWord}` : 'SWIPE LETTERS')}
             </span>
           </div>
-        )}
-
-        {/* Open Live Word Readout */}
-        <div className="w-full max-w-[min(100%,calc(100dvh-250px),520px)] min-h-[34px] px-1.5 py-1 border-b border-slate-200 flex items-center justify-between">
-          <span className="font-display text-lg sm:text-2xl font-extrabold tracking-[0.16em] text-blue-700 truncate">
-            {currentWord || 'SWIPE LETTERS'}
-          </span>
-          <span className="font-mono-num text-xs font-semibold text-slate-500 shrink-0 ml-2">
-            {score} pts
-          </span>
+          <div className="flex items-center gap-2.5 text-[11px] sm:text-xs font-mono-num shrink-0">
+            <span className="font-semibold text-slate-700 hidden sm:inline">
+              {levelData.gridSize}×{levelData.gridSize} · <strong className="text-blue-700">{levelData.topicName}</strong>
+              {flipped ? ' · Flipped' : ''}
+            </span>
+            <span className="font-bold text-slate-700">
+              {foundPaths.length}/{levelData.targetWords.length}
+            </span>
+            <span className="font-semibold text-slate-500">{score} pts</span>
+          </div>
         </div>
 
-        {/* Interactive Letter Sheet — Clean Background Capsule Strips Behind Crisp Letters */}
-        <div
-          ref={boardWrapRef}
-          onPointerMove={handlePointerMove}
-          onPointerUp={finishDrag}
-          onPointerCancel={finishDrag}
-          className={`relative w-full max-w-[min(100%,calc(100dvh-250px),520px)] ${
-            levelData.gridSize >= 14
-              ? 'p-1.5 sm:p-2.5'
-              : levelData.gridSize >= 10
-                ? 'p-2 sm:p-3'
-                : 'p-2.5 sm:p-4'
-          } rounded-2xl sm:rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/80 touch-none select-none overflow-hidden`}
-        >
-          <div className="relative w-full aspect-square">
-            {/* Background SVG layer (z-10, strictly BEHIND letters at z-20): single pastel bar curved ONLY at its two ends */}
-            <svg
-              viewBox="0 0 100 100"
-              className="absolute inset-0 w-full h-full pointer-events-none z-10 overflow-visible"
+        {/* Mobile Compact Target Word Strip (Visible on <lg so players never scroll away from the board) */}
+        <div style={alignedWidthStyle} className="lg:hidden shrink-0 w-full">
+          <div className="flex items-center justify-between text-[11px] text-slate-500 mb-0.5">
+            <span className="font-semibold text-slate-700 truncate">
+              {levelData.gridSize}×{levelData.gridSize} · <strong className="text-blue-700">{levelData.topicName}</strong>
+              {flipped ? ' · Flipped' : ''}
+            </span>
+            {basketWords.length > 0 && (
+              <span className="font-mono-num font-bold text-amber-700 shrink-0 ml-2">
+                Basket: {basketWords.length} (+{basketWords.length * 5}c)
+              </span>
+            )}
+          </div>
+          <ul className="max-h-[60px] overflow-y-auto bm-scroll-touch grid grid-cols-3 gap-x-2 gap-y-0.5 py-0.5">
+            {levelData.targetWords.map((word) => {
+              const foundEntry = foundPaths.find((fp) => fp.word === word);
+              const palette = foundEntry ? FOUND_PALETTES[foundEntry.paletteIdx] : null;
+              return (
+                <li
+                  key={`m-${word}`}
+                  className={`flex items-center gap-1 text-[11px] font-mono-num font-bold tracking-wide truncate ${
+                    palette ? palette.text : 'text-slate-800'
+                  }`}
+                >
+                  {foundEntry ? (
+                    <CheckCircle2 className={`w-3 h-3 shrink-0 ${palette?.icon || 'text-emerald-600'}`} />
+                  ) : (
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-300 shrink-0" aria-hidden="true" />
+                  )}
+                  <span className={`truncate ${foundEntry ? 'line-through opacity-70' : ''}`}>
+                    {word}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        {/* Square Game Box Stage — Measured dynamically to exact largest square that fits */}
+        <div ref={stageRef} className="relative flex-1 min-h-0 w-full">
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div
+              ref={boardWrapRef}
+              onPointerMove={handlePointerMove}
+              onPointerUp={finishDrag}
+              onPointerCancel={finishDrag}
+              style={boardPx > 0 ? { width: boardPx, height: boardPx } : undefined}
+              className={`relative ${boardPx > 0 ? '' : 'w-[min(100%,calc(100dvh-250px))] aspect-square'} ${
+                levelData.gridSize >= 14
+                  ? 'p-1.5 sm:p-2.5'
+                  : levelData.gridSize >= 10
+                    ? 'p-2 sm:p-3'
+                    : 'p-2.5 sm:p-3.5'
+              } rounded-2xl sm:rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/80 touch-none select-none overflow-hidden`}
             >
-              {foundPaths.map((entry) => {
-                const vis = toVisualCells(entry.cells);
-                if (vis.length < 2) return null;
-                const p1 = getCellCenterPercent(vis[0], levelData.gridSize);
-                const p2 = getCellCenterPercent(vis[vis.length - 1], levelData.gridSize);
-                return (
+            <div className="relative w-full h-full">
+              {/* Background SVG layer (z-10, strictly BEHIND letters at z-20): single pastel bar curved ONLY at its two ends */}
+              <svg
+                viewBox="0 0 100 100"
+                className="absolute inset-0 w-full h-full pointer-events-none z-10 overflow-visible"
+              >
+                {foundPaths.map((entry) => {
+                  const vis = toVisualCells(entry.cells);
+                  if (vis.length < 2) return null;
+                  const p1 = getCellCenterPercent(vis[0], levelData.gridSize);
+                  const p2 = getCellCenterPercent(vis[vis.length - 1], levelData.gridSize);
+                  return (
+                    <line
+                      key={entry.word}
+                      x1={p1.x}
+                      y1={p1.y}
+                      x2={p2.x}
+                      y2={p2.y}
+                      stroke={FOUND_PALETTES[entry.paletteIdx].line}
+                      strokeOpacity="0.28"
+                      strokeWidth={capsuleWidth}
+                      strokeLinecap="round"
+                    />
+                  );
+                })}
+
+                {activeStart && activeEnd && (
                   <line
-                    key={entry.word}
-                    x1={p1.x}
-                    y1={p1.y}
-                    x2={p2.x}
-                    y2={p2.y}
-                    stroke={FOUND_PALETTES[entry.paletteIdx].line}
+                    x1={activeStart.x}
+                    y1={activeStart.y}
+                    x2={activeEnd.x}
+                    y2={activeEnd.y}
+                    stroke="#3b82f6"
                     strokeOpacity="0.28"
                     strokeWidth={capsuleWidth}
                     strokeLinecap="round"
                   />
-                );
-              })}
-
-              {activeStart && activeEnd && (
-                <line
-                  x1={activeStart.x}
-                  y1={activeStart.y}
-                  x2={activeEnd.x}
-                  y2={activeEnd.y}
-                  stroke="#3b82f6"
-                  strokeOpacity="0.28"
-                  strokeWidth={capsuleWidth}
-                  strokeLinecap="round"
-                />
-              )}
-
-              {dragging &&
-                activeStart &&
-                !activeEnd &&
-                dragCursor &&
-                Math.hypot(dragCursor.x - activeStart.x, dragCursor.y - activeStart.y) >= 3 && (
-                  <line
-                    x1={activeStart.x}
-                    y1={activeStart.y}
-                    x2={dragCursor.x}
-                    y2={dragCursor.y}
-                    stroke="#3b82f6"
-                    strokeOpacity="0.24"
-                    strokeWidth={capsuleWidth * 0.92}
-                    strokeLinecap="round"
-                  />
                 )}
-            </svg>
 
-            <div
-              ref={gridRef}
-              className="grid w-full h-full relative z-20"
-              style={{
-                gridTemplateColumns: `repeat(${levelData.gridSize}, minmax(0, 1fr))`,
-                gridTemplateRows: `repeat(${levelData.gridSize}, minmax(0, 1fr))`,
-              }}
-            >
-              {Array.from({ length: totalCells }, (_, visIdx) => {
-                const idx = flipped ? totalCells - 1 - visIdx : visIdx;
-                const letter = levelData.grid[idx];
-                const isSelected = path.includes(idx);
-                const foundPaletteIdx = cellPaletteMap.get(idx);
-                const isFoundCell = foundPaletteIdx !== undefined;
-                const isHinted = hintCell === idx;
+                {dragging &&
+                  activeStart &&
+                  !activeEnd &&
+                  dragCursor &&
+                  Math.hypot(dragCursor.x - activeStart.x, dragCursor.y - activeStart.y) >= 3 && (
+                    <line
+                      x1={activeStart.x}
+                      y1={activeStart.y}
+                      x2={dragCursor.x}
+                      y2={dragCursor.y}
+                      stroke="#3b82f6"
+                      strokeOpacity="0.24"
+                      strokeWidth={capsuleWidth * 0.92}
+                      strokeLinecap="round"
+                    />
+                  )}
+              </svg>
 
-                let tileClass = 'text-slate-900';
-                if (isSelected) {
-                  tileClass = 'text-blue-900 font-black scale-110';
-                } else if (isFoundCell) {
-                  tileClass = FOUND_PALETTES[foundPaletteIdx].letterHighlight;
-                } else if (isHinted) {
-                  tileClass = 'text-amber-600 font-black scale-110';
-                }
+              <div
+                ref={gridRef}
+                className="grid w-full h-full relative z-20"
+                style={{
+                  gridTemplateColumns: `repeat(${levelData.gridSize}, minmax(0, 1fr))`,
+                  gridTemplateRows: `repeat(${levelData.gridSize}, minmax(0, 1fr))`,
+                }}
+              >
+                {Array.from({ length: totalCells }, (_, visIdx) => {
+                  const idx = flipped ? totalCells - 1 - visIdx : visIdx;
+                  const letter = levelData.grid[idx];
+                  const isSelected = path.includes(idx);
+                  const foundPaletteIdx = cellPaletteMap.get(idx);
+                  const isFoundCell = foundPaletteIdx !== undefined;
+                  const isHinted = hintCell === idx;
 
-                return (
-                  <button
-                    key={`${visIdx}-${idx}`}
-                    type="button"
-                    data-tile-index={idx}
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      try {
-                        boardWrapRef.current?.setPointerCapture?.(e.pointerId);
-                      } catch {
-                        // ignore pointer capture error on older browsers
-                      }
-                      const gridEl = gridRef.current;
-                      if (gridEl) {
-                        const rect = gridEl.getBoundingClientRect();
-                        if (rect.width > 0 && rect.height > 0) {
-                          setDragCursor({
-                            x: Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)),
-                            y: Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)),
-                          });
+                  let tileClass = 'text-slate-900';
+                  if (isSelected) {
+                    tileClass = 'text-blue-900 font-black scale-110';
+                  } else if (isFoundCell) {
+                    tileClass = FOUND_PALETTES[foundPaletteIdx].letterHighlight;
+                  } else if (isHinted) {
+                    tileClass = 'text-amber-600 font-black scale-110';
+                  }
+
+                  return (
+                    <button
+                      key={`${visIdx}-${idx}`}
+                      type="button"
+                      data-tile-index={idx}
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        try {
+                          boardWrapRef.current?.setPointerCapture?.(e.pointerId);
+                        } catch {
+                          // ignore pointer capture error on older browsers
                         }
-                      }
-                      const curPath = pathRef.current;
-                      if (curPath.length === 1 && curPath[0] !== idx) {
-                        const snapped = buildStraightPath(curPath[0], idx, levelData.gridSize);
-                        updatePath(snapped);
-                        setDragging(false);
-                        setDragCursor(null);
+                        const gridEl = gridRef.current;
+                        if (gridEl) {
+                          const rect = gridEl.getBoundingClientRect();
+                          if (rect.width > 0 && rect.height > 0) {
+                            setDragCursor({
+                              x: Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)),
+                              y: Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)),
+                            });
+                          }
+                        }
+                        const curPath = pathRef.current;
+                        if (curPath.length === 1 && curPath[0] !== idx) {
+                          const snapped = buildStraightPath(curPath[0], idx, levelData.gridSize);
+                          updatePath(snapped);
+                          setDragging(false);
+                          setDragCursor(null);
+                          dragMovedRef.current = false;
+                          startTileRef.current = null;
+                          playSound('tap');
+                          return;
+                        }
+                        setDragging(true);
                         dragMovedRef.current = false;
-                        startTileRef.current = null;
+                        startTileRef.current = idx;
+                        updatePath([idx]);
                         playSound('tap');
-                        return;
-                      }
-                      setDragging(true);
-                      dragMovedRef.current = false;
-                      startTileRef.current = idx;
-                      updatePath([idx]);
-                      playSound('tap');
-                    }}
-                    className={`w-full h-full font-display font-extrabold flex items-center justify-center transition-transform duration-75 cursor-pointer select-none bg-transparent ${letterTextClass} ${tileClass}`}
-                  >
-                    {letter}
-                  </button>
-                );
-              })}
+                      }}
+                      className={`w-full h-full font-display font-extrabold flex items-center justify-center transition-transform duration-75 cursor-pointer select-none bg-transparent ${letterTextClass} ${tileClass}`}
+                    >
+                      {letter}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full max-w-[min(100%,calc(100dvh-250px),520px)]">
-          <button
-            type="button"
-            onClick={() => checkWord(pathRef.current)}
-            disabled={path.length < 3}
-            className="flex-1 min-h-[44px] rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-sm cursor-pointer disabled:opacity-45"
-          >
-            Submit Word
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setFlipped((f) => !f);
-              updatePath([]);
-              setDragCursor(null);
-              playSound('tap');
-            }}
-            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-              flipped
-                ? 'bg-amber-100 text-amber-950 border border-amber-400'
-                : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
-            }`}
-          >
-            <RotateCw className="w-3.5 h-3.5" />
-            <span>{flipped ? 'Unflip Board' : 'Flip Board'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              updatePath([]);
-              setDragCursor(null);
-            }}
-            className="min-h-[44px] px-3.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold cursor-pointer"
-          >
-            Clear
-          </button>
-          <button
-            type="button"
-            onClick={revealFirstLetter}
-            className="min-h-[44px] px-3.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Hint (15c)</span>
-          </button>
+        {/* Compact Single-Row Action Bar + Status Line */}
+        <div style={alignedWidthStyle} className="shrink-0 w-full space-y-1">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => checkWord(pathRef.current)}
+              disabled={path.length < 3}
+              className="flex-1 min-h-[42px] px-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm cursor-pointer disabled:opacity-45"
+            >
+              Submit
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFlipped((f) => !f);
+                updatePath([]);
+                setDragCursor(null);
+                playSound('tap');
+              }}
+              className={`min-h-[42px] px-2.5 sm:px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                flipped
+                  ? 'bg-amber-100 text-amber-950 border border-amber-400'
+                  : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
+              }`}
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              <span>{flipped ? 'Unflip' : 'Flip'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                updatePath([]);
+                setDragCursor(null);
+              }}
+              className="min-h-[42px] px-2.5 sm:px-3.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold cursor-pointer"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={revealFirstLetter}
+              className="min-h-[42px] px-2.5 sm:px-3.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Hint 15c</span>
+            </button>
+          </div>
+          <p className="text-[11px] sm:text-xs text-slate-600 text-center truncate font-medium">
+            {statusMsg}
+          </p>
         </div>
-
-        <p className="text-xs text-slate-600 text-center min-h-[18px] font-medium">{statusMsg}</p>
       </div>
 
-      {/* Right: Boxless Clean Word List (Zero Rectangular Boxes Around Words) */}
-      <div className="lg:col-span-5 pt-1 space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+      {/* Right Desktop Panel: Words to Find + Bonus Basket (fits inside viewport) */}
+      <div className="hidden lg:flex lg:col-span-5 h-full min-h-0 flex-col justify-between gap-3 overflow-hidden pt-1">
+        <div className="shrink-0 flex items-center justify-between border-b border-slate-200 pb-2.5">
           <div>
             <h3 className="font-display text-lg font-bold text-slate-900">Words to Find</h3>
             <p className="text-xs text-slate-500">
@@ -1876,14 +1942,14 @@ function WordSwipeGame({
           </span>
         </div>
 
-        <ul className="grid grid-cols-2 gap-x-3 sm:gap-x-6 gap-y-2.5 sm:gap-y-3 py-1">
+        <ul className="flex-1 min-h-0 overflow-y-auto bm-scroll-touch pr-1 grid grid-cols-2 content-start gap-x-4 gap-y-2.5 py-1">
           {levelData.targetWords.map((word) => {
             const foundEntry = foundPaths.find((fp) => fp.word === word);
             const palette = foundEntry ? FOUND_PALETTES[foundEntry.paletteIdx] : null;
             return (
               <li
                 key={word}
-                className={`flex items-center gap-2 text-sm sm:text-base font-mono-num font-bold tracking-wide transition ${
+                className={`flex items-center gap-2 text-sm font-mono-num font-bold tracking-wide transition ${
                   palette ? `${palette.text}` : 'text-slate-800'
                 }`}
               >
@@ -1900,7 +1966,7 @@ function WordSwipeGame({
           })}
         </ul>
 
-        <div className="pt-3 border-t border-slate-200 space-y-2">
+        <div className="shrink-0 pt-2.5 border-t border-slate-200 space-y-1.5">
           <div className="flex items-center justify-between">
             <h4 className="font-display text-sm font-bold text-slate-800">{basketTitle}</h4>
             <span className="font-mono-num text-xs font-semibold text-amber-700">
@@ -1909,7 +1975,7 @@ function WordSwipeGame({
           </div>
           <p className="text-xs text-slate-500">{basketHint}</p>
           {basketWords.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
+            <div className="flex flex-wrap gap-1.5 pt-0.5 max-h-[54px] overflow-y-auto">
               {basketWords.map((bw) => (
                 <span
                   key={bw}
@@ -1920,11 +1986,10 @@ function WordSwipeGame({
               ))}
             </div>
           )}
+          <p className="pt-2 border-t border-slate-200 text-xs text-slate-500 leading-relaxed">
+            Drag directly over open letters in a straight line, or tap the first and last letters and press Submit.
+          </p>
         </div>
-
-        <p className="pt-3 border-t border-slate-200 text-xs text-slate-500 leading-relaxed">
-          Tip: Drag directly over open letters in a straight line (forward or backwards), or tap the first letter then the last letter and click Submit Word.
-        </p>
       </div>
     </div>
   );

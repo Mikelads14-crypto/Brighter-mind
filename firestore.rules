@@ -867,7 +867,7 @@ service cloud.firestore {
 
       match /progress/{progressId} {
         allow get: if isSignedIn() && isValidId(userId) && isValidId(progressId) && (request.auth.uid == userId || isAdmin());
-        allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
         allow create: if isSignedIn() && isValidId(userId) && isValidId(progressId) && request.auth.uid == userId
           && isValidProgressEntry(incoming(), userId)
           && incoming().createdAt == request.time
@@ -876,7 +876,7 @@ service cloud.firestore {
 
       match /notifications/{notificationId} {
         allow get: if isSignedIn() && isValidId(userId) && isValidId(notificationId) && (request.auth.uid == userId || isAdmin());
-        allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
         allow create: if isSignedIn() && isValidId(userId) && isValidId(notificationId)
           && isValidUserNotification(incoming(), userId)
           && incoming().createdAt == request.time
@@ -1049,6 +1049,7 @@ service cloud.firestore {
         && incoming().status == 'pending'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && isNotStopped(get(/databases/$(database)/documents/users/$(request.auth.uid)).data);
       allow update: if isSignedIn() && isValidPairId(pairId)
         && isValidFriendship(incoming(), pairId)
@@ -1100,7 +1101,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/friendships/$(pairId))
           && get(/databases/$(database)/documents/friendships/$(pairId)).data.status == 'accepted'
           && request.auth.uid in get(/databases/$(database)/documents/friendships/$(pairId)).data.memberUids
-          && (isAdmin() || isNotStopped(get(/databases/$(database)/documents/users/$(request.auth.uid)).data));
+          && (isAdmin() || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && isNotStopped(get(/databases/$(database)/documents/users/$(request.auth.uid)).data)));
         allow delete: if isSignedIn() && isValidPairId(pairId) && isValidId(messageId)
           && (resource.data.senderUid == request.auth.uid || isAdmin());
       }
@@ -1117,6 +1118,7 @@ service cloud.firestore {
         && incoming().status == 'pending'
         && incoming().createdAt == request.time
         && !('claimedAt' in incoming())
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && (isAdmin() || isNotStopped(get(/databases/$(database)/documents/users/$(request.auth.uid)).data))
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.frostCoins
           == safeFrost(get(/databases/$(database)/documents/users/$(request.auth.uid)).data, 0) - incoming().amount;

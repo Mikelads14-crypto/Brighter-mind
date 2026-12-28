@@ -138,17 +138,41 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function formatFirestoreErrorMessage(
+  err: unknown,
+  fallback = 'Could not sync with cloud right now. Please try again.',
+): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  if (!raw) return fallback;
+  if (raw.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+        if (parsed.error.toLowerCase().includes('missing or insufficient permissions')) {
+          return 'Cloud permission sync paused. Please refresh or sign in again.';
+        }
+        return parsed.error;
+      }
+    } catch {
+      // Ignore JSON parse fallback
+    }
+  }
+  if (raw.toLowerCase().includes('missing or insufficient permissions')) {
+    return 'Cloud permission sync paused. Please refresh or sign in again.';
+  }
+  return raw;
+}
+
 export async function testConnection(): Promise<void> {
+  if (!auth.currentUser) return;
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await getDocFromServer(doc(db, 'users', auth.currentUser.uid));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration.');
     }
   }
 }
-
-testConnection();
 
 const VALID_THEMES: ThemeId[] = THEME_OPTIONS.map((t) => t.id);
 
@@ -536,7 +560,7 @@ function isExistingDocValidForRules(
   if (
     !Array.isArray(data.unlockedThemes) ||
     data.unlockedThemes.length < 1 ||
-    data.unlockedThemes.length > 50 ||
+    data.unlockedThemes.length > 55 ||
     !data.unlockedThemes.every((t) => VALID_THEMES.includes(t as ThemeId))
   ) {
     return false;
@@ -544,7 +568,7 @@ function isExistingDocValidForRules(
   if (
     !Array.isArray(data.unlockedBackgrounds) ||
     data.unlockedBackgrounds.length < 1 ||
-    data.unlockedBackgrounds.length > 50 ||
+    data.unlockedBackgrounds.length > 60 ||
     !data.unlockedBackgrounds.every((b) => VALID_BACKGROUNDS.includes(b as BackgroundId))
   ) {
     return false;
@@ -805,7 +829,7 @@ async function loadOrCreateGoogleProfileInternal(
           : 0;
 
       let repairedOk = false;
-      if ((needsRepair || forceRepair) && currentAuthUser) {
+      if (needsRepair && currentAuthUser) {
         const cleanDoc: Record<string, unknown> = {
           uid,
           displayName: String(data.displayName || preferredDisplayName || 'Player').trim().slice(0, 40) || 'Player',
@@ -1440,7 +1464,7 @@ export async function claimTierAndAdminRewardsFirestore(
             nextThemes.length !== liveThemes.length ||
             nextBgs.length !== liveBgs.length ||
             nextRunners.length !== liveRunners.length)) ||
-        (isAutoPlus && (existingTier === 'free' || nextThemes.length !== liveThemes.length));
+        (isAutoPlus && (existingTier === 'free' || (nextTier === 'plus' && nextThemes.length !== liveThemes.length)));
 
       const shouldClaimDaily = dailyDue && (coinsAdded > 0 || gemsAdded > 0 || (frostAdded - christmasGiftAdded) > 0);
       const shouldClaimMonthly = monthlyDue;
@@ -1598,12 +1622,17 @@ export async function updateGoogleCustomization(
     } catch (err) {
       if (isPermissionDeniedError(err) || isMissingDocError(err)) {
         await auth.currentUser.getIdToken(true).catch(() => {});
+        const providerLabel = auth.currentUser.providerData.some((p) => p.providerId === 'google.com')
+          ? 'google'
+          : 'backend';
         await loadOrCreateGoogleProfile(
           uid,
           auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || 'Player',
           auth.currentUser.email,
           null,
           auth.currentUser.photoURL,
+          providerLabel,
+          true,
         );
         await updateDoc(doc(db, 'users', uid), buildPayload());
       } else {
@@ -1780,12 +1809,17 @@ export async function updateGoogleUnlock(
     } catch (err) {
       if (isPermissionDeniedError(err) || isMissingDocError(err)) {
         await auth.currentUser.getIdToken(true).catch(() => {});
+        const providerLabel = auth.currentUser.providerData.some((p) => p.providerId === 'google.com')
+          ? 'google'
+          : 'backend';
         await loadOrCreateGoogleProfile(
           uid,
           auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || 'Player',
           auth.currentUser.email,
           null,
           auth.currentUser.photoURL,
+          providerLabel,
+          true,
         );
         return await runUnlockTx();
       }
@@ -1829,7 +1863,7 @@ export async function setGoogleUserTierStatus(
             new Set(data.unlockedThemes.filter((t: unknown) => VALID_THEMES.includes(t as ThemeId))),
           ) as ThemeId[])
         : (['purple-gold'] as ThemeId[]);
-      const safeCurrent = currentThemes.length > 0 ? currentThemes : (['blue-gold'] as ThemeId[]);
+      const safeCurrent = currentThemes.length > 0 ? currentThemes : ([...FREE_DEFAULT_THEMES] as ThemeId[]);
       const nextThemes =
         nextTier === 'ultra'
           ? [...VALID_THEMES]
@@ -1837,7 +1871,7 @@ export async function setGoogleUserTierStatus(
             ? Array.from(new Set<ThemeId>([...PRO_DEFAULT_THEMES, ...safeCurrent])).slice(0, 50)
             : nextTier === 'plus'
               ? Array.from(new Set<ThemeId>([...PLUS_DEFAULT_THEMES, ...safeCurrent])).slice(0, 50)
-              : safeCurrent;
+              : Array.from(new Set<ThemeId>([...FREE_DEFAULT_THEMES, ...safeCurrent])).slice(0, 50);
 
       tx.update(userRef, {
         tier: nextTier,
@@ -2082,7 +2116,7 @@ export async function recordGoogleProgress(
             auth.currentUser.email || profile.email || null,
             null,
             auth.currentUser.photoURL,
-            'google',
+            profile.authProvider === 'google' ? 'google' : 'backend',
             true,
           );
           syncedProfile = await runProgressTx(stepDeltas);

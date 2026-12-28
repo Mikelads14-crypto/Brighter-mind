@@ -48,7 +48,7 @@
         "activeTheme": {
           "type": "string",
           "enum": [
-            "purple-gold", "frost", "halloween", "christmas", "ocean-blue", "sunset-amber",
+            "blue-gold", "purple-gold", "frost", "halloween", "christmas", "ocean-blue", "sunset-amber",
             "emerald-aurora", "cyber-cherry", "sahara-dusk", "lavender-cloud", "midnight-carbon",
             "arctic-mint", "royal-sapphire", "crimson-velvet", "solar-eclipse", "matcha-zen",
             "cobalt-volt", "rose-quartz", "volcanic-ash", "northern-violet", "golden-ivory",
@@ -65,6 +65,7 @@
         "activeBackground": {
           "type": "string",
           "enum": [
+            "new-year-2027-gold-blue", "new-year-fireworks-harbor", "midnight-countdown-2027", "aurora-new-year-2027",
             "purple-gold-geo", "frost-glacier", "halloween-manor", "christmas-wonderland",
             "ocean-reef", "aurora-night", "paris-eiffel", "santorini-greece", "machu-picchu",
             "kyoto-sakura", "colosseum-rome", "taj-mahal", "cosmic-nebula", "sahara-dunes",
