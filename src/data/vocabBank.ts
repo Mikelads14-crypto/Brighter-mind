@@ -1,5 +1,5 @@
-import { WORLD_TOPICS_SWIPE_BANKS } from './englishWords';
-import type { ChoiceBankQuestion } from './questionBanks';
+import { WORLD_TOPICS_SWIPE_BANKS } from './englishWords.ts';
+import type { ChoiceBankQuestion } from './questionBanks.ts';
 
 export const VOCABULARY_BANK_SIZE = 6200;
 

@@ -47,6 +47,7 @@ import { Monopoly3DGame } from './games/Monopoly3DGame';
 import { Scrabble3DGame } from './games/Scrabble3DGame';
 import { WaterSortGame } from './games/WaterSortGame';
 import { MemoryMatrixGame } from './games/MemoryMatrixGame';
+import { WordSearchGame } from './games/WordSearchGame';
 import { isRealEnglishWord } from '../data/englishWords';
 import { isSoundEnabled, playSound, setSoundEnabled } from '../data/gamesContent';
 import {
@@ -143,6 +144,11 @@ const MODE_LABELS: Record<GameModeId, { title: string; short: string; subtitle: 
     short: 'Pattern Matrix',
     subtitle: 'Visual working-memory & sequence recall grids scaling from 3×3 to 6×6 across 1,000 levels.',
   },
+  'word-search': {
+    title: 'Word Search Crossword',
+    short: 'Word Search',
+    subtitle: 'Crossword letter boxes paired with an interactive letter circle across 1,000 levels — fit to screen with zero scrolling.',
+  },
 };
 
 const GAME_TUTORIALS: Record<GameModeId, { goal: string; controls: string; tip: string }> = {
@@ -226,6 +232,11 @@ const GAME_TUTORIALS: Record<GameModeId, { goal: string; controls: string; tip: 
     controls: 'Watch the grid during the memorize phase (or tap Ready Now), then tap matching cells. Use Hint Tile (10 Coins) to flash a target.',
     tip: 'Group glowing tiles into simple shapes or corner anchors on 5×5 and 6×6 grids!',
   },
+  'word-search': {
+    goal: 'Use the letters inside the circle wheel to form every intersecting word in the crossword boxes.',
+    controls: 'Drag across letters in the circle (or tap letters + Go, or type on your keyboard) to fill matching crossword boxes. Tap any blank box + Hint (10c) to reveal a letter.',
+    tip: 'Use Shuffle in the center of the circle to spot fresh letter patterns, and collect extra real English words for Bonus Coins!',
+  },
 };
 
 const MODE_ICONS: Record<GameModeId, typeof Grid3X3> = {
@@ -245,6 +256,7 @@ const MODE_ICONS: Record<GameModeId, typeof Grid3X3> = {
   vocabulary: BookOpen,
   quizzes: Trophy,
   'memory-matrix': Brain,
+  'word-search': Search,
 };
 
 type GameCategory = 'all' | 'word' | 'boards' | 'action' | 'quiz';
@@ -259,6 +271,7 @@ const GAME_CATEGORY_OPTIONS: { id: GameCategory; label: string }[] = [
 
 const GAME_CATEGORIES: Record<GameModeId, Exclude<GameCategory, 'all'>> = {
   'word-swipe': 'word',
+  'word-search': 'word',
   unscramble: 'word',
   vocabulary: 'word',
   chess: 'boards',
@@ -535,7 +548,7 @@ export function SoloGamesView() {
         <header className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-4 pb-4 border-b bm-border-hairline">
             <div>
-              <p className="text-xs font-medium opacity-65">Arcade Directory · 16 Full-Screen Modes</p>
+              <p className="text-xs font-medium opacity-65">Arcade Directory · 17 Full-Screen Modes</p>
               <h1 className="font-display text-3xl sm:text-4xl font-extrabold mt-1">Brighter Mind 2027 Arcade</h1>
             </div>
             <div className="flex items-center gap-4 text-xs font-mono-num font-bold">
@@ -1033,14 +1046,14 @@ export function SoloGamesView() {
       {/* Full-Screen Game Playfield */}
       <div
         className={`flex-1 min-h-0 overflow-x-hidden ${
-          isWordSwipe && !summary && !showHowToPlay && !lockedGameRule
+          (isWordSwipe || mode === 'word-search') && !summary && !showHowToPlay && !lockedGameRule
             ? 'relative overflow-hidden'
             : 'overflow-y-auto bm-scroll-touch'
         }`}
       >
         <div
           className={
-            isWordSwipe && !summary && !showHowToPlay && !lockedGameRule
+            (isWordSwipe || mode === 'word-search') && !summary && !showHowToPlay && !lockedGameRule
               ? 'absolute inset-0 w-full max-w-7xl mx-auto flex flex-col p-2 sm:p-3 lg:p-4'
               : 'w-full max-w-6xl mx-auto p-2 sm:p-4 lg:p-5'
           }
@@ -1175,6 +1188,13 @@ export function SoloGamesView() {
         ) : mode === 'memory-matrix' ? (
           <MemoryMatrixGame
             key={`mm-${selectedLevel}-${runKey}`}
+            level={selectedLevel}
+            onComplete={handleFinish}
+            onSpendHint={() => spendCoinsForHint(10)}
+          />
+        ) : mode === 'word-search' ? (
+          <WordSearchGame
+            key={`wsearch-${selectedLevel}-${runKey}`}
             level={selectedLevel}
             onComplete={handleFinish}
             onSpendHint={() => spendCoinsForHint(10)}

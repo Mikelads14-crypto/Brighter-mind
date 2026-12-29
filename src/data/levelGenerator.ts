@@ -1,5 +1,5 @@
 import type { GameModeId } from '../types/app';
-import { WORLD_TOPICS_SWIPE_BANKS } from './englishWords';
+import { COMMON_ENGLISH_WORDS, WORLD_TOPICS_SWIPE_BANKS } from './englishWords';
 import {
   pickMathQuestions,
   pickScienceQuestions,
@@ -959,11 +959,375 @@ export function generateMemoryMatrixLevel(level: number): {
   return { level: clamped, rounds, passTarget, difficultyLabel, tier };
 }
 
+// ============================================================================
+// 8. WORD SEARCH CROSSWORD WHEEL (LETTER CIRCLE + INTERLOCKING CROSSWORD BOXES)
+// ============================================================================
+
+export interface CrosswordSlotEntry {
+  word: string;
+  direction: 'across' | 'down';
+  cellKeys: string[];
+}
+
+export interface CrosswordBoxCell {
+  key: string;
+  row: number;
+  col: number;
+  letter: string;
+}
+
+export interface GeneratedWordSearchLevel {
+  level: number;
+  wheelLetters: string[];
+  rows: number;
+  cols: number;
+  cells: CrosswordBoxCell[];
+  targetWords: string[];
+  entries: CrosswordSlotEntry[];
+  bonusCandidates: string[];
+  tier: LevelTierInfo;
+}
+
+interface IndexedWord {
+  word: string;
+  mask: number;
+  counts: number[];
+}
+
+interface WheelCatalog {
+  tierNovice: Array<{ root: string; subWords: string[] }>;
+  tierExplorer: Array<{ root: string; subWords: string[] }>;
+  tierMaster: Array<{ root: string; subWords: string[] }>;
+}
+
+const CURATED_STARTER_WHEELS: string[] = [
+  'EARTH', 'STONE', 'PLANT', 'OCEAN', 'LIGHT', 'HEART', 'TRAIN', 'MUSIC', 'SPACE', 'WATER',
+];
+
+let cachedWheelCatalog: WheelCatalog | null = null;
+
+function encodeWordProfile(word: string): IndexedWord {
+  const counts = new Array<number>(26).fill(0);
+  let mask = 0;
+  for (let i = 0; i < word.length; i++) {
+    const code = word.charCodeAt(i) - 65;
+    counts[code]++;
+    mask |= 1 << code;
+  }
+  return { word, mask, counts };
+}
+
+function canFormFromCounts(sub: IndexedWord, sup: IndexedWord): boolean {
+  if ((sub.mask & sup.mask) !== sub.mask) return false;
+  for (let i = 0; i < 26; i++) {
+    if (sub.counts[i] > sup.counts[i]) return false;
+  }
+  return true;
+}
+
+function getWheelCatalog(): WheelCatalog {
+  if (cachedWheelCatalog) return cachedWheelCatalog;
+
+  const allShort: IndexedWord[] = [];
+  for (const raw of COMMON_ENGLISH_WORDS) {
+    if (raw.length >= 3 && raw.length <= 7 && /^[A-Z]+$/.test(raw)) {
+      allShort.push(encodeWordProfile(raw));
+    }
+  }
+
+  const tierNovice: Array<{ root: string; subWords: string[] }> = [];
+  const tierExplorer: Array<{ root: string; subWords: string[] }> = [];
+  const tierMaster: Array<{ root: string; subWords: string[] }> = [];
+
+  const rootPool = allShort.filter((w) => w.word.length >= 5 && w.word.length <= 7);
+  // Deterministic priority so curated familiar words lead first
+  const curatedSet = new Set(CURATED_STARTER_WHEELS);
+  rootPool.sort((a, b) => {
+    const ac = curatedSet.has(a.word) ? 0 : 1;
+    const bc = curatedSet.has(b.word) ? 0 : 1;
+    if (ac !== bc) return ac - bc;
+    if (a.word.length !== b.word.length) return a.word.length - b.word.length;
+    return a.word.localeCompare(b.word);
+  });
+
+  for (const rootProfile of rootPool) {
+    const subWords: string[] = [];
+    for (let i = 0; i < allShort.length; i++) {
+      const candidate = allShort[i];
+      if (candidate.word.length > rootProfile.word.length) continue;
+      if (canFormFromCounts(candidate, rootProfile)) {
+        subWords.push(candidate.word);
+      }
+    }
+    if (subWords.length < 5) continue;
+    const entry = { root: rootProfile.word, subWords };
+    if (rootProfile.word.length === 5) {
+      tierNovice.push(entry);
+    } else if (rootProfile.word.length === 6) {
+      tierExplorer.push(entry);
+    } else {
+      tierMaster.push(entry);
+    }
+  }
+
+  cachedWheelCatalog = {
+    tierNovice,
+    tierExplorer: tierExplorer.length > 0 ? tierExplorer : tierNovice,
+    tierMaster: tierMaster.length > 0 ? tierMaster : tierExplorer.length > 0 ? tierExplorer : tierNovice,
+  };
+  return cachedWheelCatalog;
+}
+
+function buildCrosswordLayout(
+  candidates: string[],
+  maxWords: number,
+  rng: () => number,
+): {
+  rows: number;
+  cols: number;
+  cells: CrosswordBoxCell[];
+  entries: CrosswordSlotEntry[];
+} | null {
+  if (candidates.length === 0) return null;
+
+  const grid = new Map<string, string>();
+  const placed: Array<{ word: string; row: number; col: number; direction: 'across' | 'down' }> = [];
+  const keyOf = (r: number, c: number) => `${r},${c}`;
+
+  const placeOnGrid = (word: string, row: number, col: number, direction: 'across' | 'down') => {
+    const dr = direction === 'down' ? 1 : 0;
+    const dc = direction === 'across' ? 1 : 0;
+    for (let i = 0; i < word.length; i++) {
+      grid.set(keyOf(row + dr * i, col + dc * i), word[i]);
+    }
+    placed.push({ word, row, col, direction });
+  };
+
+  const canPlaceCrossing = (
+    word: string,
+    startR: number,
+    startC: number,
+    direction: 'across' | 'down',
+  ): { intersections: number; spread: number } | null => {
+    const dr = direction === 'down' ? 1 : 0;
+    const dc = direction === 'across' ? 1 : 0;
+
+    // Must not extend an existing word right before start or right after end
+    if (grid.has(keyOf(startR - dr, startC - dc))) return null;
+    if (grid.has(keyOf(startR + dr * word.length, startC + dc * word.length))) return null;
+
+    let intersections = 0;
+    let minR = startR;
+    let maxR = startR + dr * (word.length - 1);
+    let minC = startC;
+    let maxC = startC + dc * (word.length - 1);
+
+    for (let i = 0; i < word.length; i++) {
+      const r = startR + dr * i;
+      const c = startC + dc * i;
+      const existing = grid.get(keyOf(r, c));
+      if (existing !== undefined) {
+        if (existing !== word[i]) return null;
+        intersections++;
+      } else {
+        // Side neighbors perpendicular to word direction must be empty so words don't smear adjacently
+        if (grid.has(keyOf(r + dc, c + dr))) return null;
+        if (grid.has(keyOf(r - dc, c - dr))) return null;
+      }
+    }
+
+    if (intersections === 0) return null;
+
+    for (const k of grid.keys()) {
+      const [gr, gc] = k.split(',').map(Number);
+      if (gr < minR) minR = gr;
+      if (gr > maxR) maxR = gr;
+      if (gc < minC) minC = gc;
+      if (gc > maxC) maxC = gc;
+    }
+
+    const width = maxC - minC + 1;
+    const height = maxR - minR + 1;
+    if (width > 11 || height > 10) return null;
+    return { intersections, spread: width + height + Math.abs(width - height) * 0.4 };
+  };
+
+  // Anchor longest/primary word horizontally
+  placeOnGrid(candidates[0], 0, 0, rng() > 0.25 ? 'across' : 'down');
+
+  const remaining = candidates.slice(1);
+  for (let pass = 0; pass < 2 && placed.length < maxWords; pass++) {
+    for (const word of remaining) {
+      if (placed.length >= maxWords) break;
+      if (placed.some((p) => p.word === word)) continue;
+
+      let bestScore = -Infinity;
+      let bestMove: { row: number; col: number; direction: 'across' | 'down' } | null = null;
+
+      // Try crossing every existing occupied cell
+      for (const [cellKey, cellChar] of grid.entries()) {
+        const [cr, cc] = cellKey.split(',').map(Number);
+        for (let i = 0; i < word.length; i++) {
+          if (word[i] !== cellChar) continue;
+          const dirs: Array<'across' | 'down'> =
+            rng() > 0.5 ? ['down', 'across'] : ['across', 'down'];
+          for (const dir of dirs) {
+            const startR = dir === 'down' ? cr - i : cr;
+            const startC = dir === 'across' ? cc - i : cc;
+            const evalRes = canPlaceCrossing(word, startR, startC, dir);
+            if (!evalRes) continue;
+            const score = evalRes.intersections * 18 - evalRes.spread + rng() * 0.5;
+            if (score > bestScore) {
+              bestScore = score;
+              bestMove = { row: startR, col: startC, direction: dir };
+            }
+          }
+        }
+      }
+
+      if (bestMove) {
+        placeOnGrid(word, bestMove.row, bestMove.col, bestMove.direction);
+      }
+    }
+  }
+
+  let minR = Infinity;
+  let maxR = -Infinity;
+  let minC = Infinity;
+  let maxC = -Infinity;
+  for (const k of grid.keys()) {
+    const [r, c] = k.split(',').map(Number);
+    if (r < minR) minR = r;
+    if (r > maxR) maxR = r;
+    if (c < minC) minC = c;
+    if (c > maxC) maxC = c;
+  }
+
+  const rows = maxR - minR + 1;
+  const cols = maxC - minC + 1;
+  const cells: CrosswordBoxCell[] = [];
+  for (const [k, letter] of grid.entries()) {
+    const [r, c] = k.split(',').map(Number);
+    const nr = r - minR;
+    const nc = c - minC;
+    cells.push({
+      key: `${nr},${nc}`,
+      row: nr,
+      col: nc,
+      letter,
+    });
+  }
+  cells.sort((a, b) => (a.row !== b.row ? a.row - b.row : a.col - b.col));
+
+  const entries: CrosswordSlotEntry[] = placed.map((p) => {
+    const dr = p.direction === 'down' ? 1 : 0;
+    const dc = p.direction === 'across' ? 1 : 0;
+    const cellKeys: string[] = [];
+    for (let i = 0; i < p.word.length; i++) {
+      cellKeys.push(`${p.row - minR + dr * i},${p.col - minC + dc * i}`);
+    }
+    return {
+      word: p.word,
+      direction: p.direction,
+      cellKeys,
+    };
+  });
+
+  return { rows, cols, cells, entries };
+}
+
+export function generateWordSearchLevel(level: number): GeneratedWordSearchLevel {
+  const clamped = Math.min(1000, Math.max(1, Math.floor(level) || 1));
+  const tier = getLevelTier(clamped);
+  const catalog = getWheelCatalog();
+
+  const pool =
+    clamped <= 150
+      ? catalog.tierNovice
+      : clamped <= 550
+        ? [...catalog.tierExplorer, ...catalog.tierNovice]
+        : [...catalog.tierMaster, ...catalog.tierExplorer, ...catalog.tierNovice];
+
+  const desiredWords = clamped <= 20 ? 4 : clamped <= 100 ? 5 : clamped <= 350 ? 6 : clamped <= 700 ? 7 : 8;
+  const rng = createRng('word-search-crossword', clamped);
+
+  let chosenRoot = pool[0];
+  let bestLayout: NonNullable<ReturnType<typeof buildCrosswordLayout>> | null = null;
+
+  for (let offset = 0; offset < Math.min(24, pool.length); offset++) {
+    const idx = (clamped - 1 + offset * 37) % pool.length;
+    const entry = pool[idx];
+    const uniqueSubWords = Array.from(new Set(entry.subWords));
+    const sorted = [
+      entry.root,
+      ...shuffleWithRng(
+        uniqueSubWords.filter((w) => w !== entry.root && w.length >= 4),
+        rng,
+      ),
+      ...shuffleWithRng(
+        uniqueSubWords.filter((w) => w.length === 3),
+        rng,
+      ),
+    ];
+
+    const layout = buildCrosswordLayout(sorted, desiredWords + 1, rng);
+    if (!layout) continue;
+    if (!bestLayout || layout.entries.length > bestLayout.entries.length) {
+      bestLayout = layout;
+      chosenRoot = entry;
+    }
+    if (layout.entries.length >= desiredWords) {
+      bestLayout = layout;
+      chosenRoot = entry;
+      break;
+    }
+  }
+
+  const finalLayout = bestLayout || {
+    rows: 1,
+    cols: chosenRoot.root.length,
+    cells: chosenRoot.root.split('').map((letter, col) => ({
+      key: `0,${col}`,
+      row: 0,
+      col,
+      letter,
+    })),
+    entries: [
+      {
+        word: chosenRoot.root,
+        direction: 'across' as const,
+        cellKeys: chosenRoot.root.split('').map((_, col) => `0,${col}`),
+      },
+    ],
+  };
+
+  const targetWords = finalLayout.entries.map((e) => e.word);
+  const targetSet = new Set(targetWords);
+  const bonusCandidates = chosenRoot.subWords.filter((w) => !targetSet.has(w));
+  const wheelLetters = shuffleWithRng(chosenRoot.root.split(''), rng);
+
+  return {
+    level: clamped,
+    wheelLetters,
+    rows: finalLayout.rows,
+    cols: finalLayout.cols,
+    cells: finalLayout.cells,
+    targetWords,
+    entries: finalLayout.entries,
+    bonusCandidates,
+    tier,
+  };
+}
+
 export function getLevelModeSummary(mode: GameModeId, level: number): string {
   const tier = getLevelTier(level);
   if (mode === 'word-swipe') {
     const gs = getWordSwipeGridSize(level);
     return level >= 1200 ? `Tetraficult · ${gs}×${gs} Legend` : `${tier.name} · ${gs}×${gs} Topics`;
+  }
+  if (mode === 'word-search') {
+    const letters = level <= 150 ? 5 : level <= 550 ? 6 : 7;
+    return `${tier.name} · ${letters}-Letter Crossword`;
   }
   if (mode === 'puzzles') {
     const size = level <= 40 ? '3×3' : level <= 350 ? '4×4' : '5×5';

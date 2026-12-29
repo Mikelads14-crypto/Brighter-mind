@@ -9,6 +9,7 @@ import {
   claimFrostCoinGift,
   claimTierAndAdminRewardsFirestore,
   createUserNotification,
+  CURRENT_PROGRESS_EPOCH,
   deleteGoogleUserAccount,
   deleteNotification,
   fetchGoogleLeaderboard,
@@ -25,6 +26,7 @@ import {
   recordGoogleProgress,
   removeArenaPresence,
   removeFriendship,
+  resetAllFirestoreAccountsProgress,
   respondToFriendRequest,
   sanitizeProfilePicture,
   sendFriendMessage,
@@ -86,6 +88,42 @@ const ACTIVE_UID_KEY = 'brightmind_active_uid_v2';
 const ACCOUNT_PROFILE_PREFIX = 'brightmind_profile_v2_';
 const PENDING_SYNC_PREFIX = 'brightmind_pending_v2_';
 const BACKEND_TOKEN_KEY = 'brightmind_backend_token_v2';
+const LOCAL_EPOCH_KEY = 'brightmind_progress_epoch_v1';
+const SUPERADMIN_SWEEP_EPOCH_KEY = 'brightmind_admin_sweep_epoch_v1';
+
+function purgeLocalProgressCaches(): void {
+  try {
+    const toRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (
+        k === OFFLINE_CACHE_KEY ||
+        k.startsWith(ACCOUNT_PROFILE_PREFIX) ||
+        k.startsWith(PENDING_SYNC_PREFIX) ||
+        k.startsWith('brightmind_runner_save')
+      ) {
+        toRemove.push(k);
+      }
+    }
+    for (const k of toRemove) {
+      localStorage.removeItem(k);
+    }
+    localStorage.setItem(LOCAL_EPOCH_KEY, CURRENT_PROGRESS_EPOCH);
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function ensureProgressEpochLocalReset(): void {
+  try {
+    if (localStorage.getItem(LOCAL_EPOCH_KEY) !== CURRENT_PROGRESS_EPOCH) {
+      purgeLocalProgressCaches();
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function getCurrentWeekKey(): string {
   const d = new Date();
@@ -130,6 +168,7 @@ const DEFAULT_GUEST: UserProfile = {
     scrabble: 1,
     monopoly: 1,
     'memory-matrix': 1,
+    'word-search': 1,
   },
   activeTheme: 'blue-gold',
   colorMode: 'dark',
@@ -154,6 +193,7 @@ const DEFAULT_GUEST: UserProfile = {
     lastMonthlyFrostDate: '',
     lastChristmasGiftDate: '',
     lastClaimedGiftId: '',
+    progressEpoch: CURRENT_PROGRESS_EPOCH,
     authProvider: 'guest',
 };
 
@@ -271,16 +311,18 @@ function writeAccountCachedProfile(profile: UserProfile): void {
 }
 
 function readInitialCachedProfile(): UserProfile {
+  ensureProgressEpochLocalReset();
   try {
     const activeUid = localStorage.getItem(ACTIVE_UID_KEY);
     if (activeUid) {
       const byUid = readAccountCachedProfile(activeUid);
-      if (byUid) return byUid;
+      if (byUid && byUid.progressEpoch === CURRENT_PROGRESS_EPOCH) return byUid;
     }
     const raw = localStorage.getItem(OFFLINE_CACHE_KEY);
     if (!raw) return DEFAULT_GUEST;
     const parsed = JSON.parse(raw) as Partial<UserProfile>;
     if (!parsed || typeof parsed.displayName !== 'string') return DEFAULT_GUEST;
+    if (parsed.progressEpoch !== CURRENT_PROGRESS_EPOCH) return DEFAULT_GUEST;
     const migrated = normalizeCachedProfile(parsed);
     writeAccountCachedProfile(migrated);
     return migrated;
@@ -666,6 +708,12 @@ interface AppContextValue {
     provider: 'google' | 'backend',
     uid: string,
   ) => Promise<{ ok: boolean; error?: string }>;
+  adminResetAllProgress: () => Promise<{
+    ok: boolean;
+    error?: string;
+    resetCount?: number;
+    leaderboardCleared?: number;
+  }>;
   freezeForModeration: (reason: string) => Promise<void>;
   spendCoinsForHint: (cost: number) => boolean;
   recordGameCompletion: (params: {
@@ -1308,6 +1356,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               coinsDelta: 0,
               gemsDelta: 0,
             });
+          }
+          const verifiedRole = getVerifiedAdminRole(fbUser.email, fbUser.emailVerified);
+          if (verifiedRole === 'super-admin') {
+            try {
+              if (localStorage.getItem(SUPERADMIN_SWEEP_EPOCH_KEY) !== CURRENT_PROGRESS_EPOCH) {
+                await resetAllFirestoreAccountsProgress(false).catch(() => {});
+                localStorage.setItem(SUPERADMIN_SWEEP_EPOCH_KEY, CURRENT_PROGRESS_EPOCH);
+              }
+            } catch {
+              // Ignore storage quota errors
+            }
           }
         } catch (err) {
           console.warn('Failed to load cloud profile, proceeding with local session:', err);
@@ -3138,6 +3197,94 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [isOnline, isSuperAdmin, refreshLeaderboard],
   );
 
+  const adminResetAllProgress = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+    resetCount?: number;
+    leaderboardCleared?: number;
+  }> => {
+    if (!isOnline) {
+      return { ok: false, error: 'You are offline. Reconnect to reset all accounts.' };
+    }
+    if (!isSuperAdmin || !auth.currentUser) {
+      return { ok: false, error: 'Only the Super Admin can reset all accounts.' };
+    }
+    try {
+      let totalReset = 0;
+      let leaderboardCleared = 0;
+
+      const fsRes = await resetAllFirestoreAccountsProgress(true);
+      totalReset += fsRes.resetCount;
+      leaderboardCleared += fsRes.leaderboardCleared;
+
+      const idToken = await auth.currentUser.getIdToken();
+      const resp = await fetch('/api/admin/reset-all-progress', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
+      }).catch(() => null);
+      if (resp && resp.ok && (resp.headers.get('content-type') || '').includes('application/json')) {
+        const body = (await resp.json().catch(() => ({}))) as { resetCount?: number };
+        totalReset += Number(body.resetCount || 0);
+      }
+
+      purgeLocalProgressCaches();
+      try {
+        localStorage.setItem(SUPERADMIN_SWEEP_EPOCH_KEY, CURRENT_PROGRESS_EPOCH);
+      } catch {
+        // Ignore storage errors
+      }
+      lastLocalProgressAtRef.current = Date.now();
+      setLeaderboard([]);
+      commitUser((prev) => {
+        const nextRole = getVerifiedAdminRole(prev.email, auth.currentUser?.emailVerified);
+        const isSup = nextRole === 'super-admin';
+        const isExec = nextRole === 'executive-admin';
+        return {
+          ...prev,
+          coins: 200,
+          gems: 20,
+          frostCoins: 0,
+          xp: 0,
+          weeklyXp: 0,
+          lastWeeklyClaimKey: '',
+          christmasXp: 0,
+          claimedChristmasMilestones: [],
+          streakDays: 1,
+          lastDailyDate: '',
+          dailyCompleted: [],
+          gamesPlayed: 0,
+          gamesWon: 0,
+          gameLevels: { ...DEFAULT_GUEST.gameLevels },
+          activeTheme: 'blue-gold',
+          activeBackground: 'new-year-2027-gold-blue',
+          activeRunner: 'volt-sprinter',
+          activeBoardStyle: 'classic-wood',
+          unlockedThemes: isSup || prev.tier === 'ultra' ? ALL_THEME_IDS : isExec || prev.tier === 'pro' ? [...PRO_DEFAULT_THEMES] : [...FREE_DEFAULT_THEMES],
+          unlockedBackgrounds: isSup
+            ? ALL_BACKGROUND_IDS
+            : ['new-year-2027-gold-blue', 'purple-gold-geo', 'clean-surface', 'kampala-uganda'],
+          unlockedRunners: isSup ? ALL_RUNNER_IDS : ['volt-sprinter'],
+          unlockedGames: [],
+          unlockedBoardStyles: ['classic-wood'],
+          proCoinsClaimed: false,
+          lastAdminBonusDate: '',
+          lastDailyTierDate: '',
+          lastMonthlyFrostDate: '',
+          lastChristmasGiftDate: '',
+          lastClaimedGiftId: '',
+          progressEpoch: CURRENT_PROGRESS_EPOCH,
+        };
+      });
+
+      return { ok: true, resetCount: totalReset, leaderboardCleared };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to reset all account progress.',
+      };
+    }
+  }, [commitUser, isOnline, isSuperAdmin]);
+
   const freezeForModeration = useCallback(
     async (reason: string) => {
       const curUser = userRef.current;
@@ -3412,6 +3559,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         'scrabble',
         'monopoly',
         'memory-matrix',
+        'word-search',
       ];
       const maxLevelForMode = modeKey === 'word-swipe' ? 1200 : 1000;
       if (params.won && validLevelModes.includes(modeKey)) {
@@ -3629,6 +3777,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         adminSetUserPro,
         adminSetUserStopped,
         adminDeleteUser,
+        adminResetAllProgress,
         freezeForModeration,
         spendCoinsForHint,
         recordGameCompletion,

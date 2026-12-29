@@ -24,6 +24,7 @@ import {
   Moon,
   Palette,
   Puzzle,
+  Search,
   ShoppingBag,
   Shuffle,
   Snowflake,
@@ -77,6 +78,13 @@ const GAME_CARDS: Array<{
     subtitle: 'Letter grids scaling 5×5 (Lv.1–50) up to 15×15 Tetraficult (Lv.1200) with Flip Board & Bonus Word Basket.',
     meta: '1,200 Levels · Flip Board',
     icon: Grid2x2,
+  },
+  {
+    id: 'word-search',
+    title: 'Word Search Crossword',
+    subtitle: 'Crossword boxes filled from a circular letter wheel across 1,000 progressive levels.',
+    meta: '1,000 Levels · Crossword Wheel',
+    icon: Search,
   },
   {
     id: 'runner',

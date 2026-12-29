@@ -180,7 +180,8 @@ type GameModeId =
   | 'chess'
   | 'scrabble'
   | 'monopoly'
-  | 'memory-matrix';
+  | 'memory-matrix'
+  | 'word-search';
 type GameLevels = Record<GameModeId, number>;
 
 const DEFAULT_GAME_LEVELS: GameLevels = {
@@ -200,6 +201,7 @@ const DEFAULT_GAME_LEVELS: GameLevels = {
   scrabble: 1,
   monopoly: 1,
   'memory-matrix': 1,
+  'word-search': 1,
 };
 
 interface ServerUserRecord {
@@ -245,9 +247,12 @@ interface ServerUserRecord {
   lastDailyTierDate?: string;
   lastMonthlyFrostDate?: string;
   lastChristmasGiftDate?: string;
+  progressEpoch?: string;
   createdAt: string;
   updatedAt: string;
 }
+
+const CURRENT_PROGRESS_EPOCH = '2027-fresh-start-v1';
 
 const VALID_THEMES: ThemeId[] = [
   'blue-gold',
@@ -652,6 +657,19 @@ function loadStore(): void {
         activityLog = parsedAct.slice(-250);
       }
     }
+
+    let didResetAny = false;
+    for (const u of usersById.values()) {
+      if (u.progressEpoch !== CURRENT_PROGRESS_EPOCH) {
+        resetServerUserProgress(u);
+        didResetAny = true;
+      }
+    }
+    if (didResetAny) {
+      activityLog = [];
+      saveStore();
+      saveActivity();
+    }
   } catch {
     // Start cleanly if store does not exist yet
   }
@@ -709,6 +727,53 @@ function resolveTier(u: ServerUserRecord): SubscriptionTier {
   if (u.isPro) return 'pro';
   if (AUTO_PLUS_EMAILS.has(email)) return 'plus';
   return 'free';
+}
+
+function resetServerUserProgress(u: ServerUserRecord): void {
+  const lower = (u.email || '').toLowerCase();
+  const tier = resolveTier(u);
+  const isSuper = lower === SUPER_ADMIN_EMAIL;
+  const isExec = EXECUTIVE_ADMIN_EMAILS.has(lower);
+
+  u.coins = 200;
+  u.gems = 20;
+  u.frostCoins = 0;
+  u.xp = 0;
+  u.weeklyXp = 0;
+  u.lastWeeklyClaimKey = '';
+  u.christmasXp = 0;
+  u.claimedChristmasMilestones = [];
+  u.streakDays = 1;
+  u.lastDailyDate = '';
+  u.dailyCompleted = [];
+  u.gamesPlayed = 0;
+  u.gamesWon = 0;
+  u.gameLevels = { ...DEFAULT_GAME_LEVELS };
+  u.activeTheme = 'blue-gold';
+  u.activeBackground = 'new-year-2027-gold-blue';
+  u.activeRunner = 'volt-sprinter';
+  u.activeBoardStyle = 'classic-wood';
+  u.unlockedThemes =
+    isSuper || tier === 'ultra'
+      ? [...VALID_THEMES]
+      : isExec || tier === 'pro'
+        ? [...PRO_DEFAULT_THEMES]
+        : tier === 'plus' || AUTO_PLUS_EMAILS.has(lower)
+          ? [...PLUS_DEFAULT_THEMES]
+          : ['blue-gold', 'purple-gold', 'ocean-blue', 'emerald-aurora', 'lavender-cloud'];
+  u.unlockedBackgrounds = isSuper
+    ? [...VALID_BACKGROUNDS]
+    : ['new-year-2027-gold-blue', 'purple-gold-geo', 'clean-surface', 'kampala-uganda'];
+  u.unlockedRunners = isSuper ? [...VALID_RUNNERS] : ['volt-sprinter'];
+  u.unlockedGames = [];
+  u.unlockedBoardStyles = ['classic-wood'];
+  u.proCoinsClaimed = false;
+  u.lastAdminBonusDate = '';
+  u.lastDailyTierDate = '';
+  u.lastMonthlyFrostDate = '';
+  u.lastChristmasGiftDate = '';
+  u.progressEpoch = CURRENT_PROGRESS_EPOCH;
+  u.updatedAt = new Date().toISOString();
 }
 
 function getTodayKey(): string {
@@ -893,6 +958,7 @@ function sanitizeUser(u: ServerUserRecord) {
     lastDailyTierDate: u.lastDailyTierDate || '',
     lastMonthlyFrostDate: u.lastMonthlyFrostDate || '',
     lastChristmasGiftDate: u.lastChristmasGiftDate || '',
+    progressEpoch: u.progressEpoch || CURRENT_PROGRESS_EPOCH,
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
     authProvider: 'backend' as const,
@@ -1240,6 +1306,7 @@ app.post('/api/auth/signup', (req, res) => {
     proCoinsClaimed: false,
     accountStopped: false,
     lastAdminBonusDate: '',
+    progressEpoch: CURRENT_PROGRESS_EPOCH,
     createdAt: now,
     updatedAt: now,
   };
@@ -2131,6 +2198,33 @@ app.delete('/api/admin/users/:uid', async (req, res) => {
     res.json({ deleted: true, uid: target.uid });
   } catch {
     res.status(500).json({ error: 'Failed to delete account.' });
+  }
+});
+
+app.post('/api/admin/reset-all-progress', async (req, res) => {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Admin authorization token required.' });
+    return;
+  }
+  try {
+    const idToken = header.slice('Bearer '.length).trim();
+    const verified = await verifyFirebaseAdminToken(idToken);
+    if (!verified || verified.adminRole !== 'super-admin') {
+      res.status(403).json({ error: 'Only the Super Admin can reset all account progress.' });
+      return;
+    }
+    let resetCount = 0;
+    for (const u of usersById.values()) {
+      resetServerUserProgress(u);
+      resetCount += 1;
+    }
+    activityLog = [];
+    saveStore();
+    saveActivity();
+    res.json({ ok: true, resetCount });
+  } catch {
+    res.status(500).json({ error: 'Failed to reset backend accounts progress.' });
   }
 });
 

@@ -110,6 +110,7 @@ export function AdminDashboard() {
     adminSetUserTier,
     adminSetUserStopped,
     adminDeleteUser,
+    adminResetAllProgress,
   } = useApp();
   const [accounts, setAccounts] = useState<AdminAccountSummary[]>([]);
   const [activities, setActivities] = useState<ActivityLogItem[]>([]);
@@ -117,6 +118,8 @@ export function AdminDashboard() {
   const [activeRooms, setActiveRooms] = useState<ActiveRoomInfo[]>([]);
   const [playRate, setPlayRate] = useState<PlayRateAnalytics | null>(null);
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const [resettingAll, setResettingAll] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
@@ -348,6 +351,21 @@ export function AdminDashboard() {
     showActionMsg(`Deleted account ${acc.displayName}.`);
   };
 
+  const handleResetAllProgress = async () => {
+    setResettingAll(true);
+    const res = await adminResetAllProgress();
+    setResettingAll(false);
+    setConfirmResetAll(false);
+    if (!res.ok) {
+      showActionMsg(res.error || 'Unable to reset all account progress.');
+      return;
+    }
+    showActionMsg(
+      `Cleared progress in ${res.resetCount ?? accounts.length} account(s) — everyone can start afresh!`,
+    );
+    await loadData();
+  };
+
   const accountCounts = useMemo(() => {
     let active = 0;
     let frozen = 0;
@@ -472,8 +490,55 @@ export function AdminDashboard() {
             <Palette className="w-4 h-4" />
             <span>{isSuperAdmin ? 'All Shop Items' : 'Shop & Themes'}</span>
           </button>
+          {isSuperAdmin && !confirmResetAll && (
+            <button
+              type="button"
+              onClick={() => setConfirmResetAll(true)}
+              disabled={resettingAll || !isOnline}
+              className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-400/35 transition disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${resettingAll ? 'animate-spin' : ''}`} />
+              <span>Reset All Progress</span>
+            </button>
+          )}
         </div>
       </section>
+
+      {isSuperAdmin && confirmResetAll && (
+        <div
+          role="region"
+          aria-label="Confirm reset all progress"
+          className="bm-card-solid rounded-2xl p-4 sm:p-5 border border-rose-400/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-rose-300">
+              Reset progress across ALL accounts so everyone starts afresh?
+            </p>
+            <p className="text-xs opacity-80">
+              Keeps all logins, names, tiers, and avatars, while resetting coins (200), gems (20), Frost Coins (0), XP (0), streaks, unlocked shop items, and all game levels back to Lv.1.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmResetAll(false)}
+              disabled={resettingAll}
+              className="bm-control min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleResetAllProgress()}
+              disabled={resettingAll}
+              className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${resettingAll ? 'animate-spin' : ''}`} />
+              <span>{resettingAll ? 'Resetting...' : 'Confirm Reset All'}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {!isOnline && (
         <div className="bm-card-solid rounded-2xl px-4 py-3 text-sm font-medium">

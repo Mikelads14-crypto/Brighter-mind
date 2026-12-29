@@ -43,7 +43,7 @@
         "gamesWon": { "type": "integer" },
         "gameLevels": {
           "type": "object",
-          "description": "Highest unlocked level (1-1000, up to 1200 for Word Swipe) across all 16 game modes."
+          "description": "Highest unlocked level (1-1000, up to 1200 for Word Swipe) across all 17 game modes."
         },
         "activeTheme": {
           "type": "string",
@@ -114,6 +114,7 @@
         "lastMonthlyFrostDate": { "type": "string", "maxLength": 20 },
         "lastChristmasGiftDate": { "type": "string", "maxLength": 20 },
         "lastClaimedGiftId": { "type": "string", "maxLength": 128 },
+        "progressEpoch": { "type": "string", "maxLength": 48 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

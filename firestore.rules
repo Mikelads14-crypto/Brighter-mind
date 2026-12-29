@@ -224,7 +224,8 @@ service cloud.firestore {
         && levels.keys().hasAll(['puzzles', 'riddles', 'math', 'science', 'word-swipe', 'vocabulary', 'quizzes', 'unscramble'])
         && levels.keys().hasOnly([
           'puzzles', 'riddles', 'math', 'science', 'word-swipe', 'vocabulary', 'quizzes', 'unscramble',
-          'color-check', 'runner', 'water-sort', 'ludo', 'chess', 'scrabble', 'monopoly', 'memory-matrix'
+          'color-check', 'runner', 'water-sort', 'ludo', 'chess', 'scrabble', 'monopoly', 'memory-matrix',
+          'word-search'
         ])
         && levels.puzzles is int && levels.puzzles >= 1 && levels.puzzles <= 1000
         && levels.riddles is int && levels.riddles >= 1 && levels.riddles <= 1000
@@ -241,7 +242,8 @@ service cloud.firestore {
         && (!('chess' in levels) || (levels.chess is int && levels.chess >= 1 && levels.chess <= 1000))
         && (!('scrabble' in levels) || (levels.scrabble is int && levels.scrabble >= 1 && levels.scrabble <= 1000))
         && (!('monopoly' in levels) || (levels.monopoly is int && levels.monopoly >= 1 && levels.monopoly <= 1000))
-        && (!('memory-matrix' in levels) || (levels['memory-matrix'] is int && levels['memory-matrix'] >= 1 && levels['memory-matrix'] <= 1000));
+        && (!('memory-matrix' in levels) || (levels['memory-matrix'] is int && levels['memory-matrix'] >= 1 && levels['memory-matrix'] <= 1000))
+        && (!('word-search' in levels) || (levels['word-search'] is int && levels['word-search'] >= 1 && levels['word-search'] <= 1000));
     }
 
     function isValidUserProfile(data, userId) {
@@ -261,7 +263,7 @@ service cloud.firestore {
         'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners', 'unlockedGames', 'unlockedBoardStyles',
         'tier', 'isPro', 'proCoinsClaimed', 'accountStopped', 'freezeReason',
         'lastAdminBonusDate', 'lastDailyTierDate', 'lastMonthlyFrostDate',
-        'lastChristmasGiftDate', 'lastClaimedGiftId',
+        'lastChristmasGiftDate', 'lastClaimedGiftId', 'progressEpoch',
         'createdAt', 'updatedAt'
       ])
       && data.uid is string && data.uid == userId
@@ -275,6 +277,7 @@ service cloud.firestore {
       && (!('lastMonthlyFrostDate' in data) || (data.lastMonthlyFrostDate is string && data.lastMonthlyFrostDate.size() <= 20))
       && (!('lastChristmasGiftDate' in data) || (data.lastChristmasGiftDate is string && data.lastChristmasGiftDate.size() <= 20))
       && (!('lastClaimedGiftId' in data) || (data.lastClaimedGiftId is string && data.lastClaimedGiftId.size() <= 128))
+      && (!('progressEpoch' in data) || (data.progressEpoch is string && data.progressEpoch.size() <= 48))
       && (!('freezeReason' in data) || (data.freezeReason is string && data.freezeReason.size() <= 200))
       && (!('gameLevels' in data) || isValidGameLevels(data.gameLevels))
       && (!('colorMode' in data) || (data.colorMode is string && data.colorMode in ['dark', 'light']))
@@ -678,9 +681,77 @@ service cloud.firestore {
       && (!('claimedAt' in data) || data.claimedAt is timestamp);
     }
 
+    function isValidCustomizationUpdate(data, changed) {
+      return changed.hasOnly([
+        'displayName', 'email', 'profilePicture', 'activeTheme', 'colorMode',
+        'activeBackground', 'activeRunner', 'activeBoardStyle',
+        'language', 'slideshowEnabled', 'slideshowIntervalSec', 'updatedAt'
+      ])
+      && (!('displayName' in changed) || (data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40))
+      && (!('email' in changed) || (hasTokenEmail() && data.email is string && data.email.size() <= 120 && data.email.lower() == request.auth.token.email.lower()))
+      && (!('profilePicture' in changed) || isValidProfilePicture(data.profilePicture))
+      && (!('activeTheme' in changed) || isValidTheme(data.activeTheme))
+      && (!('colorMode' in changed) || (data.colorMode is string && data.colorMode in ['dark', 'light']))
+      && (!('activeBackground' in changed) || isValidBackground(data.activeBackground))
+      && (!('activeRunner' in changed) || isValidRunner(data.activeRunner))
+      && (!('activeBoardStyle' in changed) || isValidBoardStyle(data.activeBoardStyle))
+      && (!('language' in changed) || (data.language is string && data.language in ['en', 'es', 'fr', 'de', 'pt', 'ar']))
+      && (!('slideshowEnabled' in changed) || data.slideshowEnabled is bool)
+      && (!('slideshowIntervalSec' in changed) || (data.slideshowIntervalSec is int && data.slideshowIntervalSec >= 5 && data.slideshowIntervalSec <= 300));
+    }
+
+    function isValidUnlockUpdate(data, oldData, changed) {
+      return changed.hasOnly([
+        'coins', 'gems', 'frostCoins',
+        'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners', 'unlockedGames', 'unlockedBoardStyles',
+        'activeTheme', 'colorMode', 'activeBackground', 'activeRunner', 'activeBoardStyle', 'updatedAt'
+      ])
+      && (!('coins' in changed) || (data.coins is int && data.coins >= 0 && data.coins <= 10000000 && data.coins <= safeCoins(oldData, 0)))
+      && (!('gems' in changed) || (data.gems is int && data.gems >= 0 && data.gems <= 1000000 && data.gems <= safeGems(oldData, 0)))
+      && (!('frostCoins' in changed) || (data.frostCoins is int && data.frostCoins >= 0 && data.frostCoins <= 1000000 && data.frostCoins <= safeFrost(oldData, 0)))
+      && (!('activeTheme' in changed) || isValidTheme(data.activeTheme))
+      && (!('colorMode' in changed) || (data.colorMode is string && data.colorMode in ['dark', 'light']))
+      && (!('activeBackground' in changed) || isValidBackground(data.activeBackground))
+      && (!('activeRunner' in changed) || isValidRunner(data.activeRunner))
+      && (!('activeBoardStyle' in changed) || isValidBoardStyle(data.activeBoardStyle))
+      && (!('unlockedThemes' in changed) || (data.unlockedThemes is list && data.unlockedThemes.size() >= 1 && data.unlockedThemes.size() <= 55 && data.unlockedThemes[0] is string))
+      && (!('unlockedBackgrounds' in changed) || (data.unlockedBackgrounds is list && data.unlockedBackgrounds.size() >= 1 && data.unlockedBackgrounds.size() <= 60 && data.unlockedBackgrounds[0] is string))
+      && (!('unlockedRunners' in changed) || (data.unlockedRunners is list && data.unlockedRunners.size() >= 1 && data.unlockedRunners.size() <= 15 && data.unlockedRunners[0] is string))
+      && (!('unlockedGames' in changed) || (data.unlockedGames is list && data.unlockedGames.size() <= 5 && data.unlockedGames.hasOnly(['water-sort', 'ludo', 'monopoly'])))
+      && (!('unlockedBoardStyles' in changed) || (data.unlockedBoardStyles is list && data.unlockedBoardStyles.size() <= 10 && data.unlockedBoardStyles.hasOnly(['classic-wood', 'marble-gold', 'emerald-velvet', 'frost-crystal', 'neon-cyber', 'obsidian-ruby'])));
+    }
+
+    function isValidProgressUpdate(data, oldData, changed) {
+      return changed.hasOnly([
+        'coins', 'gems', 'frostCoins', 'xp', 'weeklyXp', 'lastWeeklyClaimKey',
+        'christmasXp', 'claimedChristmasMilestones', 'streakDays', 'lastDailyDate',
+        'dailyCompleted', 'gamesPlayed', 'gamesWon', 'gameLevels', 'updatedAt'
+      ])
+      && (!('coins' in changed) || (data.coins is int && data.coins >= 0 && data.coins <= 10000000 && data.coins <= safeCoins(oldData, 0) + 2000))
+      && (!('gems' in changed) || (data.gems is int && data.gems >= 0 && data.gems <= 1000000 && data.gems <= safeGems(oldData, 0) + 200))
+      && (!('frostCoins' in changed) || (data.frostCoins is int && data.frostCoins >= 0 && data.frostCoins <= 1000000 && data.frostCoins <= safeFrost(oldData, 0) + 15))
+      && (!('xp' in changed) || (data.xp is int && data.xp >= 0 && data.xp <= 10000000))
+      && (!('weeklyXp' in changed) || (data.weeklyXp is int && data.weeklyXp >= 0 && data.weeklyXp <= 10000000))
+      && (!('lastWeeklyClaimKey' in changed) || (data.lastWeeklyClaimKey is string && data.lastWeeklyClaimKey.size() <= 24))
+      && (!('christmasXp' in changed) || (data.christmasXp is int && data.christmasXp >= 0 && data.christmasXp <= 10000000))
+      && (!('claimedChristmasMilestones' in changed) || (data.claimedChristmasMilestones is list && data.claimedChristmasMilestones.size() <= 10 && (data.claimedChristmasMilestones.size() == 0 || data.claimedChristmasMilestones[0] is int)))
+      && (!('streakDays' in changed) || (data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 36500))
+      && (!('lastDailyDate' in changed) || (data.lastDailyDate is string && data.lastDailyDate.size() <= 20))
+      && (!('dailyCompleted' in changed) || (data.dailyCompleted is list && data.dailyCompleted.size() <= 10 && (data.dailyCompleted.size() == 0 || data.dailyCompleted[0] is string)))
+      && (!('gamesPlayed' in changed) || (data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 1000000))
+      && (!('gamesWon' in changed) || (data.gamesWon is int && data.gamesWon >= 0 && data.gamesWon <= 1000000))
+      && (!('gameLevels' in changed) || isValidGameLevels(data.gameLevels));
+    }
+
     function isLegacyProfileNeedsRepair(data, userId) {
-      return !isValidUserProfile(data, userId)
+      return !data.keys().hasAll([
+        'uid', 'displayName', 'coins', 'gems', 'frostCoins', 'xp', 'streakDays',
+        'dailyCompleted', 'gamesPlayed', 'gamesWon',
+        'activeTheme', 'activeBackground', 'unlockedThemes', 'unlockedBackgrounds',
+        'tier', 'createdAt', 'updatedAt'
+      ])
       || !('gameLevels' in data)
+      || !(data.gameLevels is map)
       || !('weeklyXp' in data)
       || !('christmasXp' in data)
       || !('language' in data)
@@ -693,29 +764,32 @@ service cloud.firestore {
       || !('unlockedGames' in data)
       || !('unlockedBoardStyles' in data)
       || !('claimedChristmasMilestones' in data)
+      || !(data.coins is int)
+      || !(data.gems is int)
+      || !(data.frostCoins is int)
+      || !(data.xp is int)
+      || !(data.createdAt is timestamp)
+      || !('uid' in data)
+      || data.uid != userId
       || (hasTokenEmail() && (!('email' in data) || !(data.email is string) || data.email.lower() != request.auth.token.email.lower()))
       || (isAdmin() && (
         existingTier(data) != (isSuperAdmin() ? 'ultra' : 'pro')
         || !('isPro' in data)
         || data.isPro != true
         || ('accountStopped' in data && data.accountStopped == true)
+        || !(data.unlockedThemes is list)
         || data.unlockedThemes.size() < (isSuperAdmin() ? 42 : 34)
+        || !(data.unlockedBackgrounds is list)
         || data.unlockedBackgrounds.size() < (isSuperAdmin() ? 48 : 18)
         || data.unlockedRunners.size() < (isSuperAdmin() ? 10 : 1)
-        || (isExecutiveAdmin() && (
-          !data.unlockedThemes.hasAll(['blue-gold', 'purple-gold', 'frost', 'christmas', 'ocean-blue', 'sunset-amber', 'emerald-aurora', 'cyber-cherry', 'sahara-dusk', 'lavender-cloud'])
-          || !data.unlockedBackgrounds.hasAll(['new-year-2027-gold-blue', 'new-year-fireworks-harbor', 'midnight-countdown-2027', 'aurora-new-year-2027', 'purple-gold-geo', 'frost-glacier', 'christmas-wonderland', 'ocean-reef', 'aurora-night', 'paris-eiffel', 'santorini-greece', 'machu-picchu', 'kyoto-sakura', 'colosseum-rome', 'taj-mahal', 'sahara-dunes', 'clean-surface', 'kampala-uganda'])
-        ))
       ))
-      || (existingTier(data) == 'ultra' && data.unlockedThemes.size() < 42)
-      || (existingTier(data) == 'pro' && data.unlockedThemes.size() < 34)
+      || (existingTier(data) == 'ultra' && (!(data.unlockedThemes is list) || data.unlockedThemes.size() < 42))
+      || (existingTier(data) == 'pro' && (!(data.unlockedThemes is list) || data.unlockedThemes.size() < 34))
       || ((existingTier(data) == 'plus' || isAutoPlusUser()) && (
         existingTier(data) == 'free'
+        || !(data.unlockedThemes is list)
         || data.unlockedThemes.size() < 9
-        || !data.unlockedThemes.hasAll(['blue-gold', 'purple-gold', 'frost', 'ocean-blue', 'emerald-aurora', 'lavender-cloud', 'sunset-amber', 'cyber-cherry', 'sahara-dusk'])
-      ))
-      || !data.unlockedThemes.hasAll(['blue-gold', 'purple-gold', 'ocean-blue', 'emerald-aurora', 'lavender-cloud'])
-      || !data.unlockedBackgrounds.hasAll(['new-year-2027-gold-blue', 'purple-gold-geo', 'clean-surface']);
+      ));
     }
 
     match /users/{userId} {
@@ -744,14 +818,54 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isSignedIn() && isValidId(userId)
-        && (!('uid' in existing()) || incoming().uid == existing().uid)
+        && (!('uid' in existing()) || !(existing().uid is string) || incoming().uid == existing().uid)
         && (!('createdAt' in existing()) || !(existing().createdAt is timestamp) || incoming().createdAt == existing().createdAt)
         && incoming().updatedAt == request.time
         && (
+          // Owner targeted patches (low expression cost; validates only mutated fields)
           (
-            isValidUserProfile(incoming(), userId)
-            && request.auth.uid == userId
+            request.auth.uid == userId
             && (isAdmin() || isNotStopped(existing()))
+            && (
+              isValidCustomizationUpdate(incoming(), incoming().diff(existing()).affectedKeys())
+              || isValidUnlockUpdate(incoming(), existing(), incoming().diff(existing()).affectedKeys())
+              || isValidProgressUpdate(incoming(), existing(), incoming().diff(existing()).affectedKeys())
+              || (
+                // Action: Moderation auto-freeze when chat profanity filter triggers
+                !isAdmin()
+                && incoming().diff(existing()).affectedKeys().hasOnly(['accountStopped', 'freezeReason', 'updatedAt'])
+                && incoming().accountStopped == true
+                && (!('freezeReason' in incoming()) || (incoming().freezeReason is string && incoming().freezeReason.size() <= 200))
+              )
+              || (
+                // Action: Spend Frost Coins to escrow a friend Frost transfer
+                incoming().diff(existing()).affectedKeys().hasOnly(['frostCoins', 'updatedAt'])
+                && incoming().frostCoins is int
+                && incoming().frostCoins >= 0
+                && incoming().frostCoins < safeFrost(existing(), 0)
+                && safeFrost(existing(), 0) - incoming().frostCoins <= 100
+              )
+              || (
+                // Action: Claim a pending Frost Coin gift from a friend
+                incoming().diff(existing()).affectedKeys().hasOnly(['frostCoins', 'lastClaimedGiftId', 'updatedAt'])
+                && 'lastClaimedGiftId' in incoming()
+                && incoming().lastClaimedGiftId is string
+                && isValidId(incoming().lastClaimedGiftId)
+                && (!('lastClaimedGiftId' in existing()) || incoming().lastClaimedGiftId != existing().lastClaimedGiftId)
+                && exists(/databases/$(database)/documents/frostTransfers/$(incoming().lastClaimedGiftId))
+                && get(/databases/$(database)/documents/frostTransfers/$(incoming().lastClaimedGiftId)).data.toUid == userId
+                && get(/databases/$(database)/documents/frostTransfers/$(incoming().lastClaimedGiftId)).data.status == 'pending'
+                && incoming().frostCoins is int
+                && incoming().frostCoins == safeFrost(existing(), 0) + get(/databases/$(database)/documents/frostTransfers/$(incoming().lastClaimedGiftId)).data.amount
+              )
+            )
+          )
+          ||
+          // Owner full-profile writes (daily reward claim, repair, epoch reset, or Super Admin self-repair)
+          (
+            request.auth.uid == userId
+            && (isAdmin() || isNotStopped(existing()))
+            && isValidUserProfile(incoming(), userId)
             && (
               !('email' in incoming())
               || (hasTokenEmail() && incoming().email is string && incoming().email.lower() == request.auth.token.email.lower())
@@ -763,68 +877,28 @@ service cloud.firestore {
               )
             )
             && (
-              // Action: Update profile, avatar, language, slideshow settings, color mode, or equipped customization
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'displayName', 'email', 'profilePicture', 'activeTheme', 'colorMode',
-                'activeBackground', 'activeRunner', 'activeBoardStyle',
-                'language', 'slideshowEnabled', 'slideshowIntervalSec', 'updatedAt'
-              ])
-              ||
-              // Action: Unlock theme, background, runner, game, or board style with coins, gems, or frostCoins
+              // Action: Verified Super Admin updates, repairs, or customizes their own Ultra profile
               (
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'coins', 'gems', 'frostCoins',
-                  'unlockedThemes', 'unlockedBackgrounds', 'unlockedRunners', 'unlockedGames', 'unlockedBoardStyles',
-                  'activeTheme', 'colorMode', 'activeBackground', 'activeRunner', 'activeBoardStyle', 'updatedAt'
-                ])
-                && incoming().coins <= safeCoins(existing(), 0)
-                && incoming().gems <= safeGems(existing(), 0)
-                && incoming().frostCoins <= safeFrost(existing(), 0)
+                isSuperAdmin()
+                && incoming().tier == 'ultra'
+                && incoming().isPro == true
+                && (!('accountStopped' in incoming()) || incoming().accountStopped == false)
               )
               ||
-              // Action: Record game, daily challenge, weekly XP, or Christmas Season XP progress/claims
-              (
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'coins', 'gems', 'frostCoins', 'xp', 'weeklyXp', 'lastWeeklyClaimKey',
-                  'christmasXp', 'claimedChristmasMilestones', 'streakDays', 'lastDailyDate',
-                  'dailyCompleted', 'gamesPlayed', 'gamesWon', 'gameLevels', 'updatedAt'
-                ])
-                && incoming().coins <= safeCoins(existing(), 0) + 2000
-                && incoming().gems <= safeGems(existing(), 0) + 200
-                && incoming().frostCoins <= safeFrost(existing(), 0) + 15
-              )
+              // Action: Daily / monthly / Christmas reward claim
+              isValidDailyRewardClaim(userId)
               ||
-              // Action: Moderation auto-freeze when chat profanity filter triggers
+              // Action: Repair profile missing required fields, extra keys, or invalid nested structures
               (
-                !isAdmin()
-                && incoming().diff(existing()).affectedKeys().hasOnly(['accountStopped', 'freezeReason', 'updatedAt'])
-                && incoming().accountStopped == true
-              )
-              ||
-              // Action: Spend Frost Coins to escrow a friend Frost transfer
-              (
-                incoming().diff(existing()).affectedKeys().hasOnly(['frostCoins', 'updatedAt'])
-                && incoming().frostCoins >= 0
-                && incoming().frostCoins < safeFrost(existing(), 0)
-                && safeFrost(existing(), 0) - incoming().frostCoins <= 100
-              )
-              ||
-              // Action: Claim a pending Frost Coin gift from a friend
-              (
-                incoming().diff(existing()).affectedKeys().hasOnly(['frostCoins', 'lastClaimedGiftId', 'updatedAt'])
-                && 'lastClaimedGiftId' in incoming()
-                && incoming().lastClaimedGiftId is string
-                && isValidId(incoming().lastClaimedGiftId)
-                && (!('lastClaimedGiftId' in existing()) || incoming().lastClaimedGiftId != existing().lastClaimedGiftId)
-                && exists(/databases/$(database)/documents/frostTransfers/$(incoming().lastClaimedGiftId))
-                && get(/databases/$(database)/documents/frostTransfers/$(incoming().lastClaimedGiftId)).data.toUid == userId
-                && get(/databases/$(database)/documents/frostTransfers/$(incoming().lastClaimedGiftId)).data.status == 'pending'
-                && incoming().frostCoins == safeFrost(existing(), 0) + get(/databases/$(database)/documents/frostTransfers/$(incoming().lastClaimedGiftId)).data.amount
-              )
-              ||
-              // Action: Repair legacy profile missing required fields, extra keys, or invalid nested structures
-              (
-                isLegacyProfileNeedsRepair(existing(), userId)
+                (
+                  isLegacyProfileNeedsRepair(existing(), userId)
+                  || (
+                    incoming().xp <= (('xp' in existing() && existing().xp is int && existing().xp >= 0) ? existing().xp : 0)
+                    && incoming().gamesPlayed <= (('gamesPlayed' in existing() && existing().gamesPlayed is int && existing().gamesPlayed >= 0) ? existing().gamesPlayed : 0)
+                    && incoming().gamesWon <= (('gamesWon' in existing() && existing().gamesWon is int && existing().gamesWon >= 0) ? existing().gamesWon : 0)
+                    && (!('progressEpoch' in existing()) || !(existing().progressEpoch is string) || incoming().progressEpoch == existing().progressEpoch)
+                  )
+                )
                 && incoming().coins <= (safeCoins(existing(), 200) < 0 ? 0 : safeCoins(existing(), 200))
                 && incoming().gems <= (safeGems(existing(), 20) < 0 ? 0 : safeGems(existing(), 20))
                 && incoming().frostCoins <= (safeFrost(existing(), 0) < 0 ? 0 : safeFrost(existing(), 0))
@@ -832,12 +906,24 @@ service cloud.firestore {
                 && (isAdmin() || !('accountStopped' in incoming()) || incoming().accountStopped == (('accountStopped' in existing() && existing().accountStopped is bool) ? existing().accountStopped : false))
                 && (!('lastDailyTierDate' in existing()) || !(existing().lastDailyTierDate is string) || existing().lastDailyTierDate.size() < 8 || existing().lastDailyTierDate.size() > 20 || ('lastDailyTierDate' in incoming() && incoming().lastDailyTierDate == existing().lastDailyTierDate))
               )
+              ||
+              // Action: Automatic one-time fresh-start reset for new progress epoch
+              (
+                (!('progressEpoch' in existing()) || existing().progressEpoch != '2027-fresh-start-v1')
+                && 'progressEpoch' in incoming()
+                && incoming().progressEpoch == '2027-fresh-start-v1'
+                && incoming().coins == 200
+                && incoming().gems == 20
+                && incoming().frostCoins == 0
+                && incoming().xp == 0
+                && incoming().gamesPlayed == 0
+                && incoming().gamesWon == 0
+                && incoming().streakDays == 1
+                && incoming().proCoinsClaimed == false
+                && isTierValidForOwner(existingTier(existing()))
+                && (isAdmin() || !('accountStopped' in incoming()) || incoming().accountStopped == (('accountStopped' in existing() && existing().accountStopped is bool) ? existing().accountStopped : false))
+              )
             )
-          )
-          ||
-          (
-            isValidUserProfile(incoming(), userId)
-            && isValidDailyRewardClaim(userId)
           )
           ||
           (
@@ -852,7 +938,26 @@ service cloud.firestore {
             && (!('proCoinsClaimed' in incoming()) || incoming().proCoinsClaimed is bool)
             && (!('accountStopped' in incoming()) || incoming().accountStopped is bool)
             && (!('freezeReason' in incoming()) || (incoming().freezeReason is string && incoming().freezeReason.size() <= 200))
-            && (!('coins' in incoming()) || (incoming().coins is int && incoming().coins >= safeCoins(existing(), 0) && incoming().coins <= safeCoins(existing(), 0) + 10000))
+            && (!('coins' in incoming()) || (incoming().coins is int && incoming().coins <= 10000000 && (incoming().coins >= safeCoins(existing(), 0) || safeCoins(existing(), 0) > 10000000) && incoming().coins <= safeCoins(existing(), 0) + 10000))
+          )
+          ||
+          (
+            // Action: Super Admin resets an account's progress, currencies, XP, levels, and unlocks to fresh starter defaults
+            isSuperAdmin()
+            && isValidUserProfile(incoming(), userId)
+            && (!('email' in existing()) || !(existing().email is string) || ('email' in incoming() && incoming().email.lower() == existing().email.lower()))
+            && (!('tier' in existing()) || !(existing().tier is string) || incoming().tier == existing().tier || incoming().tier in ['free', 'plus', 'pro', 'ultra'])
+            && (!('accountStopped' in existing()) || !(existing().accountStopped is bool) || !('accountStopped' in incoming()) || incoming().accountStopped == existing().accountStopped)
+            && incoming().coins == 200
+            && incoming().gems == 20
+            && incoming().frostCoins == 0
+            && incoming().xp == 0
+            && incoming().gamesPlayed == 0
+            && incoming().gamesWon == 0
+            && incoming().streakDays == 1
+            && incoming().proCoinsClaimed == false
+            && 'progressEpoch' in incoming()
+            && incoming().progressEpoch == '2027-fresh-start-v1'
           )
           ||
           (
@@ -872,6 +977,8 @@ service cloud.firestore {
           && isValidProgressEntry(incoming(), userId)
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(progressId)
+          && (request.auth.uid == userId || isSuperAdmin());
       }
 
       match /notifications/{notificationId} {
@@ -911,8 +1018,8 @@ service cloud.firestore {
     }
 
     match /leaderboard/{entryId} {
-      allow get: if isSignedIn() && isValidId(entryId) && (resource.data.isPublic == true || resource.data.uid == request.auth.uid);
-      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow get: if isSignedIn() && isValidId(entryId) && (resource.data.isPublic == true || resource.data.uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.isPublic == true || isAdmin());
       allow delete: if isSuperAdmin() && isValidId(entryId);
       allow create: if isSignedIn() && isValidId(entryId) && request.auth.uid == entryId
         && isValidLeaderboardEntry(incoming(), entryId)
@@ -929,6 +1036,7 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(activityId)
         && isValidActivityLog(incoming())
         && incoming().createdAt == request.time;
+      allow delete: if isSuperAdmin() && isValidId(activityId);
     }
 
     match /arenaPresence/{presenceId} {

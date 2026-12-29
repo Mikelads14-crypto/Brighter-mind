@@ -76,6 +76,7 @@ export const AUTO_PLUS_EMAILS = [
   'matthewjames19978.com',
   'matthewjames19978@gmail.com',
 ];
+export const CURRENT_PROGRESS_EPOCH = '2027-fresh-start-v1';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -276,6 +277,7 @@ function normalizeGameLevels(raw: unknown): GameLevels {
     scrabble: clampInt(src.scrabble ?? 1, 1, 1000) || 1,
     monopoly: clampInt(src.monopoly ?? 1, 1, 1000) || 1,
     'memory-matrix': clampInt(src['memory-matrix'] ?? 1, 1, 1000) || 1,
+    'word-search': clampInt(src['word-search'] ?? 1, 1, 1000) || 1,
   };
 }
 
@@ -321,6 +323,7 @@ const ALLOWED_USER_DOC_KEYS = new Set([
   'lastMonthlyFrostDate',
   'lastChristmasGiftDate',
   'lastClaimedGiftId',
+  'progressEpoch',
   'createdAt',
   'updatedAt',
 ]);
@@ -419,6 +422,7 @@ const ALL_LEVEL_KEYS = new Set<string>([
   'scrabble',
   'monopoly',
   'memory-matrix',
+  'word-search',
 ]);
 
 function isGameLevelsValidForRules(raw: unknown): boolean {
@@ -517,6 +521,9 @@ function isExistingDocValidForRules(
     return false;
   }
   if ('freezeReason' in data && (typeof data.freezeReason !== 'string' || data.freezeReason.length > 200)) {
+    return false;
+  }
+  if ('progressEpoch' in data && (typeof data.progressEpoch !== 'string' || data.progressEpoch.length > 48)) {
     return false;
   }
   if (!isGameLevelsValidForRules(data.gameLevels)) return false;
@@ -827,9 +834,148 @@ async function loadOrCreateGoogleProfileInternal(
         typeof data.frostCoins === 'number' && Number.isFinite(data.frostCoins)
           ? data.frostCoins
           : 0;
+      const needsEpochReset = data.progressEpoch !== CURRENT_PROGRESS_EPOCH;
+
+      if (needsEpochReset && currentAuthUser) {
+        const starterThemes: ThemeId[] =
+          adminRole === 'super-admin' || resolvedTier === 'ultra'
+            ? [...VALID_THEMES]
+            : adminRole === 'executive-admin' || resolvedTier === 'pro'
+              ? [...PRO_DEFAULT_THEMES]
+              : resolvedTier === 'plus' || isAutoPlus
+                ? [...PLUS_DEFAULT_THEMES]
+                : [...FREE_DEFAULT_THEMES];
+        const starterBgs: BackgroundId[] =
+          adminRole === 'super-admin'
+            ? [...VALID_BACKGROUNDS]
+            : adminRole === 'executive-admin'
+              ? [...EXEC_DEFAULT_BACKGROUNDS]
+              : ['new-year-2027-gold-blue', 'purple-gold-geo', 'clean-surface', 'kampala-uganda'];
+        const starterRunners: RunnerId[] =
+          adminRole === 'super-admin' ? [...VALID_RUNNERS] : ['volt-sprinter'];
+        const freshLevels = normalizeGameLevels(null);
+        const isFrozenNonAdmin = Boolean(data.accountStopped) && adminRole === null;
+        const cleanDisplayName =
+          String(data.displayName || preferredDisplayName || 'Player').trim().slice(0, 40) || 'Player';
+        const emailToKeep =
+          cleanEmailForDoc ||
+          (typeof data.email === 'string' && data.email.trim() ? data.email.trim().slice(0, 120) : undefined);
+
+        const resetDoc: Record<string, unknown> = {
+          uid,
+          displayName: cleanDisplayName,
+          coins: 200,
+          gems: 20,
+          frostCoins: 0,
+          xp: 0,
+          weeklyXp: 0,
+          lastWeeklyClaimKey: '',
+          christmasXp: 0,
+          claimedChristmasMilestones: [],
+          streakDays: 1,
+          lastDailyDate: '',
+          dailyCompleted: [],
+          gamesPlayed: 0,
+          gamesWon: 0,
+          gameLevels: freshLevels,
+          activeTheme: 'blue-gold',
+          colorMode: data.colorMode === 'light' || data.colorMode === 'dark' ? data.colorMode : 'dark',
+          activeBackground: 'new-year-2027-gold-blue',
+          activeRunner: 'volt-sprinter',
+          activeBoardStyle: 'classic-wood',
+          language: safeLang,
+          slideshowEnabled: safeSlideshowEnabled,
+          slideshowIntervalSec: safeSlideshowInterval,
+          unlockedThemes: starterThemes.slice(0, 50),
+          unlockedBackgrounds: starterBgs.slice(0, 55),
+          unlockedRunners: starterRunners.slice(0, 15),
+          unlockedGames: [],
+          unlockedBoardStyles: ['classic-wood'],
+          tier: resolvedTier,
+          isPro: expectedIsPro,
+          proCoinsClaimed: false,
+          accountStopped: isFrozenNonAdmin,
+          progressEpoch: CURRENT_PROGRESS_EPOCH,
+          createdAt: hasValidCreatedAt ? data.createdAt : serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (safeFreezeReason && isFrozenNonAdmin) resetDoc.freezeReason = safeFreezeReason;
+        if (emailToKeep) resetDoc.email = emailToKeep;
+        if (storedPic || safeGooglePhoto) resetDoc.profilePicture = storedPic || safeGooglePhoto;
+
+        if (adminRole !== null || !isFrozenNonAdmin) {
+          try {
+            await setDoc(userRef, resetDoc);
+          } catch (resetErr) {
+            if (isPermissionDeniedError(resetErr)) {
+              await currentAuthUser.getIdToken(true).catch(() => {});
+              await new Promise((r) => setTimeout(r, 150));
+              await setDoc(userRef, resetDoc).catch(() => {});
+            }
+          }
+          try {
+            const progSnap = await getDocs(query(collection(db, `users/${uid}/progress`), limit(200)));
+            if (!progSnap.empty) {
+              const batch = writeBatch(db);
+              progSnap.docs.forEach((pd) => batch.delete(pd.ref));
+              await batch.commit().catch(() => {});
+            }
+          } catch {
+            // Non-blocking progress history wipe
+          }
+        }
+
+        const freshProfile: UserProfile = {
+          uid,
+          displayName: cleanDisplayName,
+          email: emailToKeep || (authEmail ? authEmail.slice(0, 120) : undefined),
+          profilePicture: storedPic || safeGooglePhoto,
+          coins: 200,
+          gems: 20,
+          frostCoins: 0,
+          xp: 0,
+          weeklyXp: 0,
+          lastWeeklyClaimKey: '',
+          christmasXp: 0,
+          claimedChristmasMilestones: [],
+          streakDays: 1,
+          lastDailyDate: '',
+          dailyCompleted: [],
+          gamesPlayed: 0,
+          gamesWon: 0,
+          gameLevels: freshLevels,
+          activeTheme: 'blue-gold',
+          colorMode: data.colorMode === 'light' || data.colorMode === 'dark' ? data.colorMode : 'dark',
+          activeBackground: 'new-year-2027-gold-blue',
+          activeRunner: 'volt-sprinter',
+          activeBoardStyle: 'classic-wood',
+          language: safeLang,
+          slideshowEnabled: safeSlideshowEnabled,
+          slideshowIntervalSec: safeSlideshowInterval,
+          unlockedThemes: starterThemes,
+          unlockedBackgrounds: starterBgs,
+          unlockedRunners: starterRunners,
+          unlockedGames: [],
+          unlockedBoardStyles: ['classic-wood'],
+          tier: resolvedTier,
+          isPro: expectedIsPro,
+          proCoinsClaimed: false,
+          accountStopped: isFrozenNonAdmin,
+          freezeReason: safeFreezeReason,
+          lastAdminBonusDate: '',
+          lastDailyTierDate: '',
+          lastMonthlyFrostDate: '',
+          lastChristmasGiftDate: '',
+          lastClaimedGiftId: '',
+          progressEpoch: CURRENT_PROGRESS_EPOCH,
+          authProvider: providerLabel,
+        };
+        await syncPublicLeaderboard(freshProfile).catch(() => {});
+        return freshProfile;
+      }
 
       let repairedOk = false;
-      if (needsRepair && currentAuthUser) {
+      if ((needsRepair || forceRepair) && currentAuthUser) {
         const cleanDoc: Record<string, unknown> = {
           uid,
           displayName: String(data.displayName || preferredDisplayName || 'Player').trim().slice(0, 40) || 'Player',
@@ -866,6 +1012,10 @@ async function loadOrCreateGoogleProfileInternal(
           isPro: expectedIsPro,
           proCoinsClaimed: Boolean(data.proCoinsClaimed),
           accountStopped: Boolean(data.accountStopped) && adminRole === null,
+          progressEpoch:
+            typeof data.progressEpoch === 'string' && data.progressEpoch.trim()
+              ? data.progressEpoch.trim().slice(0, 48)
+              : CURRENT_PROGRESS_EPOCH,
           createdAt: hasValidCreatedAt ? data.createdAt : serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
@@ -982,11 +1132,18 @@ async function loadOrCreateGoogleProfileInternal(
           typeof data.lastChristmasGiftDate === 'string' ? data.lastChristmasGiftDate : '',
         lastClaimedGiftId:
           typeof data.lastClaimedGiftId === 'string' ? data.lastClaimedGiftId : '',
+        progressEpoch:
+          typeof data.progressEpoch === 'string' ? data.progressEpoch : '',
         authProvider: providerLabel,
       };
     }
 
-    const cleanName = (preferredDisplayName || seedFromLocal?.displayName || 'Player')
+    const epochSeed =
+      seedFromLocal && seedFromLocal.progressEpoch === CURRENT_PROGRESS_EPOCH
+        ? seedFromLocal
+        : null;
+
+    const cleanName = (preferredDisplayName || epochSeed?.displayName || 'Player')
       .trim()
       .slice(0, 40) || 'Player';
 
@@ -999,14 +1156,14 @@ async function loadOrCreateGoogleProfileInternal(
             ? 'plus'
             : 'free';
 
-    const seededThemes = Array.isArray(seedFromLocal?.unlockedThemes)
-      ? (Array.from(new Set(seedFromLocal.unlockedThemes.filter((t) => VALID_THEMES.includes(t)))) as ThemeId[])
+    const seededThemes = Array.isArray(epochSeed?.unlockedThemes)
+      ? (Array.from(new Set(epochSeed.unlockedThemes.filter((t) => VALID_THEMES.includes(t)))) as ThemeId[])
       : [];
-    const seededBgs = Array.isArray(seedFromLocal?.unlockedBackgrounds)
-      ? (Array.from(new Set(seedFromLocal.unlockedBackgrounds.filter((b) => VALID_BACKGROUNDS.includes(b)))) as BackgroundId[])
+    const seededBgs = Array.isArray(epochSeed?.unlockedBackgrounds)
+      ? (Array.from(new Set(epochSeed.unlockedBackgrounds.filter((b) => VALID_BACKGROUNDS.includes(b)))) as BackgroundId[])
       : [];
-    const seededRunners = Array.isArray(seedFromLocal?.unlockedRunners)
-      ? (Array.from(new Set(seedFromLocal.unlockedRunners.filter((r) => VALID_RUNNERS.includes(r)))) as RunnerId[])
+    const seededRunners = Array.isArray(epochSeed?.unlockedRunners)
+      ? (Array.from(new Set(epochSeed.unlockedRunners.filter((r) => VALID_RUNNERS.includes(r)))) as RunnerId[])
       : [];
 
     const unlockedThemes =
@@ -1035,23 +1192,23 @@ async function loadOrCreateGoogleProfileInternal(
           : (['volt-sprinter'] as RunnerId[]);
 
     const safeSeedTheme: ThemeId =
-      seedFromLocal?.activeTheme && VALID_THEMES.includes(seedFromLocal.activeTheme)
-        ? seedFromLocal.activeTheme
+      epochSeed?.activeTheme && VALID_THEMES.includes(epochSeed.activeTheme)
+        ? epochSeed.activeTheme
         : 'blue-gold';
     const safeSeedBg: BackgroundId =
-      seedFromLocal?.activeBackground && VALID_BACKGROUNDS.includes(seedFromLocal.activeBackground)
-        ? seedFromLocal.activeBackground
+      epochSeed?.activeBackground && VALID_BACKGROUNDS.includes(epochSeed.activeBackground)
+        ? epochSeed.activeBackground
         : 'new-year-2027-gold-blue';
     const safeSeedRunner: RunnerId =
-      seedFromLocal?.activeRunner && VALID_RUNNERS.includes(seedFromLocal.activeRunner)
-        ? seedFromLocal.activeRunner
+      epochSeed?.activeRunner && VALID_RUNNERS.includes(epochSeed.activeRunner)
+        ? epochSeed.activeRunner
         : 'volt-sprinter';
     const safeSeedColorMode: ColorMode =
-      seedFromLocal?.colorMode === 'light' || seedFromLocal?.colorMode === 'dark'
-        ? seedFromLocal.colorMode
+      epochSeed?.colorMode === 'light' || epochSeed?.colorMode === 'dark'
+        ? epochSeed.colorMode
         : 'dark';
-    const safeSeedDaily = Array.isArray(seedFromLocal?.dailyCompleted)
-      ? seedFromLocal.dailyCompleted.filter((item): item is string => typeof item === 'string').slice(0, 10)
+    const safeSeedDaily = Array.isArray(epochSeed?.dailyCompleted)
+      ? epochSeed.dailyCompleted.filter((item): item is string => typeof item === 'string').slice(0, 10)
       : [];
 
     const initialPic =
@@ -1060,28 +1217,28 @@ async function loadOrCreateGoogleProfileInternal(
     const newProfile: Record<string, unknown> = {
       uid,
       displayName: cleanName,
-      coins: seedFromLocal ? clampInt(seedFromLocal.coins, 0, 200) : 200,
-      gems: seedFromLocal ? clampInt(seedFromLocal.gems, 0, 20) : 20,
+      coins: epochSeed ? clampInt(epochSeed.coins, 0, 200) : 200,
+      gems: epochSeed ? clampInt(epochSeed.gems, 0, 20) : 20,
       frostCoins: isAutoPlus && tokenEmail.trim().toLowerCase() === 'kevinled243@gmail.com' ? 20 : 0,
-      xp: seedFromLocal ? clampInt(seedFromLocal.xp, 0, 10000000) : 0,
+      xp: epochSeed ? clampInt(epochSeed.xp, 0, 10000000) : 0,
       weeklyXp: 0,
       lastWeeklyClaimKey: '',
       christmasXp: 0,
       claimedChristmasMilestones: [],
-      streakDays: seedFromLocal ? clampInt(seedFromLocal.streakDays, 1, 36500) : 1,
-      lastDailyDate: typeof seedFromLocal?.lastDailyDate === 'string' ? seedFromLocal.lastDailyDate.slice(0, 20) : '',
+      streakDays: epochSeed ? clampInt(epochSeed.streakDays, 1, 36500) : 1,
+      lastDailyDate: typeof epochSeed?.lastDailyDate === 'string' ? epochSeed.lastDailyDate.slice(0, 20) : '',
       dailyCompleted: safeSeedDaily,
-      gamesPlayed: seedFromLocal ? clampInt(seedFromLocal.gamesPlayed, 0, 1000000) : 0,
-      gamesWon: seedFromLocal ? clampInt(seedFromLocal.gamesWon, 0, 1000000) : 0,
-      gameLevels: normalizeGameLevels(seedFromLocal?.gameLevels),
+      gamesPlayed: epochSeed ? clampInt(epochSeed.gamesPlayed, 0, 1000000) : 0,
+      gamesWon: epochSeed ? clampInt(epochSeed.gamesWon, 0, 1000000) : 0,
+      gameLevels: normalizeGameLevels(epochSeed?.gameLevels),
       activeTheme: safeSeedTheme,
       colorMode: safeSeedColorMode,
       activeBackground: safeSeedBg,
       activeRunner: safeSeedRunner,
       activeBoardStyle: 'classic-wood' as BoardStyleId,
-      language: seedFromLocal?.language && VALID_LANGUAGES.includes(seedFromLocal.language) ? seedFromLocal.language : 'en',
-      slideshowEnabled: Boolean(seedFromLocal?.slideshowEnabled),
-      slideshowIntervalSec: clampInt(seedFromLocal?.slideshowIntervalSec ?? 20, 5, 300),
+      language: epochSeed?.language && VALID_LANGUAGES.includes(epochSeed.language) ? epochSeed.language : 'en',
+      slideshowEnabled: Boolean(epochSeed?.slideshowEnabled),
+      slideshowIntervalSec: clampInt(epochSeed?.slideshowIntervalSec ?? 20, 5, 300),
       unlockedThemes,
       unlockedBackgrounds,
       unlockedRunners,
@@ -1091,6 +1248,7 @@ async function loadOrCreateGoogleProfileInternal(
       isPro: initialTier === 'pro' || initialTier === 'ultra',
       proCoinsClaimed: false,
       accountStopped: false,
+      progressEpoch: CURRENT_PROGRESS_EPOCH,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -1154,6 +1312,7 @@ async function loadOrCreateGoogleProfileInternal(
         isPro: initialTier === 'pro' || initialTier === 'ultra',
         proCoinsClaimed: false,
         accountStopped: false,
+        progressEpoch: CURRENT_PROGRESS_EPOCH,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -1230,6 +1389,7 @@ async function loadOrCreateGoogleProfileInternal(
       lastAdminBonusDate: '',
       lastDailyTierDate: '',
       lastMonthlyFrostDate: '',
+      progressEpoch: CURRENT_PROGRESS_EPOCH,
       authProvider: providerLabel,
     };
 
@@ -1241,7 +1401,12 @@ async function loadOrCreateGoogleProfileInternal(
       throw error;
     }
     console.warn('Offline profile load/create fallback used:', error);
-    const sameAccountLocal = seedFromLocal && seedFromLocal.uid === uid ? seedFromLocal : null;
+    const sameAccountLocal =
+      seedFromLocal &&
+      seedFromLocal.uid === uid &&
+      seedFromLocal.progressEpoch === CURRENT_PROGRESS_EPOCH
+        ? seedFromLocal
+        : null;
     if (sameAccountLocal) {
       return {
         ...sameAccountLocal,
@@ -1256,37 +1421,38 @@ async function loadOrCreateGoogleProfileInternal(
       displayName: fallbackDisplayName || seedFromLocal?.displayName || auth.currentUser?.displayName || 'Player',
       email: cleanEmail ? cleanEmail.slice(0, 120) : undefined,
       profilePicture: sanitizeProfilePicture(photoURL || auth.currentUser?.photoURL) || seedFromLocal?.profilePicture || 'avatar:volt',
-      coins: seedFromLocal?.coins ?? 200,
-      gems: seedFromLocal?.gems ?? 20,
-      frostCoins: cleanEmail === 'kevinled243@gmail.com' ? 20 : (seedFromLocal?.frostCoins ?? 0),
-      xp: seedFromLocal?.xp ?? 0,
-      weeklyXp: seedFromLocal?.weeklyXp ?? 0,
-      lastWeeklyClaimKey: seedFromLocal?.lastWeeklyClaimKey ?? '',
-      christmasXp: seedFromLocal?.christmasXp ?? 0,
-      claimedChristmasMilestones: seedFromLocal?.claimedChristmasMilestones ?? [],
-      streakDays: seedFromLocal?.streakDays ?? 1,
-      lastDailyDate: seedFromLocal?.lastDailyDate ?? '',
-      dailyCompleted: seedFromLocal?.dailyCompleted ?? [],
-      gamesPlayed: seedFromLocal?.gamesPlayed ?? 0,
-      gamesWon: seedFromLocal?.gamesWon ?? 0,
-      gameLevels: normalizeGameLevels(seedFromLocal?.gameLevels),
-      activeTheme: seedFromLocal?.activeTheme && VALID_THEMES.includes(seedFromLocal.activeTheme) ? seedFromLocal.activeTheme : 'blue-gold',
-      colorMode: seedFromLocal?.colorMode === 'light' || seedFromLocal?.colorMode === 'dark' ? seedFromLocal.colorMode : 'dark',
-      activeBackground: seedFromLocal?.activeBackground && VALID_BACKGROUNDS.includes(seedFromLocal.activeBackground) ? seedFromLocal.activeBackground : 'new-year-2027-gold-blue',
-      activeRunner: seedFromLocal?.activeRunner && VALID_RUNNERS.includes(seedFromLocal.activeRunner) ? seedFromLocal.activeRunner : 'volt-sprinter',
-      activeBoardStyle: seedFromLocal?.activeBoardStyle && VALID_BOARD_STYLES.includes(seedFromLocal.activeBoardStyle) ? seedFromLocal.activeBoardStyle : 'classic-wood',
-      language: seedFromLocal?.language && VALID_LANGUAGES.includes(seedFromLocal.language) ? seedFromLocal.language : 'en',
-      slideshowEnabled: Boolean(seedFromLocal?.slideshowEnabled),
-      slideshowIntervalSec: seedFromLocal?.slideshowIntervalSec ?? 20,
+      coins: 200,
+      gems: 20,
+      frostCoins: 0,
+      xp: 0,
+      weeklyXp: 0,
+      lastWeeklyClaimKey: '',
+      christmasXp: 0,
+      claimedChristmasMilestones: [],
+      streakDays: 1,
+      lastDailyDate: '',
+      dailyCompleted: [],
+      gamesPlayed: 0,
+      gamesWon: 0,
+      gameLevels: normalizeGameLevels(null),
+      activeTheme: 'blue-gold',
+      colorMode: 'dark',
+      activeBackground: 'new-year-2027-gold-blue',
+      activeRunner: 'volt-sprinter',
+      activeBoardStyle: 'classic-wood',
+      language: 'en',
+      slideshowEnabled: false,
+      slideshowIntervalSec: 20,
       unlockedThemes: isPlus ? [...PLUS_DEFAULT_THEMES] : [...FREE_DEFAULT_THEMES],
       unlockedBackgrounds: ['new-year-2027-gold-blue', 'purple-gold-geo', 'clean-surface', 'kampala-uganda'],
       unlockedRunners: ['volt-sprinter'],
-      unlockedGames: seedFromLocal?.unlockedGames ?? [],
-      unlockedBoardStyles: seedFromLocal?.unlockedBoardStyles ?? ['classic-wood'],
+      unlockedGames: [],
+      unlockedBoardStyles: ['classic-wood'],
       tier: isPlus ? 'plus' : 'free',
       isPro: false,
       proCoinsClaimed: false,
       accountStopped: false,
+      progressEpoch: CURRENT_PROGRESS_EPOCH,
       authProvider: providerLabel,
     };
     return fallbackUser;
@@ -1943,6 +2109,160 @@ export async function deleteGoogleUserAccount(targetUid: string): Promise<void> 
   }
 }
 
+export async function resetAllFirestoreAccountsProgress(
+  forceAll = false,
+): Promise<{ resetCount: number; leaderboardCleared: number }> {
+  if (
+    !auth.currentUser ||
+    getVerifiedAdminRole(auth.currentUser.email, auth.currentUser.emailVerified) !== 'super-admin'
+  ) {
+    throw new Error('Only the Super Admin can reset all accounts.');
+  }
+
+  let resetCount = 0;
+  let leaderboardCleared = 0;
+  const freshLevels = normalizeGameLevels(null);
+  const usersSnap = await getDocs(query(collection(db, 'users'), limit(500)));
+
+  for (const userDoc of usersSnap.docs) {
+    const data = userDoc.data();
+    const targetUid = String(data.uid || userDoc.id);
+    if (!forceAll && data.progressEpoch === CURRENT_PROGRESS_EPOCH) {
+      continue;
+    }
+
+    const rawEmail = typeof data.email === 'string' && data.email.trim() ? data.email.trim() : '';
+    const lowerEmail = rawEmail.toLowerCase();
+    const targetIsSuper = lowerEmail === ADMIN_EMAIL;
+    const targetIsExec = EXECUTIVE_ADMIN_EMAILS.includes(lowerEmail);
+    const targetIsAutoPlus = AUTO_PLUS_EMAILS.includes(lowerEmail);
+
+    const preservedTier: SubscriptionTier =
+      typeof data.tier === 'string' &&
+      (data.tier === 'free' || data.tier === 'plus' || data.tier === 'pro' || data.tier === 'ultra')
+        ? data.tier
+        : targetIsSuper
+          ? 'ultra'
+          : targetIsExec
+            ? 'pro'
+            : targetIsAutoPlus
+              ? 'plus'
+              : 'free';
+
+    const starterThemes: ThemeId[] =
+      targetIsSuper || preservedTier === 'ultra'
+        ? [...VALID_THEMES]
+        : targetIsExec || preservedTier === 'pro'
+          ? [...PRO_DEFAULT_THEMES]
+          : preservedTier === 'plus' || targetIsAutoPlus
+            ? [...PLUS_DEFAULT_THEMES]
+            : [...FREE_DEFAULT_THEMES];
+    const starterBgs: BackgroundId[] = targetIsSuper
+      ? [...VALID_BACKGROUNDS]
+      : targetIsExec
+        ? [...EXEC_DEFAULT_BACKGROUNDS]
+        : ['new-year-2027-gold-blue', 'purple-gold-geo', 'clean-surface', 'kampala-uganda'];
+    const starterRunners: RunnerId[] = targetIsSuper ? [...VALID_RUNNERS] : ['volt-sprinter'];
+
+    const safeLang: LanguageCode =
+      typeof data.language === 'string' && VALID_LANGUAGES.includes(data.language as LanguageCode)
+        ? (data.language as LanguageCode)
+        : 'en';
+    const storedPic = sanitizeProfilePicture(
+      typeof data.profilePicture === 'string' ? data.profilePicture : undefined,
+    );
+    const isFrozen = typeof data.accountStopped === 'boolean' ? data.accountStopped : false;
+
+    const resetDoc: Record<string, unknown> = {
+      uid: targetUid,
+      displayName: String(data.displayName || 'Player').trim().slice(0, 40) || 'Player',
+      coins: 200,
+      gems: 20,
+      frostCoins: 0,
+      xp: 0,
+      weeklyXp: 0,
+      lastWeeklyClaimKey: '',
+      christmasXp: 0,
+      claimedChristmasMilestones: [],
+      streakDays: 1,
+      lastDailyDate: '',
+      dailyCompleted: [],
+      gamesPlayed: 0,
+      gamesWon: 0,
+      gameLevels: freshLevels,
+      activeTheme: 'blue-gold',
+      colorMode: data.colorMode === 'light' || data.colorMode === 'dark' ? data.colorMode : 'dark',
+      activeBackground: 'new-year-2027-gold-blue',
+      activeRunner: 'volt-sprinter',
+      activeBoardStyle: 'classic-wood',
+      language: safeLang,
+      slideshowEnabled: Boolean(data.slideshowEnabled),
+      slideshowIntervalSec: clampInt(data.slideshowIntervalSec ?? 20, 5, 300),
+      unlockedThemes: starterThemes.slice(0, 50),
+      unlockedBackgrounds: starterBgs.slice(0, 55),
+      unlockedRunners: starterRunners.slice(0, 15),
+      unlockedGames: [],
+      unlockedBoardStyles: ['classic-wood'],
+      tier: preservedTier,
+      isPro: typeof data.isPro === 'boolean' ? data.isPro : preservedTier === 'pro' || preservedTier === 'ultra',
+      proCoinsClaimed: false,
+      accountStopped: isFrozen,
+      progressEpoch: CURRENT_PROGRESS_EPOCH,
+      createdAt: isFirestoreTimestamp(data.createdAt) ? data.createdAt : serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (rawEmail) resetDoc.email = rawEmail.slice(0, 120);
+    if (storedPic) resetDoc.profilePicture = storedPic;
+    if (isFrozen && typeof data.freezeReason === 'string' && data.freezeReason.trim()) {
+      resetDoc.freezeReason = data.freezeReason.trim().slice(0, 200);
+    }
+
+    await setDoc(userDoc.ref, resetDoc);
+    resetCount += 1;
+
+    try {
+      const progSnap = await getDocs(
+        query(collection(db, `users/${targetUid}/progress`), limit(200)),
+      );
+      if (!progSnap.empty) {
+        const batch = writeBatch(db);
+        progSnap.docs.forEach((pd) => batch.delete(pd.ref));
+        await batch.commit().catch(() => {});
+      }
+    } catch {
+      // Non-blocking progress history cleanup
+    }
+  }
+
+  try {
+    const lbSnap = await getDocs(query(collection(db, 'leaderboard'), limit(500)));
+    for (const lbDoc of lbSnap.docs) {
+      const lbData = lbDoc.data();
+      if (forceAll || (lbData.xp ?? 0) > 0 || (lbData.gamesWon ?? 0) > 0 || (lbData.coins ?? 200) !== 200) {
+        await deleteDoc(lbDoc.ref).catch(() => {});
+        leaderboardCleared += 1;
+      }
+    }
+  } catch {
+    // Non-blocking leaderboard sweep
+  }
+
+  if (forceAll) {
+    try {
+      const actSnap = await getDocs(query(collection(db, 'activity'), limit(300)));
+      if (!actSnap.empty) {
+        const batch = writeBatch(db);
+        actSnap.docs.forEach((ad) => batch.delete(ad.ref));
+        await batch.commit().catch(() => {});
+      }
+    } catch {
+      // Non-blocking activity log cleanup
+    }
+  }
+
+  return { resetCount, leaderboardCleared };
+}
+
 export interface ProgressDeltaInput {
   coinsDelta?: number;
   gemsDelta?: number;
@@ -2447,6 +2767,7 @@ export function subscribeToUserProfile(
         lastMonthlyFrostDate: typeof data.lastMonthlyFrostDate === 'string' ? data.lastMonthlyFrostDate : '',
         lastChristmasGiftDate: typeof data.lastChristmasGiftDate === 'string' ? data.lastChristmasGiftDate : '',
         lastClaimedGiftId: typeof data.lastClaimedGiftId === 'string' ? data.lastClaimedGiftId : '',
+        progressEpoch: typeof data.progressEpoch === 'string' ? data.progressEpoch : '',
         authProvider: providerLabel,
       });
     },

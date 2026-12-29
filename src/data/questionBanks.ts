@@ -1633,5 +1633,5 @@ export {
   VOCABULARY_BANK_SIZE,
   getVocabularyQuestionAt,
   pickVocabularyQuestions,
-} from './vocabBank';
+} from './vocabBank.ts';
 

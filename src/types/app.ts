@@ -152,7 +152,8 @@ export type GameModeId =
   | 'chess'
   | 'scrabble'
   | 'monopoly'
-  | 'memory-matrix';
+  | 'memory-matrix'
+  | 'word-search';
 
 export type ArenaMode =
   | 'word-scramble'
@@ -210,6 +211,7 @@ export interface UserProfile {
   lastMonthlyFrostDate?: string;
   lastChristmasGiftDate?: string;
   lastClaimedGiftId?: string;
+  progressEpoch?: string;
   authProvider: 'google' | 'backend' | 'guest';
 }
 
